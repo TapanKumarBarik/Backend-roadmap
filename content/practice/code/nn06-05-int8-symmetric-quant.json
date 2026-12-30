@@ -1,0 +1,19 @@
+{
+  "title": "Symmetric INT8 Quantization & Dequantization",
+  "topic": "ml",
+  "difficulty": "beginner",
+  "module": "neural-networks/06-neural-network-performance-and-deployment/05-post-training-quantization-and-qat-int8/README.md",
+  "description": "Quantize FP32 weights to signed INT8 [-127, 127] with a single scale factor and dequantize back.",
+  "statement": "Implement two symmetric INT8 quantization functions:\n\n- `quantize_symmetric_int8(values)`: compute `max_abs = max(abs(v) for v in values)`. Set `scale = max_abs / 127.0` (if `max_abs == 0.0`, use `scale = 1.0`). Quantize each `v` as `max(-127, min(127, round(v / scale)))` and return `(q_values, scale)`.\n- `dequantize_symmetric_int8(q_values, scale)`: return `[q * scale for q in q_values]`.\n\n**Example**\n\n```python\nq, s = quantize_symmetric_int8([-1.27, 0.0, 1.27])   # ([-127, 0, 127], 0.01)\ndequantize_symmetric_int8(q, s)                      # [-1.27, 0.0, 1.27]\n```",
+  "starter": "def quantize_symmetric_int8(values):\n    ...\n\n\ndef dequantize_symmetric_int8(q_values, scale):\n    ...\n",
+  "tests": [
+    "q, s = quantize_symmetric_int8([-1.27, 0.0, 1.27])\nassert q == [-127, 0, 127] and abs(s - 0.01) < 1e-12",
+    "dq = dequantize_symmetric_int8(q, s)\nassert all(abs(a - b) < 1e-12 for a, b in zip(dq, [-1.27, 0.0, 1.27]))",
+    "q0, s0 = quantize_symmetric_int8([0.0, 0.0])\nassert q0 == [0, 0] and s0 == 1.0"
+  ],
+  "hints": [
+    "Symmetric quantization uses `zero_point = 0` and maps `[-max_abs, max_abs]` to `[-127, 127]`."
+  ],
+  "solution": "def quantize_symmetric_int8(values):\n    max_abs = max((abs(float(v)) for v in values), default=0.0)\n    scale = (max_abs / 127.0) if max_abs > 0.0 else 1.0\n    q_vals = [max(-127, min(127, round(float(v) / scale))) for v in values]\n    return q_vals, scale\n\n\ndef dequantize_symmetric_int8(q_values, scale):\n    return [q * scale for q in q_values]\n",
+  "explanation": "Symmetric INT8 quantization shrinks weights 4x vs FP32 and eliminates zero-point arithmetic during matrix multiplication, accelerating inference on Tensor Cores and CPUs."
+}

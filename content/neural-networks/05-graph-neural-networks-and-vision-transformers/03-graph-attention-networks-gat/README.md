@@ -1,7 +1,7 @@
 # Graph Attention Networks (GAT) and GATv2
 
 <!-- hero: hld -->
-**Track 05: Graph Neural Networks & Vision Transformers · Lesson 4 of 9** · Prerequisites: Module 00 (Graphs as ML Data), Module 02 (GCN & GraphSAGE), and Track 03 (Attention Mechanisms)
+**Track 05 · Part A (Graph Neural Networks) · Lesson 4 of 9** · Prerequisites: Module 00 (Graphs as ML Data), Module 02 (GCN & GraphSAGE), and Track 03 (Attention Mechanisms)
 
 > [!sixty]
 > 1. **GAT replaces static degree weights with anisotropic learned attention.** Instead of $1/\sqrt{d_i d_j}$, each neighbor $j \in \mathcal{N}(i)$ receives a feature-conditioned coefficient $\alpha_{ij}$ via edge-masked softmax.
@@ -10,7 +10,7 @@
 > 4. **Multi-head attention stabilizes graph learning.** Intermediate layers concatenate $K$ heads ($K \cdot D_{\text{head}}$), while final prediction layers average them.
 > 5. **Sparse `scatter_softmax` needs log-sum-exp stabilization.** Subtracting the per-target-node max logit prevents FP16/FP32 `exp()` overflow without materializing $\mathcal{O}(N^2)$ attention matrices.
 > **Prerequisites:** [Module 00: Graphs as ML Data](../00-graphs-as-ml-data-molecules-social-and-fraud-nets/README.md), [Module 02: Graph Convolutional Networks & GraphSAGE](../02-graph-convolutional-networks-gcn-and-graphsage/README.md), [Track 03: Attention Mechanisms and Transformers](../../03-recurrent-networks-and-sequence-models/README.md).  
-> **Estimated Reading Time:** 50-60 minutes  
+> **Estimated Time:** 30–35 min reading · 15–20 min hands-on | **Hardware:** CPU-only for small-graph PyTorch tests; CUDA GPU recommended for large multi-head GATv2 batches  
 > **Target Audience:** Principal Deep Learning Engineers, Anti-Money Laundering (AML) AI Architects, and Graph Systems Engineers deploying attention over sparse relational topologies.
 
 This module is part of [Track 05: Graph Neural Networks & Vision Transformers](../README.md).
@@ -30,9 +30,7 @@ After this lecture you will be able to:
 > [!key]
 > Swapping the order of the attention vector $\mathbf{a}^T$ and `LeakyReLU` transforms GAT from a static global key ranker into GATv2, a universal dynamic graph attention operator.
 
-<!-- play: nn-gnn-vit-lab -->
-
-## Executive Overview & Industry Context
+## Why this matters
 
 > [!model]
 > Think of **GAT vs. GATv2** like **a fixed restaurant leaderboard vs. a personalized recommender**: original GAT scores every neighbor independently of who is asking (so every user sees the exact same #1 neighbor), whereas GATv2 mixes the user's query with each neighbor's features *before* scoring, allowing different nodes to prioritize different neighbors.
@@ -69,6 +67,26 @@ flowchart TD
     Nonlinear --> Score["a^T nonlinear state"]
     Score --> Benefit["Dynamic attention: query-conditioned ranking"]
 ```
+
+## How it works
+
+Trace one GAT / GATv2 head on a query node $v_0$ with 2 neighbors ($v_1, v_2$) and $F'=2$ projected features:
+
+```text
+H: (N, F) ──[ Linear W: (F, K*F') ]──▶ Z: (N, K, F') ──[ Gather edge_index (2, M) ]──▶ (M, K, 2*F')
+                                                                                              │
+H': (N, K*F') ◀──[ scatter_add(alpha * Z_src) ]── alpha: (M, K, 1) ◀──[ scatter_softmax ]──────┘
+```
+
+With $\mathbf{W}\mathbf{h}_0 = [1, 0]^T$, $\mathbf{W}\mathbf{h}_1 = [0, 1]^T$, $\mathbf{W}\mathbf{h}_2 = [1, 1]^T$, and $\mathbf{a} = [0.5, -0.5, 1.0, 2.0]^T$:
+1. **Unnormalized logits:** $e_{01} = \operatorname{LeakyReLU}(0.5 + 2.0) = 2.5$, $e_{02} = \operatorname{LeakyReLU}(0.5 + 3.0) = 3.5$.
+2. **Edge-masked softmax (subtract max $m_0 = 3.5$):**
+   $$\alpha_{01} = \frac{e^{2.5 - 3.5}}{e^{2.5 - 3.5} + e^{0}} = \frac{0.3679}{1.3679} \approx 0.2689, \quad \alpha_{02} \approx 0.7311$$
+3. **Weighted aggregation:** $\mathbf{h}'_0 = 0.2689\,[0, 1]^T + 0.7311\,[1, 1]^T = [0.7311, 1.0]^T$ (shape `(1, 2)`). In GATv2, applying `LeakyReLU` *before* $\mathbf{a}^T$ couples query and key so different queries rank $v_1, v_2$ differently.
+
+**Predict before you slide:** In the lab below, predict how attention-weighted aggregation differs from uniform GCN smoothing as depth increases.
+
+<!-- play: nn-gnn-vit-lab -->
 
 ---
 
@@ -274,7 +292,7 @@ sequenceDiagram
 
 ---
 
-## 5. Mathematical Mental Model & High-Performance Implementation
+## Build it step by step
 
 Below is a complete, production-grade PyTorch implementation of:
 1. **Numerically Stable Sparse Masked Neighborhood Softmax** using PyTorch `scatter_reduce_`.
@@ -567,7 +585,7 @@ if __name__ == "__main__":
 
 ---
 
-## 6. Failure Modes, Edge Cases & Antipatterns
+## Common mistakes and debugging
 
 > [!pitfall]
 > **Materializing a dense $N \times N$ attention mask or omitting max-logit subtraction in `scatter_softmax` causes immediate OOM or `NaN` divergence.** On $N = 100{,}000$ nodes, a dense attention tensor allocates $10^{10}$ floats per head (~40 GB), while unshifted `exp(e_ij)` overflows FP16/FP32 on sharp attention logits.
@@ -590,65 +608,9 @@ if __name__ == "__main__":
 
 ---
 
-## 7. Senior Technical Interview Drills
+## Check your understanding
 
-### Question 1: GAT vs. Transformer Self-Attention
-**Interviewer:** *"Compare the mathematical formulation, computational complexity, and memory scaling of standard Transformer Multi-Head Attention (Vaswani et al.) vs. Graph Attention Networks (GAT)."*
-
-**Candidate Model Answer:**
-"**1. Mathematical Formulation:**
-- **Transformer:** Evaluates **dense, global, unconstrained self-attention** between all pairs of tokens in sequence length $N$:
-  $$\mathbf{A} = \text{Softmax}\left( \frac{\mathbf{Q} \mathbf{K}^T}{\sqrt{d_k}} \right)$$
-  where $\mathbf{Q} = \mathbf{X} \mathbf{W}_Q$ and $\mathbf{K} = \mathbf{X} \mathbf{W}_K$. Every token attends to every other token ($N \times N$ full bipartite clique).
-- **GAT:** Evaluates **sparse, topologically masked self-attention**:
-  $$\alpha_{ij} = \frac{\exp(\text{LeakyReLU}(\mathbf{a}^T [\mathbf{W} \mathbf{h}_i \,\|\, \mathbf{W} \mathbf{h}_j]))}{\sum_{k \in \mathcal{N}(i)} \exp(\text{LeakyReLU}(\mathbf{a}^T [\mathbf{W} \mathbf{h}_i \,\|\, \mathbf{W} \mathbf{h}_k]))}$$
-  Attention coefficients are computed strictly along existing edges $(j, i) \in \mathcal{E}$.
-
-**2. Computational & Memory Complexity:**
-- **Transformer:** 
-  - Time Complexity: $\mathcal{O}(N^2 \cdot D)$
-  - Memory Footprint: $\mathcal{O}(N^2)$ to store the dense attention matrix $\mathbf{A}$. This restricts standard Transformers to context windows of $N \le 8,192$ or $32,768$ tokens without FlashAttention.
-- **GAT:**
-  - Time Complexity: $\mathcal{O}(M \cdot D)$, where $M = |\mathcal{E}|$ is the number of edges.
-  - Memory Footprint: $\mathcal{O}(M)$ to store sparse edge coefficients.
-  - On sparse real-world graphs where $M \approx \bar{d} \cdot N$ with average degree $\bar{d} \ll N$, GAT scales **linearly with graph size $\mathcal{O}(N)$**, enabling forward passes over graphs with tens of millions of vertices."
-
----
-
-### Question 2: Dot-Product Attention vs. Additive/LeakyReLU Attention
-**Interviewer:** *"Why did the original GAT author use an additive LeakyReLU attention mechanism $\mathbf{a}^T [\mathbf{W} h_i \,\|\, \mathbf{W} h_j]$ instead of standard Transformer scaled dot-product attention $\langle \mathbf{W}_Q h_i, \mathbf{W}_K h_j \rangle$?"*
-
-**Candidate Model Answer:**
-"1. **Historical Precedent (Bahdanau vs. Luong Attention):**  
-In early sequence-to-sequence neural machine translation, Bahdanau et al. (2014) introduced additive attention: $e_{ij} = \mathbf{v}^T \tanh(\mathbf{W}_1 s_i + \mathbf{W}_2 h_j)$, which empirically outperformed multiplicative dot-product attention when hidden dimensions $D$ were small ($D \le 64$). Veličković et al. adapted this additive formulation using LeakyReLU to prevent gradient saturation.
-
-2. **Computational Inefficiencies of Dot-Product on Sparse Graphs:**  
-In Transformers, dot-product attention computes $\mathbf{Q} \mathbf{K}^T$ using dense General Matrix Multiplication (GEMM), which is hardware-optimal on GPU Tensor Cores. On a sparse graph, however, an edge list is represented as index pairs $(u, v)$. Computing $\mathbf{q}_i^T \mathbf{k}_j$ along sparse edges requires either:
-- Gathering $\mathbf{Q}$ and $\mathbf{K}$ along edge indices and computing a batch dot-product: $\sum_d Q_{m, d} K_{m, d}$.
-- Or computing a full dense $N \times N$ matrix and masking non-edges with $-\infty$, which consumes prohibitive $\mathcal{O}(N^2)$ memory.
-When GAT was authored in 2017, PyTorch lacked specialized sparse attention primitives; the concatenated additive projection $\mathbf{a}_1^T \mathbf{W} h_i + \mathbf{a}_2^T \mathbf{W} h_j$ was simple to vectorize via 1D scatter-add operations."
-
----
-
-### Question 3: Dynamic vs. Static Attention Proof
-**Interviewer:** *"In an interview, a candidate claims that GATv2 is unnecessary because stacking two classic GAT layers allows the second layer to achieve dynamic attention. Are they correct? Explain why or why not."*
-
-**Candidate Model Answer:**
-"They are **partially correct in theory, but fundamentally incorrect in practical modeling capacity**.
-
-**Why the candidate is partially correct:**  
-In layer 1, node $i$'s updated representation $\mathbf{h}_i^{(1)}$ aggregates features from its 1-hop neighbors: $\mathbf{h}_i^{(1)} = \sigma(\sum_{j} \alpha_{ij} \mathbf{W} \mathbf{h}_j^{(0)})$. 
-When layer 2 computes attention:
-$$e_{ik}^{(2)} = \text{LeakyReLU}\left( \mathbf{a}_1^T \mathbf{W} \mathbf{h}_i^{(1)} + \mathbf{a}_2^T \mathbf{W} \mathbf{h}_k^{(1)} \right)$$
-The term $\mathbf{h}_i^{(1)}$ now contains mixed information from node $i$'s 1-hop neighborhood. Therefore, layer 2's key ranking depends on the 1-hop neighborhood of query $i$.
-
-**Why they are fundamentally incorrect:**  
-1. **First-Layer Collapse:** The first layer remains **strictly static**. If the first layer fails to attend dynamically to immediate neighbors, the information aggregated into $\mathbf{h}_i^{(1)}$ is already corrupted by static global rankings. A second layer cannot resurrect relational distinctions that were collapsed in layer 1.
-2. **Intra-Neighborhood Inflexibility:** Within any single layer, classic GAT cannot compute dynamic attention over immediate 1-hop neighbors. For tasks requiring immediate fine-grained relational discrimination (e.g., distinguishing a parent atom from a child atom in a molecule, or detecting an anomalous transaction against an immediate counterparty), stacking layers does not remove the static bottleneck at the primary resolution scale. GATv2 provides strictly dynamic attention at *every* individual layer."
-
----
-
-## 8. Practical Exercises & Self-Assessment Drills
+### Practical Exercises & Self-Assessment Drills
 
 ### Drill 1: Manual Calculation of GAT Attention Coefficients
 Consider a query node $v_1$ connected to two neighbors: $v_2$ and $v_3$ (ignore self-loops for this drill).
@@ -734,7 +696,67 @@ for q_idx, q_vec in enumerate([[2.0, -2.0], [-2.0, 2.0]]):
 
 ---
 
-## Interview questions
+## Interview practice
+
+### Scenario Drills
+
+#### Question 1: GAT vs. Transformer Self-Attention
+**Interviewer:** *"Compare the mathematical formulation, computational complexity, and memory scaling of standard Transformer Multi-Head Attention (Vaswani et al.) vs. Graph Attention Networks (GAT)."*
+
+**Candidate Model Answer:**
+"**1. Mathematical Formulation:**
+- **Transformer:** Evaluates **dense, global, unconstrained self-attention** between all pairs of tokens in sequence length $N$:
+  $$\mathbf{A} = \text{Softmax}\left( \frac{\mathbf{Q} \mathbf{K}^T}{\sqrt{d_k}} \right)$$
+  where $\mathbf{Q} = \mathbf{X} \mathbf{W}_Q$ and $\mathbf{K} = \mathbf{X} \mathbf{W}_K$. Every token attends to every other token ($N \times N$ full bipartite clique).
+- **GAT:** Evaluates **sparse, topologically masked self-attention**:
+  $$\alpha_{ij} = \frac{\exp(\text{LeakyReLU}(\mathbf{a}^T [\mathbf{W} \mathbf{h}_i \,\|\, \mathbf{W} \mathbf{h}_j]))}{\sum_{k \in \mathcal{N}(i)} \exp(\text{LeakyReLU}(\mathbf{a}^T [\mathbf{W} \mathbf{h}_i \,\|\, \mathbf{W} \mathbf{h}_k]))}$$
+  Attention coefficients are computed strictly along existing edges $(j, i) \in \mathcal{E}$.
+
+**2. Computational & Memory Complexity:**
+- **Transformer:** 
+  - Time Complexity: $\mathcal{O}(N^2 \cdot D)$
+  - Memory Footprint: $\mathcal{O}(N^2)$ to store the dense attention matrix $\mathbf{A}$. This restricts standard Transformers to context windows of $N \le 8,192$ or $32,768$ tokens without FlashAttention.
+- **GAT:**
+  - Time Complexity: $\mathcal{O}(M \cdot D)$, where $M = |\mathcal{E}|$ is the number of edges.
+  - Memory Footprint: $\mathcal{O}(M)$ to store sparse edge coefficients.
+  - On sparse real-world graphs where $M \approx \bar{d} \cdot N$ with average degree $\bar{d} \ll N$, GAT scales **linearly with graph size $\mathcal{O}(N)$**, enabling forward passes over graphs with tens of millions of vertices."
+
+---
+
+#### Question 2: Dot-Product Attention vs. Additive/LeakyReLU Attention
+**Interviewer:** *"Why did the original GAT author use an additive LeakyReLU attention mechanism $\mathbf{a}^T [\mathbf{W} h_i \,\|\, \mathbf{W} h_j]$ instead of standard Transformer scaled dot-product attention $\langle \mathbf{W}_Q h_i, \mathbf{W}_K h_j \rangle$?"*
+
+**Candidate Model Answer:**
+"1. **Historical Precedent (Bahdanau vs. Luong Attention):**  
+In early sequence-to-sequence neural machine translation, Bahdanau et al. (2014) introduced additive attention: $e_{ij} = \mathbf{v}^T \tanh(\mathbf{W}_1 s_i + \mathbf{W}_2 h_j)$, which empirically outperformed multiplicative dot-product attention when hidden dimensions $D$ were small ($D \le 64$). Veličković et al. adapted this additive formulation using LeakyReLU to prevent gradient saturation.
+
+2. **Computational Inefficiencies of Dot-Product on Sparse Graphs:**  
+In Transformers, dot-product attention computes $\mathbf{Q} \mathbf{K}^T$ using dense General Matrix Multiplication (GEMM), which is hardware-optimal on GPU Tensor Cores. On a sparse graph, however, an edge list is represented as index pairs $(u, v)$. Computing $\mathbf{q}_i^T \mathbf{k}_j$ along sparse edges requires either:
+- Gathering $\mathbf{Q}$ and $\mathbf{K}$ along edge indices and computing a batch dot-product: $\sum_d Q_{m, d} K_{m, d}$.
+- Or computing a full dense $N \times N$ matrix and masking non-edges with $-\infty$, which consumes prohibitive $\mathcal{O}(N^2)$ memory.
+When GAT was authored in 2017, PyTorch lacked specialized sparse attention primitives; the concatenated additive projection $\mathbf{a}_1^T \mathbf{W} h_i + \mathbf{a}_2^T \mathbf{W} h_j$ was simple to vectorize via 1D scatter-add operations."
+
+---
+
+#### Question 3: Dynamic vs. Static Attention Proof
+**Interviewer:** *"In an interview, a candidate claims that GATv2 is unnecessary because stacking two classic GAT layers allows the second layer to achieve dynamic attention. Are they correct? Explain why or why not."*
+
+**Candidate Model Answer:**
+"They are **partially correct in theory, but fundamentally incorrect in practical modeling capacity**.
+
+**Why the candidate is partially correct:**  
+In layer 1, node $i$'s updated representation $\mathbf{h}_i^{(1)}$ aggregates features from its 1-hop neighbors: $\mathbf{h}_i^{(1)} = \sigma(\sum_{j} \alpha_{ij} \mathbf{W} \mathbf{h}_j^{(0)})$. 
+When layer 2 computes attention:
+$$e_{ik}^{(2)} = \text{LeakyReLU}\left( \mathbf{a}_1^T \mathbf{W} \mathbf{h}_i^{(1)} + \mathbf{a}_2^T \mathbf{W} \mathbf{h}_k^{(1)} \right)$$
+The term $\mathbf{h}_i^{(1)}$ now contains mixed information from node $i$'s 1-hop neighborhood. Therefore, layer 2's key ranking depends on the 1-hop neighborhood of query $i$.
+
+**Why they are fundamentally incorrect:**  
+1. **First-Layer Collapse:** The first layer remains **strictly static**. If the first layer fails to attend dynamically to immediate neighbors, the information aggregated into $\mathbf{h}_i^{(1)}$ is already corrupted by static global rankings. A second layer cannot resurrect relational distinctions that were collapsed in layer 1.
+2. **Intra-Neighborhood Inflexibility:** Within any single layer, classic GAT cannot compute dynamic attention over immediate 1-hop neighbors. For tasks requiring immediate fine-grained relational discrimination (e.g., distinguishing a parent atom from a child atom in a molecule, or detecting an anomalous transaction against an immediate counterparty), stacking layers does not remove the static bottleneck at the primary resolution scale. GATv2 provides strictly dynamic attention at *every* individual layer."
+
+---
+
+### Quick-Fire Interview Questions
 
 > [!interview]
 > **Why does original GAT compute only "static attention", and how does GATv2 solve it?**  

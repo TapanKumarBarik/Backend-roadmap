@@ -12,6 +12,8 @@
 
 > **Prerequisites:** [Module 00: Representation Learning & Latent Spaces](../00-representation-learning-and-latent-spaces/README.md), [Module 04: Generative Adversarial Networks & Minimax Games](../04-generative-adversarial-networks-minimax-game/README.md), and [Track 02: Classic CNNs & ResNet](../../02-convolutional-neural-networks-and-vision/02-classic-cnns-lenet-alexnet-vgg/README.md).  
 > **Estimated Reading Time:** 50 minutes  
+> **Hands-On Time:** 35-45 minutes  
+> **Compute Requirements:** CPU-only for 2D Gaussian-mixture WGAN-GP; single GPU recommended for DCGAN/StyleGAN image synthesis  
 > **Target Audience:** Staff ML Infrastructure Engineers, Generative Vision Researchers, and Autonomous Systems Architects stabilizing adversarial games, preventing mode collapse, and deploying high-resolution generative synthesis pipelines.
 >
 > [!IMPORTANT]
@@ -32,11 +34,33 @@ After this lecture you will be able to:
 > [!key]
 > WGAN-GP replaces saturating Jensen-Shannon divergence with 1-Lipschitz Earth Mover's distance, while StyleGAN unfolds latent entanglement using a $\mathcal{Z} \to \mathcal{W}$ mapping network and AdaIN.
 
-<!-- play: nn-vae-elbo-lab -->
+---
+
+## How it works
+
+WGAN-GP trains a Critic $f_w$ `(B, D_x) -> (B, 1)` for $n_{\text{critic}}$ steps (typically 5) using real/fake score difference plus a gradient penalty on interpolated points $\hat{x} = \epsilon x + (1 - \epsilon) \tilde{x}$, then updates the Generator $G$ `(B, d_z) -> (B, D_x)` for 1 step to maximize $f_w(G(z))$.
+
+```text
+Critic (5 steps): x_hat = ε x + (1-ε) G(z) ──▶ min E[f(G(z))] - E[f(x)] + λ (||∇f(x_hat)||_2 - 1)^2
+Generator (1 step): z ~ N(0, I) ──▶ G(z) ──▶ min -E[f(G(z))]
+```
+
+### Numerical Walkthrough: WGAN-GP Critic Step & Mode-Collapse Prevention
+
+Suppose $B = 2$, $\lambda = 10$, real critic scores $f(x) = [2.4, 2.0]$ (mean $2.2$), fake critic scores $f(G(z)) = [-1.0, -0.6]$ (mean $-0.8$), and interpolated gradient norms $\|\nabla_{\hat{x}} f(\hat{x})\|_2 = [1.3, 0.8]$:
+1. **Wasserstein distance estimate:** $\mathbb{E}[f(x)] - \mathbb{E}[f(G(z))] = 2.2 - (-0.8) = 3.0$.
+2. **Gradient penalty:**
+   $$\text{GP} = \lambda \cdot \frac{1}{2}\big[(1.3 - 1)^2 + (0.8 - 1)^2\big] = 10 \cdot \frac{0.09 + 0.04}{2} = 0.65$$
+3. **Critic loss:** $\mathcal{L}_{\text{critic}} = -3.0 + 0.65 = -2.35$.
+   Unlike JSD (which saturates at $\log 2$ when modes are disjoint, starving $G$ and causing **mode collapse**), the critic's linear slope stays non-zero everywhere, pulling $G$ smoothly toward every missing mode.
+
+**Predict before you slide:** Before opening the interactive lab below, predict how discriminator/critic separation behaves when generated and real distributions are far apart versus overlapping.
+
+<!-- play: nn-diffusion-gan-lab -->
 
 ---
 
-## Executive Overview & Industry Context
+## Why this matters
 
 While Ian Goodfellow's original 2014 formulation established generative adversarial learning, training a vanilla GAN in production was notoriously fragile. ML engineering teams frequently suffered from three structural pathologies:
 1. **Mode Collapse:** The generator discovers a single realistic output (or a small handful of samples) that fools the discriminator, completely ignoring the remaining diversity of the dataset.
@@ -84,7 +108,7 @@ Before WGAN, Radford et al. (2015) identified an empirical set of spatial archit
 
 ---
 
-## 2. Mathematical Formulations & Theoretical Foundations
+## The mathematics behind it
 
 ### 2.1 The Earth Mover's (Wasserstein-1) Distance
 
@@ -441,7 +465,7 @@ By decoupling the content (spatial feature maps $x_i$) from the style (scale $y_
 
 ---
 
-## 5. From-Scratch Production Implementation
+## Build it step by step
 
 ### Try It Live (Browser Python)
 
@@ -659,7 +683,7 @@ if __name__ == "__main__":
 
 ---
 
-## 6. Failure Modes, Edge Cases & Antipatterns
+## Common mistakes and debugging
 
 > [!pitfall]
 > Using Batch Normalization inside a WGAN-GP Critic introduces cross-sample dependencies across the mini-batch, invalidating the per-sample gradient penalty $\|\nabla_{\hat{x}} f(\hat{x})\|_2$—always use LayerNorm or InstanceNorm in the Critic.
@@ -711,7 +735,7 @@ If your monitoring system observes high Precision ($P > 0.95$) alongside collaps
 
 ---
 
-## 7. Senior Technical Interview Questions & Model Answers
+## Interview practice
 
 ### Question 1: Kantorovich-Rubinstein Duality
 **Interviewer:** *"State the primal formulation of the Wasserstein-1 metric and prove how the Kantorovich-Rubinstein duality transforms it into an unconstrained supremum over 1-Lipschitz functions."*
@@ -808,7 +832,10 @@ Because AdaIN is applied independently at each convolutional resolution (from $4
 
 ---
 
-## 8. Practical Exercises & Verification Drills
+## Check your understanding
+
+### Mini-Project Deliverable: WGAN-GP vs. Vanilla GAN on 8-Mode Ring
+Build a standalone **GAN Mini-Project** (`wgan_ring_modes.py`) that trains both a Vanilla Minimax GAN and a WGAN-GP ($n_{\text{critic}} = 5, \lambda = 10$, LayerNorm instead of BatchNorm in the critic) on an 8-Gaussian ring mixture, and reports **Modes Covered (out of 8)** and **% High-Quality Samples** to prove WGAN-GP eliminates mode collapse.
 
 ### Drill 1: Manual Calculation of Wasserstein vs. JS Divergence
 Let $P_r$ and $P_g$ be two 1D uniform distributions:
@@ -894,7 +921,7 @@ verify_gradient_penalty()
 
 ---
 
-## Interview questions
+### Quick-Fire Interview Checks
 
 > [!interview]
 > Why does Wasserstein-1 distance solve the vanishing gradient problem of Jensen-Shannon divergence on disjoint manifolds?

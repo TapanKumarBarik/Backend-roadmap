@@ -1,0 +1,21 @@
+{
+  "title": "VAE Gaussian KL Divergence & Reparameterization Trick",
+  "topic": "ml",
+  "difficulty": "intermediate",
+  "module": "neural-networks/04-autoencoders-vaes-gans-and-diffusion/02-variational-autoencoders-elbo-and-reparameterization/README.md",
+  "description": "Implement the closed-form KL(q(z|x) || N(0, I)) and the differentiable reparameterization sample.",
+  "statement": "Implement two VAE functions for diagonal Gaussian posteriors `mu` and `logvar` (lists of length `D`):\n\n- `gaussian_kl(mu, logvar)`: returns `-0.5 * sum(1 + lv - m*m - math.exp(lv) for m, lv in zip(mu, logvar))`.\n- `reparameterize(mu, logvar, eps)`: given noise `eps` of length `D`, returns `[m + math.exp(0.5 * lv) * e for m, lv, e in zip(mu, logvar, eps)]`.\n\n**Example**\n\n```python\ngaussian_kl([0.0, 0.0], [0.0, 0.0])         # 0.0\nreparameterize([1.0], [0.0], [2.0])         # [3.0]\n```",
+  "starter": "import math\n\n\ndef gaussian_kl(mu, logvar):\n    ...\n\n\ndef reparameterize(mu, logvar, eps):\n    ...\n",
+  "tests": [
+    "assert abs(gaussian_kl([0.0, 0.0], [0.0, 0.0])) < 1e-12",
+    "assert abs(gaussian_kl([1.0], [0.0]) - 0.5) < 1e-12",
+    "assert reparameterize([1.0, -2.0], [0.0, 0.0], [2.0, 0.5]) == [3.0, -1.5]",
+    "import math\nz = reparameterize([0.0], [2.0 * math.log(3.0)], [2.0])\nassert abs(z[0] - 6.0) < 1e-12"
+  ],
+  "hints": [
+    "`std = math.exp(0.5 * logvar)` because `logvar = log(sigma^2) = 2 * log(sigma)`.",
+    "When `mu = 0` and `logvar = 0` (`sigma = 1`), `KL` is `0.0`."
+  ],
+  "solution": "import math\n\n\ndef gaussian_kl(mu, logvar):\n    return -0.5 * sum(1.0 + lv - m * m - math.exp(lv) for m, lv in zip(mu, logvar))\n\n\ndef reparameterize(mu, logvar, eps):\n    return [m + math.exp(0.5 * lv) * e for m, lv, e in zip(mu, logvar, eps)]\n",
+  "explanation": "The reparameterization trick moves stochasticity into an external `eps ~ N(0, I)` so gradients flow cleanly through `mu` and `logvar` during ELBO optimization."
+}

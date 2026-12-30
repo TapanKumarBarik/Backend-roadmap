@@ -1353,6 +1353,35 @@ The lab shows why: rate 1.0 with 32 hidden units reached 95.3% test accuracy at 
 
 ---
 
+## Deliverables, Baseline & Evaluation Rubric
+
+> [!NOTE]
+> **Digit Recognition Flagship Project (Stages 1–3 of 8):** This NumPy MLP capstone completes **Stages 1–3** (from-scratch forward/backward pass, gradient checking, and AdamW/SGD optimization on `load_digits`). You will continue this same flagship project in [Track 01, Module 08](../../01-optimization-regularization-and-pytorch/08-writing-a-clean-pytorch-training-and-eval-loop/README.md) (Stages 4–6: clean PyTorch training loop, deterministic seeding, and checkpointing) and [Track 02, Module 02](../../02-convolutional-neural-networks-and-vision/02-classic-cnns-lenet-alexnet-vgg/README.md) (Stages 7–8: spatial CNN upgrade and confusion-matrix error analysis).
+
+### Starter Tasks
+1. **Stage 1 — Pre-Training Verification (`mlp.py`):** Implement `Dense`, `ReLU`, and `SoftmaxCrossEntropy` with in-place gradient buffers (`[:] =`), verify initial loss is within $0.05$ of $\ln 10 \approx 2.3026$ (by scaling the final layer), and pass a central finite-difference gradient check ($< 10^{-6}$ relative error).
+2. **Stage 2 — Single-Batch Overfit & Optimizer Parity:** Overfit a single 8-sample batch to near-zero loss, then implement `SGD` (with momentum) and `AdamW` (decoupled weight decay) and verify numerical parity against PyTorch.
+3. **Stage 3 — Full Run & Diagnostic Curve Analysis:** Train a `64-32-10` MLP on the `1,347 / 450` `load_digits` split for 40 epochs across multiple learning rates, log train/validation curves, and add `LayerNorm` from the independent challenge.
+
+### Required Deliverables & Baseline
+- **Working NumPy Framework (`mlp.py`):** Modular `Dense`, `ReLU`/`GELU`, `LayerNorm`, `SoftmaxCrossEntropy`, `SGD`, and `AdamW` classes with zero framework autograd dependencies.
+- **Verification Report:** Recorded output showing init loss $\approx 2.3025$, finite-difference gradient error $< 10^{-6}$, and single-batch memorisation.
+- **Baseline Benchmark:** `64-32-10` MLP reaching **96.9%–97.3% test accuracy** at epoch 40 with SGD, Momentum, or AdamW (CPU runtime under 10 seconds).
+
+### Evaluation Rubric
+
+| Criterion | Weight | What Strong Work Demonstrates |
+| :--- | :---: | :--- |
+| **Mathematical understanding** | 15% | Exact matrix-calculus shapes ($X^\top dZ$, $dZ W^\top$), log-sum-exp stability, and He/Xavier variance derivation |
+| **Correct implementation** | 25% | In-place gradient buffer updates (`self.dW[:]`), $1/B$ batch-mean scaling, and decoupled AdamW decay |
+| **Data prep & evaluation** | 20% | Proper `0–16` to `[0, 1]` pixel scaling, strict train/val/test separation, and per-epoch curve evaluation |
+| **Debugging & experimentation** | 15% | Passing init-loss, finite-difference, and single-batch overfit checks; diagnosing stale buffers or bad learning rates |
+| **Reproducibility** | 10% | Fixed `np.random.default_rng(seed)` across weight init and mini-batch shuffling; multi-seed stability checks |
+| **Performance & engineering** | 10% | Vectorized NumPy BLAS matmuls instead of Python loops (measuring step latency and memory footprint) |
+| **Explanation of results** | 5% | Clear interpretation of learning-rate sensitivity, bounce vs. underfitting curves, and LayerNorm variance |
+
+---
+
 ## Problems to Solve in the Code Editor
 
 Write the code yourself, press **Run tests**, and fix it until every test passes.

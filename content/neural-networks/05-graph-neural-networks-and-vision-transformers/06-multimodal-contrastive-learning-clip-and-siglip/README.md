@@ -1,7 +1,7 @@
 # Multimodal Contrastive Learning: CLIP and SigLIP
 
 <!-- hero: hld -->
-**Track 05: Graph Neural Networks & Vision Transformers · Lesson 7 of 9** · Prerequisites: Module 05 (ViT), Track 03 (Attention & Transformers), and Track 01 (Optimization & Loss Functions)
+**Track 05 · Part B (Vision Transformers & Multimodal Learning) · Lesson 7 of 9** · Prerequisites: Module 05 (ViT), Track 03 (Attention & Transformers), and Track 01 (Optimization & Loss Functions)
 
 > [!sixty]
 > 1. **CLIP aligns vision and language on a unit hypersphere.** Dual encoders project images and captions to L2-normalized vectors so dot products equal cosine similarity in $[-1, 1]$.
@@ -10,7 +10,7 @@
 > 4. **SigLIP replaces global softmax with pairwise sigmoid loss.** Evaluating $\log(1 + \exp(-y_{ij}(t S_{ij} + b)))$ per pair eliminates the global partition function and scales cleanly across shards.
 > 5. **Zero-shot classification turns prompts into classifier weights.** Encoding `"a photo of a {class}"` creates a linear head over unseen categories, serving retrieval in milliseconds via ANN search.
 > **Prerequisites:** [Module 05: Vision Transformers (ViT)](../05-vision-transformers-vit-patch-embeddings/README.md), [Track 03: Attention Mechanisms and Transformers](../../03-recurrent-networks-and-sequence-models/README.md), [Track 01: Optimization & Loss Functions](../../01-optimization-regularization-and-pytorch/README.md).  
-> **Estimated Reading Time:** 50-60 minutes  
+> **Estimated Time:** 30–35 min reading · 20 min hands-on | **Hardware:** CPU-only for small-batch InfoNCE/SigLIP verification; multi-GPU CUDA cluster for distributed `all_gather` benchmarks  
 > **Target Audience:** Principal Multimodal AI Engineers, Foundation Model Infrastructure Architects, and Search & Retrieval Systems Specialists scaling dual-encoder pretraining.
 
 This module is part of [Track 05: Graph Neural Networks & Vision Transformers](../README.md).
@@ -30,9 +30,7 @@ After this lecture you will be able to:
 > [!key]
 > CLIP aligns images and text via global batch-wise softmax (InfoNCE), whereas SigLIP decouples every pair into an independent binary sigmoid problem—removing global synchronization bottlenecks and unlocking small- and mega-batch scaling.
 
-<!-- play: nn-gnn-vit-lab -->
-
-## Executive Overview & Industry Context
+## Why this matters
 
 > [!model]
 > Think of **CLIP vs. SigLIP** like **grading on a relative curve vs. grading pass/fail**: CLIP forces every image to compete against all $B-1$ other captions in the global batch via softmax normalization, whereas SigLIP grades every `(image, caption)` pair independently on a binary scale with a strict negative-prior bias $b$.
@@ -65,6 +63,26 @@ flowchart TD
 However, CLIP's symmetric InfoNCE loss introduces a severe distributed systems bottleneck: computing the softmax denominator requires synchronizing activations across all distributed GPUs via expensive `all-gather` collective communications. 
 
 In 2023, Zhai et al. (Google DeepMind) introduced **SigLIP (Sigmoid loss for Language-Image Pretraining)**. By replacing the multi-class softmax with independent pairwise binary sigmoid classifications, SigLIP completely eliminated the global normalization denominator. This enabled linear memory scaling, superior sample efficiency, and seamless batch-size scaling to over one million pairs.
+
+## How it works
+
+Trace one contrastive forward pass on a mini-batch of $B = 3$ `(image, text)` pairs projected into $D = 512$ dimensions:
+
+```text
+Images: (3, 3, 224, 224) ──[ ViT + L2 Norm ]──▶ U: (3, 512) ─┐
+                                                             ├──[ t * (U @ V^T) ]──▶ S: (3, 3)
+Texts:  (3, 77)          ──[ Text + L2 Norm ]─▶ V: (3, 512) ─┘
+```
+
+1. **Unit-norm cosine matrix:** If $\hat{\mathbf{u}}_0 \cdot \hat{\mathbf{v}}_0 = 0.8$ (matched pair) and $\hat{\mathbf{u}}_0 \cdot \hat{\mathbf{v}}_1 = 0.1$, $\hat{\mathbf{u}}_0 \cdot \hat{\mathbf{v}}_2 = -0.2$ (mismatches), raw cosines in $[-1, 1]$ are too flat for softmax.
+2. **Temperature scaling ($t = \exp(\tau) = 10$):** Scaled logits become $[8.0, 1.0, -2.0]$.
+3. **CLIP vs. SigLIP loss:**
+   - **CLIP InfoNCE:** Softmax over row 0 gives $[0.9991, 0.0009, 0.00004]$, requiring all $B$ embeddings on every GPU.
+   - **SigLIP:** Adds learned bias $b = -5.0$ to get logits $[3.0, -4.0, -7.0]$ and evaluates independent binary sigmoid $-\log\sigma(y_{ij} z_{ij})$ with $y_{ii}=+1, y_{i\ne j}=-1$—no global denominator needed!
+
+**Predict before you slide:** In the lab below, predict how shrinking patch/token resolution or changing embedding scale affects contrastive compute vs. representation separability.
+
+<!-- play: nn-gnn-vit-lab -->
 
 ---
 
@@ -325,7 +343,7 @@ sequenceDiagram
 
 ---
 
-## 6. Mathematical Mental Model & High-Performance Implementation
+## Build it step by step
 
 Below is a complete, production-grade PyTorch implementation containing:
 1. **Dual-Encoder Architecture** with an image Transformer encoder and a text Transformer encoder.
@@ -615,7 +633,7 @@ if __name__ == "__main__":
 
 ---
 
-## 7. Failure Modes, Edge Cases & Antipatterns
+## Common mistakes and debugging
 
 > [!pitfall]
 > **Using standard `dist.all_gather` without restoring local gradients or leaving temperature $t$ unclamped breaks distributed contrastive training.** Standard `all_gather` detaches gradients across devices, collapsing contrastive learning; meanwhile, unclamped $\exp(\tau) > 100$ drives softmax into numerical overflow and `NaN` loss.
@@ -638,67 +656,9 @@ if __name__ == "__main__":
 
 ---
 
-## 8. Senior Technical Interview Drills
+## Check your understanding
 
-### Question 1: InfoNCE vs. SigLIP Mathematical Gradients
-**Interviewer:** *"Derive the gradient of the InfoNCE loss vs. the SigLIP loss with respect to the similarity logit $S_{ij}$. How does the gradient of negative pairs behave when $B \to \infty$?"*
-
-**Candidate Model Answer:**
-"**1. InfoNCE Gradient:**
-Let $z_{ij} = S_{ij} / \tau$. The InfoNCE row-loss is:
-$$\mathcal{L}_i = -\log \frac{\exp(z_{ii})}{\sum_{k=1}^B \exp(z_{ik})} = -z_{ii} + \log \sum_{k=1}^B \exp(z_{ik})$$
-Differentiating with respect to logit $z_{ij}$:
-$$\frac{\partial \mathcal{L}_i}{\partial z_{ij}} = p_{ij} - \mathbb{I}(i = j)$$
-where $p_{ij} = \frac{\exp(z_{ij})}{\sum_k \exp(z_{ik})}$ is the softmax probability.
-- For the positive pair ($i = j$): $\frac{\partial \mathcal{L}}{\partial z_{ii}} = p_{ii} - 1 \le 0$ (pushes score higher).
-- For a negative pair ($i \neq j$): $\frac{\partial \mathcal{L}}{\partial z_{ij}} = p_{ij} \ge 0$ (pushes score lower).
-Notice that the negative gradient magnitude is $p_{ij}$. In a massive batch where $B = 100,000$, $p_{ij}$ is normalized across 100,000 candidates: for an average negative pair, $p_{ij} \approx \frac{1}{B} \to 0$. Individual negative gradients become vanishingly tiny, forcing optimizer step sizes to rely on aggregated batch statistics.
-
-**2. SigLIP Gradient:**
-Let $z_{ij} = y_{ij}(t \cdot S_{ij} + b)$, where $y_{ij} \in \{-1, +1\}$.
-$$\mathcal{L}_{ij} = -\log \sigma(z_{ij})$$
-Using the property $\sigma'(-x) = \sigma(x) \sigma(-x)$:
-$$\frac{\partial \mathcal{L}_{ij}}{\partial S_{ij}} = -t \cdot y_{ij} \left( 1 - \sigma(z_{ij}) \right) = -t \cdot y_{ij} \cdot \sigma(-z_{ij})$$
-- For a positive pair ($y_{ii} = +1$): Gradient is $-t \cdot \sigma(-(t S_{ii} + b))$.
-- For a negative pair ($y_{ij} = -1$): Gradient is $+t \cdot \sigma(+(t S_{ij} + b))$.
-**Crucial Distinction:** The negative pair gradient in SigLIP depends **only on its own pair logit** $t S_{ij} + b$, and is completely independent of batch size $B$. If a negative pair has high false affinity ($S_{ij} \gg 0$), it receives a powerful, non-vanishing repulsive gradient regardless of whether $B = 32$ or $B = 1,000,000$."
-
----
-
-### Question 2: Zero-Shot Prompt Engineering Mechanics
-**Interviewer:** *"Why does classifying an image with the prompt 'a photo of a dog' achieve 5% higher accuracy in CLIP than simply prompting with the raw class string 'dog'?"*
-
-**Candidate Model Answer:**
-"**1. Training Distribution Alignment:**  
-CLIP was pretrained on 400 million internet image-text pairs consisting of full natural language sentences (e.g., alt-text, image captions, Wikipedia descriptions). Internet captions are overwhelmingly full phrases: *'A photo of my dog playing in the park'*, rarely isolated single-word nouns like *'dog'*. 
-Prompting with a full sentence structure matches the linguistic distribution and positional syntax seen by the text Transformer during pretraining.
-
-**2. Polysemy and Context Disambiguation:**  
-An isolated token like *'crane'* or *'boxer'* is fundamentally ambiguous:
-- *'crane'* can denote a bird or heavy construction machinery.
-- *'boxer'* can denote a dog breed or a professional athlete.
-By providing syntactic framing—*'a photo of a crane, a type of bird'* vs *'a photo of a crane at a construction site'*—the text Transformer's self-attention heads route token embeddings away from polysemous confusion and toward the visual semantics of the target image."
-
----
-
-### Question 3: Temperature Scaling Stability
-**Interviewer:** *"In CLIP, why is the learned logit scale parameter $\tau$ clamped to a maximum value ($\log(100)$), while standard Transformer attention uses a fixed scaling factor $1 / \sqrt{d_k}$?"*
-
-**Candidate Model Answer:**
-"**1. The Role of $\tau$ in Contrastive Softmax:**  
-In InfoNCE, cosine similarity $S_{ij} \in [-1, 1]$ is strictly bounded. If $\tau$ is small (or scale $1/\tau$ is unscaled), the dynamic range of logits is only $[-1, 1]$. 
-Passing values in $[-1, 1]$ into a softmax function over 32,768 classes produces an almost uniform probability distribution ($\exp(1) \approx 2.718$ vs $\exp(-1) \approx 0.367$). To make the softmax sharp enough to isolate the correct class, the scale factor $e^{\tau}$ must be large (e.g., $e^{\tau} \approx 100$).
-
-**2. Why it Must be Clamped at $\log(100)$:**  
-If $\tau$ is allowed to grow without bound, the optimizer can artificially minimize training loss simply by driving $e^{\tau} \to \infty$. 
-When $e^{\tau} \gg 100$, small numerical differences in cosine similarity (e.g., $S_{ii} = 0.82$ vs $S_{ij} = 0.81$) are amplified into huge logit differences ($820$ vs $810$), causing the softmax distribution to collapse into a hard one-hot $\text{argmax}$.
-This produces three catastrophic failure modes:
-1. **Numerical Overflow:** $\exp(820)$ overflows FP32 ($> 10^{38}$), causing `NaN` gradients.
-2. **Vanishing Gradients on Hard Negatives:** When the softmax saturates into a hard delta function, gradients on all non-winning negative pairs vanish to zero ($p_{ij} \to 0$). Clamping $\tau \le \log(100)$ guarantees a stable entropy floor throughout training."
-
----
-
-## 9. Practical Exercises & Self-Assessment Drills
+### Practical Exercises & Self-Assessment Drills
 
 ### Drill 1: Manual Calculation of InfoNCE vs. SigLIP Loss
 Consider a mini-batch of size $B = 2$ with pre-computed cosine similarities:
@@ -788,7 +748,69 @@ print(f"CLIP InfoNCE I2T loss: {infonce:.4f} | SigLIP pairwise loss: {siglip:.4f
 
 ---
 
-## Interview questions
+## Interview practice
+
+### Scenario Drills
+
+### Question 1: InfoNCE vs. SigLIP Mathematical Gradients
+**Interviewer:** *"Derive the gradient of the InfoNCE loss vs. the SigLIP loss with respect to the similarity logit $S_{ij}$. How does the gradient of negative pairs behave when $B \to \infty$?"*
+
+**Candidate Model Answer:**
+"**1. InfoNCE Gradient:**
+Let $z_{ij} = S_{ij} / \tau$. The InfoNCE row-loss is:
+$$\mathcal{L}_i = -\log \frac{\exp(z_{ii})}{\sum_{k=1}^B \exp(z_{ik})} = -z_{ii} + \log \sum_{k=1}^B \exp(z_{ik})$$
+Differentiating with respect to logit $z_{ij}$:
+$$\frac{\partial \mathcal{L}_i}{\partial z_{ij}} = p_{ij} - \mathbb{I}(i = j)$$
+where $p_{ij} = \frac{\exp(z_{ij})}{\sum_k \exp(z_{ik})}$ is the softmax probability.
+- For the positive pair ($i = j$): $\frac{\partial \mathcal{L}}{\partial z_{ii}} = p_{ii} - 1 \le 0$ (pushes score higher).
+- For a negative pair ($i \neq j$): $\frac{\partial \mathcal{L}}{\partial z_{ij}} = p_{ij} \ge 0$ (pushes score lower).
+Notice that the negative gradient magnitude is $p_{ij}$. In a massive batch where $B = 100,000$, $p_{ij}$ is normalized across 100,000 candidates: for an average negative pair, $p_{ij} \approx \frac{1}{B} \to 0$. Individual negative gradients become vanishingly tiny, forcing optimizer step sizes to rely on aggregated batch statistics.
+
+**2. SigLIP Gradient:**
+Let $z_{ij} = y_{ij}(t \cdot S_{ij} + b)$, where $y_{ij} \in \{-1, +1\}$.
+$$\mathcal{L}_{ij} = -\log \sigma(z_{ij})$$
+Using the property $\sigma'(-x) = \sigma(x) \sigma(-x)$:
+$$\frac{\partial \mathcal{L}_{ij}}{\partial S_{ij}} = -t \cdot y_{ij} \left( 1 - \sigma(z_{ij}) \right) = -t \cdot y_{ij} \cdot \sigma(-z_{ij})$$
+- For a positive pair ($y_{ii} = +1$): Gradient is $-t \cdot \sigma(-(t S_{ii} + b))$.
+- For a negative pair ($y_{ij} = -1$): Gradient is $+t \cdot \sigma(+(t S_{ij} + b))$.
+**Crucial Distinction:** The negative pair gradient in SigLIP depends **only on its own pair logit** $t S_{ij} + b$, and is completely independent of batch size $B$. If a negative pair has high false affinity ($S_{ij} \gg 0$), it receives a powerful, non-vanishing repulsive gradient regardless of whether $B = 32$ or $B = 1,000,000$."
+
+---
+
+### Question 2: Zero-Shot Prompt Engineering Mechanics
+**Interviewer:** *"Why does classifying an image with the prompt 'a photo of a dog' achieve 5% higher accuracy in CLIP than simply prompting with the raw class string 'dog'?"*
+
+**Candidate Model Answer:**
+"**1. Training Distribution Alignment:**  
+CLIP was pretrained on 400 million internet image-text pairs consisting of full natural language sentences (e.g., alt-text, image captions, Wikipedia descriptions). Internet captions are overwhelmingly full phrases: *'A photo of my dog playing in the park'*, rarely isolated single-word nouns like *'dog'*. 
+Prompting with a full sentence structure matches the linguistic distribution and positional syntax seen by the text Transformer during pretraining.
+
+**2. Polysemy and Context Disambiguation:**  
+An isolated token like *'crane'* or *'boxer'* is fundamentally ambiguous:
+- *'crane'* can denote a bird or heavy construction machinery.
+- *'boxer'* can denote a dog breed or a professional athlete.
+By providing syntactic framing—*'a photo of a crane, a type of bird'* vs *'a photo of a crane at a construction site'*—the text Transformer's self-attention heads route token embeddings away from polysemous confusion and toward the visual semantics of the target image."
+
+---
+
+### Question 3: Temperature Scaling Stability
+**Interviewer:** *"In CLIP, why is the learned logit scale parameter $\tau$ clamped to a maximum value ($\log(100)$), while standard Transformer attention uses a fixed scaling factor $1 / \sqrt{d_k}$?"*
+
+**Candidate Model Answer:**
+"**1. The Role of $\tau$ in Contrastive Softmax:**  
+In InfoNCE, cosine similarity $S_{ij} \in [-1, 1]$ is strictly bounded. If $\tau$ is small (or scale $1/\tau$ is unscaled), the dynamic range of logits is only $[-1, 1]$. 
+Passing values in $[-1, 1]$ into a softmax function over 32,768 classes produces an almost uniform probability distribution ($\exp(1) \approx 2.718$ vs $\exp(-1) \approx 0.367$). To make the softmax sharp enough to isolate the correct class, the scale factor $e^{\tau}$ must be large (e.g., $e^{\tau} \approx 100$).
+
+**2. Why it Must be Clamped at $\log(100)$:**  
+If $\tau$ is allowed to grow without bound, the optimizer can artificially minimize training loss simply by driving $e^{\tau} \to \infty$. 
+When $e^{\tau} \gg 100$, small numerical differences in cosine similarity (e.g., $S_{ii} = 0.82$ vs $S_{ij} = 0.81$) are amplified into huge logit differences ($820$ vs $810$), causing the softmax distribution to collapse into a hard one-hot $\text{argmax}$.
+This produces three catastrophic failure modes:
+1. **Numerical Overflow:** $\exp(820)$ overflows FP32 ($> 10^{38}$), causing `NaN` gradients.
+2. **Vanishing Gradients on Hard Negatives:** When the softmax saturates into a hard delta function, gradients on all non-winning negative pairs vanish to zero ($p_{ij} \to 0$). Clamping $\tau \le \log(100)$ guarantees a stable entropy floor throughout training."
+
+---
+
+### Quick-Fire Interview Questions
 
 > [!interview]
 > **Why does SigLIP scale better across distributed GPUs than CLIP's InfoNCE loss?**  

@@ -11,7 +11,7 @@
 > 5. **Asymmetric rank counts cause silent NCCL deadlocks.** Every rank must enter the exact same number of collectives in the exact same order; use `DistributedSampler(..., drop_last=True)`.
 
 > **Prerequisites:** [Track 06 Overview](../README.md), [Module 00: Mixed Precision Training](../00-mixed-precision-amp-fp16-bf16-and-grad-scaling/README.md), and standard distributed systems concepts (IPC, sockets, ring topologies).  
-> **Estimated Reading Time:** 45-55 minutes  
+> **Estimated Time:** 30–35 min reading · 20 min hands-on | **Hardware:** CPU-only with `gloo` backend for local DDP simulation; multi-GPU CUDA + `nccl` for Ring AllReduce scaling
 > **Target Audience:** Principal Distributed Systems Engineers, Infrastructure Architects, and ML Platform Leads scaling training across multi-node GPU superclusters.
 >
 > [!TIP]
@@ -30,11 +30,7 @@ After this lecture you will be able to:
 > [!key]
 > Ring AllReduce makes per-GPU gradient traffic independent of cluster size ($< 2S$), while DDP bucketing hides that traffic behind the backward pass—provided every rank runs identical collective counts.
 
-<!-- play: nn-quant-amp-lab -->
-
----
-
-## Why This Matters
+## Why this matters
 
 As modern deep neural networks scale into hundreds of millions and billions of parameters, single-device memory limits and compute throughput bounds make single-GPU training infeasible. Training a modern foundation model on a single GPU would require decades of compute time. Distributed Data Parallelism (DDP) is the primary workhorse of modern deep learning, allowing training throughput to scale almost linearly across hundreds or thousands of GPUs.
 
@@ -44,6 +40,24 @@ However, distributing gradient descent across a cluster introduces critical arch
 3. **Effective Batch Size Dynamics:** Scaling across $N$ GPUs scales the effective batch size by $N\times$. Without proper mathematical adjustment of learning rates and loss scaling during gradient accumulation, models exhibit catastrophic divergence or fail to generalize to validation distributions.
 
 Mastering multi-process DDP, deriving the exact algorithmic complexity of Ring AllReduce, and implementing non-blocking gradient accumulation are essential competencies for any senior systems engineer building modern ML infrastructure.
+
+## How it works
+
+Trace Ring AllReduce across $P = 4$ GPUs, each holding a gradient tensor of shape `(4,)` ($S = 4$ chunks $[a_p, b_p, c_p, d_p]$):
+
+```text
+GPU 0..3 local grads: (4,) ──[ Scatter-Reduce: P-1=3 steps ]──▶ Each GPU holds 1 summed chunk (1,)
+                                                                        │
+All GPUs hold full sum: (4,) ◀──[ Allgather: P-1=3 steps ]──────────────┘
+```
+
+1. **Scatter-Reduce ($3$ steps):** Each GPU sends $1/4$ of its gradient to its right neighbor and accumulates incoming chunks. After $P-1=3$ steps, GPU $p$ holds the global sum for chunk $p$.
+2. **Allgather ($3$ steps):** Each GPU circulates its completed chunk around the ring so every rank ends with all 4 summed chunks (`(4,)`).
+3. **Total bytes sent per GPU:** $2 \times \frac{P-1}{P} \times S = 1.5\,S$—bounded by $< 2S$ regardless of whether $P = 4$ or $P = 1{,}024$!
+
+**Predict before you slide:** In the lab below, compare VRAM usage across precisions and model sizes—predict how optimizer states and activations dominate per-GPU memory before you slide.
+
+<!-- play: nn-quant-amp-lab -->
 
 ---
 
@@ -137,7 +151,7 @@ sequenceDiagram
 
 ---
 
-## Deep Mathematical Mental Model & Theoretical Foundations
+## The mathematics behind it
 
 > [!model]
 > Think of **Ring AllReduce like $P$ engineers sitting in a circle, each holding a $P$-chapter binder of gradients**: in phase 1 (Scatter-Reduce), everyone passes one chapter per round to their right neighbor and adds what they receive until each engineer owns one fully summed chapter; in phase 2 (Allgather), they pass those finished chapters around once more so everyone ends up with the complete summed binder.
@@ -369,7 +383,14 @@ If an engineer fails to divide $\mathcal{L}_k$ by $N_{\text{accum}}$, the accumu
 
 ---
 
-## Production-Grade Implementation from Scratch
+### 5. Activation Memory Accounting & Gradient Checkpointing in DDP
+
+In multi-GPU DDP, every rank still stores a full replica of model weights, gradients, and AdamW states ($16\Phi$ bytes in mixed precision) plus its local micro-batch activations $\mathcal{O}(B_{\text{micro}} \cdot L \cdot S \cdot H)$:
+- If `B_micro = 8` overflows an 80 GB GPU, **gradient accumulation** ($K=4, B_{\text{micro}}=2$) cuts activation memory by $4\times$ while preserving the exact global batch size $B_{\text{global}} = P \cdot K \cdot B_{\text{micro}}$.
+- Pairing DDP with **gradient checkpointing** (`torch.utils.checkpoint`) discards intermediate layer activations during forward and recomputes them in backward, freeing $60\%$–$80\%$ of activation VRAM at $\sim 33\%$ compute cost.
+- Always wrap the first $K-1$ micro-batches in `with model.no_sync():` so Ring AllReduce fires only once on the $K$-th micro-batch.
+
+## Build it step by step
 
 > [!pitfall]
 > **Dropping a malformed sample on a single rank or forgetting `model.no_sync()` during gradient accumulation causes silent NCCL deadlocks or $N_{\text{accum}}\times$ communication overhead.** Every rank must execute the exact same sequence of AllReduce calls, and loss must be divided by `accumulation_steps` before `.backward()`.
@@ -640,9 +661,66 @@ if __name__ == "__main__":
 
 ---
 
-## Senior Technical Interview Questions & Drill Scenarios
+## Check your understanding
 
-### Question 1: Ring AllReduce vs Tree AllReduce Latency Bounds
+- [ ] **Multi-Process DDP Verification:** Confirm training launches with 1 process per GPU via `torchrun --nproc_per_node=N`, never with `torch.nn.DataParallel`.
+- [ ] **Drop-Last Alignment:** Verify `DistributedSampler` has `drop_last=True` or padding enabled to ensure every rank processes identical step counts.
+- [ ] **Sync Suppression (`no_sync`):** Verify that during gradient accumulation over $N$ steps, `with model.no_sync():` wraps the first $N-1$ forward-backward iterations, and only step $N$ triggers AllReduce.
+- [ ] **Loss Normalization:** Ensure scalar loss is divided by `accumulation_steps` before invoking `.backward()`.
+- [ ] **Parameter Parity Check:** Assert `torch.allclose()` across all parameter state dicts across ranks at step 0 and after checkpoint resumption.
+
+---
+
+> [!cheatsheet] DDP, Ring AllReduce & Gradient Accumulation — Master Cheat Sheet
+> ### 1. Ring AllReduce Complexity ($P$ GPUs, $S$ Bytes)
+> - **Scatter-Reduce:** $P - 1$ steps, each GPU sends/receives $\frac{S}{P}$ bytes per step $\to \frac{P-1}{P}S$.
+> - **Allgather:** $P - 1$ steps, each GPU sends/receives $\frac{S}{P}$ bytes per step $\to \frac{P-1}{P}S$.
+> - **Total Volume per GPU:** $2\frac{P-1}{P}S < 2S$ (bandwidth-optimal, independent of $P$ as $P \to \infty$).
+>
+> ### 2. DDP Overlap & Accumulation Formulas
+> - **Effective Batch Size:** $B_{\text{eff}} = B_{\text{micro}} \times N_{\text{GPUs}} \times N_{\text{accum}}$.
+> - **Accumulation Loss Scaling:** $\mathcal{L}_{\text{scaled}} = \mathcal{L} / N_{\text{accum}}$ before `.backward()`.
+> - **Overlap:** Autograd hooks mark buckets ready in reverse topological order; NCCL runs on a separate CUDA stream.
+>
+> ### 3. Multi-Node Stability Checklist
+> - [ ] Launch with `torchrun --nproc_per_node=N`, never `nn.DataParallel`
+> - [ ] Set `DistributedSampler(..., drop_last=True)` and call `sampler.set_epoch(epoch)`
+> - [ ] Wrap micro-steps $0 \dots N_{\text{accum}}-2$ in `with model.no_sync():`
+> - [ ] Configure a finite NCCL `timeout` in `init_process_group` to fail fast on rank hangs
+
+### Try It Live (Browser Python)
+
+Run this pure-Python simulation to verify Ring AllReduce per-GPU traffic scaling and exact gradient accumulation parity:
+
+```python
+def ring_allreduce_bytes(model_bytes, num_gpus):
+    if num_gpus <= 1:
+        return 0.0
+    return 2.0 * ((num_gpus - 1) / num_gpus) * model_bytes
+
+model_gb = 4.0  # 1B parameters in FP32
+bw_gb_s = 25.0  # 200 Gbps InfiniBand = 25 GB/s
+for p in [2, 8, 64, 512]:
+    vol_gb = ring_allreduce_bytes(model_gb, p)
+    time_ms = (vol_gb / bw_gb_s) * 1000
+    print(f"P={p:<4d} GPUs | Ring AllReduce Vol/GPU={vol_gb:6.3f} GB | CommTime={time_ms:6.1f} ms")
+
+grads = [0.4, 0.8, 1.2, 1.6]
+full_batch_grad = sum(grads) / len(grads)
+accum_steps = 4
+acc_grad = 0.0
+for g in grads:
+    acc_grad += g / accum_steps
+print(f"Full-batch grad={full_batch_grad:.4f} | Accumulated grad={acc_grad:.4f} | Match={full_batch_grad == acc_grad}")
+```
+
+---
+
+## Interview practice
+
+### Scenario Drills
+
+#### Question 1: Ring AllReduce vs Tree AllReduce Latency Bounds
 **Scenario:** A distributed systems engineer proposes replacing NCCL's default Ring AllReduce algorithm with a Binary Tree AllReduce across a 2,048-GPU cluster. Under what exact cluster scale, latency parameters, and tensor size regimes does Tree AllReduce outperform Ring AllReduce, and when does it degrade?
 
 <details>
@@ -785,62 +863,7 @@ if __name__ == "__main__":
 
 ---
 
-## Architectural Verification & Diagnostics Checklist
-
-- [ ] **Multi-Process DDP Verification:** Confirm training launches with 1 process per GPU via `torchrun --nproc_per_node=N`, never with `torch.nn.DataParallel`.
-- [ ] **Drop-Last Alignment:** Verify `DistributedSampler` has `drop_last=True` or padding enabled to ensure every rank processes identical step counts.
-- [ ] **Sync Suppression (`no_sync`):** Verify that during gradient accumulation over $N$ steps, `with model.no_sync():` wraps the first $N-1$ forward-backward iterations, and only step $N$ triggers AllReduce.
-- [ ] **Loss Normalization:** Ensure scalar loss is divided by `accumulation_steps` before invoking `.backward()`.
-- [ ] **Parameter Parity Check:** Assert `torch.allclose()` across all parameter state dicts across ranks at step 0 and after checkpoint resumption.
-
----
-
-> [!cheatsheet] DDP, Ring AllReduce & Gradient Accumulation — Master Cheat Sheet
-> ### 1. Ring AllReduce Complexity ($P$ GPUs, $S$ Bytes)
-> - **Scatter-Reduce:** $P - 1$ steps, each GPU sends/receives $\frac{S}{P}$ bytes per step $\to \frac{P-1}{P}S$.
-> - **Allgather:** $P - 1$ steps, each GPU sends/receives $\frac{S}{P}$ bytes per step $\to \frac{P-1}{P}S$.
-> - **Total Volume per GPU:** $2\frac{P-1}{P}S < 2S$ (bandwidth-optimal, independent of $P$ as $P \to \infty$).
->
-> ### 2. DDP Overlap & Accumulation Formulas
-> - **Effective Batch Size:** $B_{\text{eff}} = B_{\text{micro}} \times N_{\text{GPUs}} \times N_{\text{accum}}$.
-> - **Accumulation Loss Scaling:** $\mathcal{L}_{\text{scaled}} = \mathcal{L} / N_{\text{accum}}$ before `.backward()`.
-> - **Overlap:** Autograd hooks mark buckets ready in reverse topological order; NCCL runs on a separate CUDA stream.
->
-> ### 3. Multi-Node Stability Checklist
-> - [ ] Launch with `torchrun --nproc_per_node=N`, never `nn.DataParallel`
-> - [ ] Set `DistributedSampler(..., drop_last=True)` and call `sampler.set_epoch(epoch)`
-> - [ ] Wrap micro-steps $0 \dots N_{\text{accum}}-2$ in `with model.no_sync():`
-> - [ ] Configure a finite NCCL `timeout` in `init_process_group` to fail fast on rank hangs
-
-### Try It Live (Browser Python)
-
-Run this pure-Python simulation to verify Ring AllReduce per-GPU traffic scaling and exact gradient accumulation parity:
-
-```python
-def ring_allreduce_bytes(model_bytes, num_gpus):
-    if num_gpus <= 1:
-        return 0.0
-    return 2.0 * ((num_gpus - 1) / num_gpus) * model_bytes
-
-model_gb = 4.0  # 1B parameters in FP32
-bw_gb_s = 25.0  # 200 Gbps InfiniBand = 25 GB/s
-for p in [2, 8, 64, 512]:
-    vol_gb = ring_allreduce_bytes(model_gb, p)
-    time_ms = (vol_gb / bw_gb_s) * 1000
-    print(f"P={p:<4d} GPUs | Ring AllReduce Vol/GPU={vol_gb:6.3f} GB | CommTime={time_ms:6.1f} ms")
-
-grads = [0.4, 0.8, 1.2, 1.6]
-full_batch_grad = sum(grads) / len(grads)
-accum_steps = 4
-acc_grad = 0.0
-for g in grads:
-    acc_grad += g / accum_steps
-print(f"Full-batch grad={full_batch_grad:.4f} | Accumulated grad={acc_grad:.4f} | Match={full_batch_grad == acc_grad}")
-```
-
----
-
-## Interview questions
+### Quick-Fire Interview Questions
 
 > [!interview]
 > **Why does Ring AllReduce scale to hundreds of GPUs without blowing up per-GPU network traffic?**  

@@ -1,0 +1,21 @@
+{
+  "title": "FP16 vs BF16 Representable Range & Overflow Checker",
+  "topic": "ml",
+  "difficulty": "beginner",
+  "module": "neural-networks/06-neural-network-performance-and-deployment/00-mixed-precision-amp-fp16-bf16-and-grad-scaling/README.md",
+  "description": "Detect values that overflow to infinity or underflow to zero in IEEE FP16 vs Google BF16.",
+  "statement": "Implement `check_precision_range(values, dtype=\"fp16\")`:\n\n- `fp16`: max finite value `65504.0`, min positive normal `6.103515625e-5` (`2**-14`).\n- `bf16`: max finite value `3.38953139e38`, min positive normal `1.17549435e-38` (`2**-126`).\n- Raise `ValueError` for unknown `dtype`.\n- Count how many elements have `abs(v) > max_val` (`overflows`) and how many non-zero elements have `0 < abs(v) < min_normal` (`underflows_to_subnormal_or_zero`).\n- Return `{\"overflows\": int, \"subnormals\": int, \"safe\": bool}` where `safe` is `overflows == 0`.\n\n**Example**\n\n```python\ncheck_precision_range([100.0, 70000.0], dtype=\"fp16\")\n# {\"overflows\": 1, \"subnormals\": 0, \"safe\": False}\n```",
+  "starter": "def check_precision_range(values, dtype=\"fp16\"):\n    ...\n",
+  "tests": [
+    "assert check_precision_range([100.0, 70000.0], dtype=\"fp16\") == {\"overflows\": 1, \"subnormals\": 0, \"safe\": False}",
+    "assert check_precision_range([100.0, 70000.0], dtype=\"bf16\") == {\"overflows\": 0, \"subnormals\": 0, \"safe\": True}",
+    "assert check_precision_range([0.0, 1e-6], dtype=\"fp16\") == {\"overflows\": 0, \"subnormals\": 1, \"safe\": True}",
+    "try:\n    check_precision_range([1.0], dtype=\"fp8\")\n    assert False\nexcept ValueError:\n    pass"
+  ],
+  "hints": [
+    "BF16 keeps FP32's 8-bit exponent, so it has virtually the same dynamic range as FP32 without needing GradScaler.",
+    "Zero (`v == 0.0`) is exact and should not be counted in `subnormals`."
+  ],
+  "solution": "def check_precision_range(values, dtype=\"fp16\"):\n    limits = {\n        \"fp16\": (65504.0, 2.0 ** -14),\n        \"bf16\": (3.38953139e38, 2.0 ** -126),\n    }\n    if dtype not in limits:\n        raise ValueError(f\"unsupported dtype: {dtype}\")\n    max_v, min_n = limits[dtype]\n    overflows = sum(1 for v in values if abs(v) > max_v)\n    subnormals = sum(1 for v in values if 0.0 < abs(v) < min_n)\n    return {\"overflows\": overflows, \"subnormals\": subnormals, \"safe\": overflows == 0}\n",
+  "explanation": "FP16's 5-bit exponent caps at 65,504, making loss scaling essential to prevent gradient underflow/overflow; BF16's 8-bit exponent avoids overflow across normal training ranges."
+}

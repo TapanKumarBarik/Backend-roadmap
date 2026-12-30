@@ -1,0 +1,25 @@
+{
+  "title": "Xavier and Kaiming Initialization Standard Deviations",
+  "topic": "ml",
+  "difficulty": "beginner",
+  "module": "neural-networks/01-optimization-regularization-and-pytorch/01-weight-initialization-xavier-and-kaiming/README.md",
+  "description": "Compute Xavier (Glorot) and Kaiming (He) normal initialization standard deviations for linear layers.",
+  "statement": "Implement two functions that return the theoretical standard deviation for weight initialization:\n\n- `xavier_std(fan_in, fan_out, gain=1.0)`: returns `gain * sqrt(2.0 / (fan_in + fan_out))`. Raises `ValueError` if `fan_in <= 0`, `fan_out <= 0`, or `gain <= 0`.\n- `kaiming_std(fan_in, nonlinearity=\"relu\", a=0.0)`: computes the gain as `1.0` for `\"linear\"`, `sqrt(2.0)` for `\"relu\"`, or `sqrt(2.0 / (1.0 + a * a))` for `\"leaky_relu\"` (any other nonlinearity raises `ValueError`), and returns `gain / sqrt(fan_in)`. Raises `ValueError` if `fan_in <= 0`.\n\n**Example**\n\n```python\nround(xavier_std(128, 128), 6)       # 0.088388\nround(kaiming_std(128, 'relu'), 6)   # 0.125\n```",
+  "starter": "import math\n\n\ndef xavier_std(fan_in, fan_out, gain=1.0):\n    ...\n\n\ndef kaiming_std(fan_in, nonlinearity=\"relu\", a=0.0):\n    ...\n",
+  "tests": [
+    "assert abs(xavier_std(128, 128) - 0.08838834764831845) < 1e-12",
+    "assert abs(xavier_std(64, 128, gain=5/3) - (5/3) * (2 / 192) ** 0.5) < 1e-12",
+    "assert abs(kaiming_std(128, \"relu\") - 0.125) < 1e-12",
+    "assert abs(kaiming_std(100, \"linear\") - 0.1) < 1e-12",
+    "assert abs(kaiming_std(50, \"leaky_relu\", a=0.2) - ((2.0 / 1.04) ** 0.5) / (50 ** 0.5)) < 1e-12",
+    "try:\n    xavier_std(0, 10)\n    assert False\nexcept ValueError:\n    pass",
+    "try:\n    kaiming_std(10, \"gelu\")\n    assert False\nexcept ValueError:\n    pass"
+  ],
+  "hints": [
+    "Xavier balances forward and backward variance using the harmonic mean `2 / (fan_in + fan_out)`.",
+    "Kaiming for ReLU accounts for half the activations being zeroed out, giving `gain = sqrt(2)`.",
+    "Validate `fan_in`, `fan_out`, `gain`, and `nonlinearity` before computing."
+  ],
+  "solution": "import math\n\n\ndef xavier_std(fan_in, fan_out, gain=1.0):\n    if fan_in <= 0 or fan_out <= 0 or gain <= 0:\n        raise ValueError(\"fan_in, fan_out, and gain must be positive\")\n    return gain * math.sqrt(2.0 / (fan_in + fan_out))\n\n\ndef kaiming_std(fan_in, nonlinearity=\"relu\", a=0.0):\n    if fan_in <= 0:\n        raise ValueError(\"fan_in must be positive\")\n    if nonlinearity == \"linear\":\n        gain = 1.0\n    elif nonlinearity == \"relu\":\n        gain = math.sqrt(2.0)\n    elif nonlinearity == \"leaky_relu\":\n        gain = math.sqrt(2.0 / (1.0 + a * a))\n    else:\n        raise ValueError(f\"unsupported nonlinearity: {nonlinearity}\")\n    return gain / math.sqrt(fan_in)\n",
+  "explanation": "Xavier initialization preserves variance across symmetric activations like tanh/sigmoid, whereas Kaiming initialization doubles the variance (`gain = sqrt(2)`) to compensate for ReLU zeroing out negative pre-activations."
+}

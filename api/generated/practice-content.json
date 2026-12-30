@@ -807441,6 +807441,1211 @@
    "solution": "import math\n\n\ndef _validate(x, others, eps):\n    d = len(x)\n    if d == 0 or any(len(o) != d for o in others):\n        raise ValueError(\"the row and the other lists need the same, non-zero length\")\n    if not eps > 0:\n        raise ValueError(\"eps must be positive\")\n\n\ndef _normalise(x, eps):\n    d = len(x)\n    mean = sum(x) / d\n    var = sum((v - mean) ** 2 for v in x) / d\n    s = math.sqrt(var + eps)\n    return [(v - mean) / s for v in x], s\n\n\ndef layer_norm(x, gamma, beta, eps=1e-5):\n    _validate(x, (gamma, beta), eps)\n    xhat, _ = _normalise(x, eps)\n    return [g * h + b for g, h, b in zip(gamma, xhat, beta)]\n\n\ndef layer_norm_backward(x, gamma, dy, eps=1e-5):\n    _validate(x, (gamma, dy), eps)\n    d = len(x)\n    xhat, s = _normalise(x, eps)\n    delta = [g * u for g, u in zip(gamma, dy)]\n    sum_delta = sum(delta)\n    sum_delta_xhat = sum(a * h for a, h in zip(delta, xhat))\n    dx = [(d * a - sum_delta - h * sum_delta_xhat) / (d * s) for a, h in zip(delta, xhat)]\n    dgamma = [u * h for u, h in zip(dy, xhat)]\n    dbeta = list(dy)\n    return dx, dgamma, dbeta\n",
    "explanation": "The forward pass is the mean, the variance, and the scaled difference. The backward pass is the chain rule through all three: `xhat` depends on `x[j]` directly, through the mean (every element moves it by `1/D`) and through the variance. Collecting the three paths gives `dx = (D * delta - sum(delta) - xhat * sum(delta * xhat)) / (D * s)`, which needs only two sums over the row, so no `D` by `D` matrix is ever built. The result adds up to zero, because adding a constant to the whole row changes nothing, and it is checked here against central differences.\n\n`dgamma` and `dbeta` are the gradients of a per-feature scale and shift: `y[j]` is linear in them, so each gets `dy[j]` times the thing it multiplies (`xhat[j]` and 1). The validation lives in one helper, and `eps` is added inside the root, so a constant row (variance 0) gives `xhat = 0` instead of a division by zero."
   },
+  "nn01-00-gradient-clipping": {
+   "title": "Gradient Clipping: Value vs L2 Global Norm",
+   "topic": "ml",
+   "difficulty": "beginner",
+   "module": "neural-networks/01-optimization-regularization-and-pytorch/00-vanishing-exploding-gradients-and-gradient-clipping/README.md",
+   "description": "Implement both elementwise value clipping and global L2-norm gradient clipping in pure Python.",
+   "statement": "Implement two gradient-clipping functions for a list of numeric gradients:\n\n- `clip_grad_value(grads, clip_value)`: returns a new list of floats where each element `g` is clamped to `[-clip_value, clip_value]`. Raises `ValueError` if `clip_value <= 0`.\n- `clip_grad_norm(grads, max_norm)`: computes the global L2 norm `norm = sqrt(sum(g * g for g in grads))`. If `norm > max_norm`, scales every element by `max_norm / norm` and returns `(clipped_list, norm)`; otherwise returns `(list_of_floats, norm)`. Raises `ValueError` if `max_norm <= 0`.\n\n**Example**\n\n```python\nclip_grad_value([-3.0, 0.5, 4.0], 2.0)   # [-2.0, 0.5, 2.0]\nclip_grad_norm([3.0, 4.0], 2.5)          # ([1.5, 2.0], 5.0)\n```",
+   "starter": "import math\n\n\ndef clip_grad_value(grads, clip_value):\n    ...\n\n\ndef clip_grad_norm(grads, max_norm):\n    ...\n",
+   "tests": [
+    "assert clip_grad_value([-3.0, 0.5, 4.0], 2.0) == [-2.0, 0.5, 2.0]",
+    "assert clip_grad_value([0.0, -0.1, 0.1], 1.0) == [0.0, -0.1, 0.1]",
+    "clipped, norm = clip_grad_norm([3.0, 4.0], 2.5)\nassert abs(norm - 5.0) < 1e-12 and abs(clipped[0] - 1.5) < 1e-12 and abs(clipped[1] - 2.0) < 1e-12",
+    "clipped2, norm2 = clip_grad_norm([1.0, 1.0], 5.0)\nassert abs(norm2 - 2.0 ** 0.5) < 1e-12 and clipped2 == [1.0, 1.0]",
+    "clipped0, norm0 = clip_grad_norm([0.0, 0.0], 1.0)\nassert norm0 == 0.0 and clipped0 == [0.0, 0.0]",
+    "try:\n    clip_grad_value([1.0], 0.0)\n    assert False\nexcept ValueError:\n    pass",
+    "try:\n    clip_grad_norm([1.0], -1.0)\n    assert False\nexcept ValueError:\n    pass"
+   ],
+   "hints": [
+    "For value clipping, `max(-clip_value, min(clip_value, float(g)))` clamps each element independently.",
+    "For norm clipping, compute `norm = math.sqrt(sum(g * g for g in grads))` first.",
+    "Only scale when `norm > max_norm`; if `norm == 0`, return `[0.0, ...]` without dividing by zero."
+   ],
+   "solution": "import math\n\n\ndef clip_grad_value(grads, clip_value):\n    if clip_value <= 0:\n        raise ValueError(\"clip_value must be positive\")\n    return [max(-float(clip_value), min(float(clip_value), float(g))) for g in grads]\n\n\ndef clip_grad_norm(grads, max_norm):\n    if max_norm <= 0:\n        raise ValueError(\"max_norm must be positive\")\n    vals = [float(g) for g in grads]\n    norm = math.sqrt(sum(g * g for g in vals))\n    if norm > max_norm:\n        scale = max_norm / norm\n        return [g * scale for g in vals], norm\n    return vals, norm\n",
+   "explanation": "Value clipping clamps each coordinate independently, which changes the direction of the gradient vector when one coordinate is large. Global L2-norm clipping rescales the entire vector uniformly by `max_norm / norm`, preserving the update direction while bounding step magnitude."
+  },
+  "nn01-01-xavier-kaiming-init": {
+   "title": "Xavier and Kaiming Initialization Standard Deviations",
+   "topic": "ml",
+   "difficulty": "beginner",
+   "module": "neural-networks/01-optimization-regularization-and-pytorch/01-weight-initialization-xavier-and-kaiming/README.md",
+   "description": "Compute Xavier (Glorot) and Kaiming (He) normal initialization standard deviations for linear layers.",
+   "statement": "Implement two functions that return the theoretical standard deviation for weight initialization:\n\n- `xavier_std(fan_in, fan_out, gain=1.0)`: returns `gain * sqrt(2.0 / (fan_in + fan_out))`. Raises `ValueError` if `fan_in <= 0`, `fan_out <= 0`, or `gain <= 0`.\n- `kaiming_std(fan_in, nonlinearity=\"relu\", a=0.0)`: computes the gain as `1.0` for `\"linear\"`, `sqrt(2.0)` for `\"relu\"`, or `sqrt(2.0 / (1.0 + a * a))` for `\"leaky_relu\"` (any other nonlinearity raises `ValueError`), and returns `gain / sqrt(fan_in)`. Raises `ValueError` if `fan_in <= 0`.\n\n**Example**\n\n```python\nround(xavier_std(128, 128), 6)       # 0.088388\nround(kaiming_std(128, 'relu'), 6)   # 0.125\n```",
+   "starter": "import math\n\n\ndef xavier_std(fan_in, fan_out, gain=1.0):\n    ...\n\n\ndef kaiming_std(fan_in, nonlinearity=\"relu\", a=0.0):\n    ...\n",
+   "tests": [
+    "assert abs(xavier_std(128, 128) - 0.08838834764831845) < 1e-12",
+    "assert abs(xavier_std(64, 128, gain=5/3) - (5/3) * (2 / 192) ** 0.5) < 1e-12",
+    "assert abs(kaiming_std(128, \"relu\") - 0.125) < 1e-12",
+    "assert abs(kaiming_std(100, \"linear\") - 0.1) < 1e-12",
+    "assert abs(kaiming_std(50, \"leaky_relu\", a=0.2) - ((2.0 / 1.04) ** 0.5) / (50 ** 0.5)) < 1e-12",
+    "try:\n    xavier_std(0, 10)\n    assert False\nexcept ValueError:\n    pass",
+    "try:\n    kaiming_std(10, \"gelu\")\n    assert False\nexcept ValueError:\n    pass"
+   ],
+   "hints": [
+    "Xavier balances forward and backward variance using the harmonic mean `2 / (fan_in + fan_out)`.",
+    "Kaiming for ReLU accounts for half the activations being zeroed out, giving `gain = sqrt(2)`.",
+    "Validate `fan_in`, `fan_out`, `gain`, and `nonlinearity` before computing."
+   ],
+   "solution": "import math\n\n\ndef xavier_std(fan_in, fan_out, gain=1.0):\n    if fan_in <= 0 or fan_out <= 0 or gain <= 0:\n        raise ValueError(\"fan_in, fan_out, and gain must be positive\")\n    return gain * math.sqrt(2.0 / (fan_in + fan_out))\n\n\ndef kaiming_std(fan_in, nonlinearity=\"relu\", a=0.0):\n    if fan_in <= 0:\n        raise ValueError(\"fan_in must be positive\")\n    if nonlinearity == \"linear\":\n        gain = 1.0\n    elif nonlinearity == \"relu\":\n        gain = math.sqrt(2.0)\n    elif nonlinearity == \"leaky_relu\":\n        gain = math.sqrt(2.0 / (1.0 + a * a))\n    else:\n        raise ValueError(f\"unsupported nonlinearity: {nonlinearity}\")\n    return gain / math.sqrt(fan_in)\n",
+   "explanation": "Xavier initialization preserves variance across symmetric activations like tanh/sigmoid, whereas Kaiming initialization doubles the variance (`gain = sqrt(2)`) to compensate for ReLU zeroing out negative pre-activations."
+  },
+  "nn01-02-batchnorm-layernorm": {
+   "title": "BatchNorm vs LayerNorm Forward Pass",
+   "topic": "ml",
+   "difficulty": "intermediate",
+   "module": "neural-networks/01-optimization-regularization-and-pytorch/02-normalization-batchnorm-layernorm-and-rmsnorm/README.md",
+   "description": "Implement 2D BatchNorm (across batch) and LayerNorm (across features) forward passes with affine scale and shift.",
+   "statement": "Implement two normalization functions for a 2D batch `x` of shape `[B, D]` (a non-empty list of equal-length lists of floats), with 1D parameter lists `gamma` and `beta` of length `D`:\n\n- `batch_norm_forward(x, gamma, beta, eps=1e-5)`: normalizes **each feature column `j`** across the `B` samples using population variance `var = sum((row[j] - mean)**2) / B`, then applies `gamma[j] * x_hat + beta[j]`.\n- `layer_norm_forward(x, gamma, beta, eps=1e-5)`: normalizes **each sample row `i`** across its `D` features using population variance `var = sum((val - mean)**2) / D`, then applies `gamma[j] * x_hat + beta[j]`.\n\nBoth return a new `[B, D]` list of lists of floats.\n\n**Example**\n\n```python\nbatch_norm_forward([[1.0, 2.0], [3.0, 4.0]], [1.0, 1.0], [0.0, 0.0], eps=0.0)\n# [[-1.0, -1.0], [1.0, 1.0]]\n```",
+   "starter": "import math\n\n\ndef batch_norm_forward(x, gamma, beta, eps=1e-5):\n    ...\n\n\ndef layer_norm_forward(x, gamma, beta, eps=1e-5):\n    ...\n",
+   "tests": [
+    "bn = batch_norm_forward([[1.0, 2.0], [3.0, 4.0]], [1.0, 1.0], [0.0, 0.0], eps=0.0)\nassert all(abs(a - b) < 1e-12 for r1, r2 in zip(bn, [[-1.0, -1.0], [1.0, 1.0]]) for a, b in zip(r1, r2))",
+    "ln = layer_norm_forward([[1.0, 3.0], [2.0, 2.0]], [1.0, 1.0], [0.0, 0.0], eps=1e-8)\nassert abs(ln[0][0] + 1.0) < 1e-6 and abs(ln[0][1] - 1.0) < 1e-6 and abs(ln[1][0]) < 1e-12 and abs(ln[1][1]) < 1e-12",
+    "bn_aff = batch_norm_forward([[0.0, 10.0], [2.0, 20.0]], [2.0, 0.5], [1.0, -1.0], eps=0.0)\nassert abs(bn_aff[0][0] - (-1.0)) < 1e-12 and abs(bn_aff[1][0] - 3.0) < 1e-12 and abs(bn_aff[0][1] - (-1.5)) < 1e-12",
+    "ln_single = layer_norm_forward([[2.0, 4.0, 6.0]], [1.0, 2.0, 3.0], [0.0, 1.0, 0.0], eps=1e-5)\nassert abs(ln_single[0][1] - 1.0) < 1e-12 and ln_single[0][0] < 0 and ln_single[0][2] > 0"
+   ],
+   "hints": [
+    "BatchNorm computes `B` statistics (one mean/var per column `j` across `i = 0..B-1`).",
+    "LayerNorm computes `D` statistics per row (one mean/var per row `i` across `j = 0..D-1`).",
+    "Use `1.0 / math.sqrt(var + eps)` as the inverse standard deviation."
+   ],
+   "solution": "import math\n\n\ndef batch_norm_forward(x, gamma, beta, eps=1e-5):\n    b = len(x)\n    d = len(x[0])\n    means = [sum(x[i][j] for i in range(b)) / b for j in range(d)]\n    vars_ = [sum((x[i][j] - means[j]) ** 2 for i in range(b)) / b for j in range(d)]\n    out = []\n    for i in range(b):\n        row = []\n        for j in range(d):\n            x_hat = (x[i][j] - means[j]) / math.sqrt(vars_[j] + eps)\n            row.append(gamma[j] * x_hat + beta[j])\n        out.append(row)\n    return out\n\n\ndef layer_norm_forward(x, gamma, beta, eps=1e-5):\n    d = len(x[0])\n    out = []\n    for row in x:\n        mean = sum(row) / d\n        var = sum((v - mean) ** 2 for v in row) / d\n        inv_std = 1.0 / math.sqrt(var + eps)\n        out.append([gamma[j] * (row[j] - mean) * inv_std + beta[j] for j in range(d)])\n    return out\n",
+   "explanation": "BatchNorm normalizes across the batch dimension (making it batch-size dependent), while LayerNorm normalizes across the feature dimension of each individual example, making it independent of batch size and standard in Transformers."
+  },
+  "nn01-03-sgd-momentum-adam": {
+   "title": "SGD with Momentum and Adam Optimizer Steps",
+   "topic": "ml",
+   "difficulty": "intermediate",
+   "module": "neural-networks/01-optimization-regularization-and-pytorch/03-optimizers-sgd-momentum-rmsprop-adam-adamw/README.md",
+   "description": "Implement one functional update step for SGD with Momentum and Adam.",
+   "statement": "Implement two pure-Python optimizer step functions on flat lists of floats:\n\n- `sgd_momentum_step(params, grads, velocity, lr, momentum=0.9)`: computes `v_new[i] = momentum * velocity[i] + grads[i]` and `p_new[i] = params[i] - lr * v_new[i]`, returning `(p_new, v_new)` without mutating inputs.\n- `adam_step(params, grads, m, v, t, lr=0.001, betas=(0.9, 0.999), eps=1e-8)`: for 1-indexed step `t >= 1`, updates `m_new[i] = beta1 * m[i] + (1 - beta1) * grads[i]`, `v_new[i] = beta2 * v[i] + (1 - beta2) * grads[i]**2`, bias-corrects `m_hat = m_new[i] / (1 - beta1**t)` and `v_hat = v_new[i] / (1 - beta2**t)`, and computes `p_new[i] = params[i] - lr * m_hat / (sqrt(v_hat) + eps)`. Returns `(p_new, m_new, v_new)`.\n\n**Example**\n\n```python\nsgd_momentum_step([1.0], [2.0], [0.5], lr=0.1, momentum=0.9)\n# ([0.755], [2.45])\n```",
+   "starter": "import math\n\n\ndef sgd_momentum_step(params, grads, velocity, lr, momentum=0.9):\n    ...\n\n\ndef adam_step(params, grads, m, v, t, lr=0.001, betas=(0.9, 0.999), eps=1e-8):\n    ...\n",
+   "tests": [
+    "p, vel = sgd_momentum_step([1.0, -1.0], [2.0, -2.0], [0.5, 0.0], lr=0.1, momentum=0.9)\nassert abs(vel[0] - 2.45) < 1e-12 and abs(p[0] - 0.755) < 1e-12 and abs(p[1] - (-0.8)) < 1e-12",
+    "p0, m0, v0 = adam_step([1.0], [1.0], [0.0], [0.0], t=1, lr=0.1, betas=(0.9, 0.999), eps=1e-8)\nassert abs(m0[0] - 0.1) < 1e-12 and abs(v0[0] - 0.001) < 1e-12 and abs(p0[0] - 0.9) < 1e-6",
+    "orig_p = [1.0]\norig_v = [0.0]\nsgd_momentum_step(orig_p, [1.0], orig_v, lr=0.1)\nassert orig_p == [1.0] and orig_v == [0.0]",
+    "p2, m2, v2 = adam_step([2.0, -2.0], [0.5, -0.5], [0.1, -0.1], [0.01, 0.01], t=2, lr=0.01)\nassert len(p2) == 2 and p2[0] < 2.0 and p2[1] > -2.0"
+   ],
+   "hints": [
+    "Keep both functions pure: build new lists rather than modifying `params`, `velocity`, `m`, or `v` in place.",
+    "In Adam, `1 - beta1 ** t` and `1 - beta2 ** t` are shared across all parameters for step `t`.",
+    "Add `eps` after taking `math.sqrt(v_hat)`."
+   ],
+   "solution": "import math\n\n\ndef sgd_momentum_step(params, grads, velocity, lr, momentum=0.9):\n    v_new = [momentum * vel + g for vel, g in zip(velocity, grads)]\n    p_new = [p - lr * vn for p, vn in zip(params, v_new)]\n    return p_new, v_new\n\n\ndef adam_step(params, grads, m, v, t, lr=0.001, betas=(0.9, 0.999), eps=1e-8):\n    b1, b2 = betas\n    c1 = 1.0 - b1 ** t\n    c2 = 1.0 - b2 ** t\n    m_new = [b1 * mi + (1.0 - b1) * g for mi, g in zip(m, grads)]\n    v_new = [b2 * vi + (1.0 - b2) * g * g for vi, g in zip(v, grads)]\n    p_new = [\n        p - lr * (mn / c1) / (math.sqrt(vn / c2) + eps)\n        for p, mn, vn in zip(params, m_new, v_new)\n    ]\n    return p_new, m_new, v_new\n",
+   "explanation": "Momentum accumulates an exponentially weighted moving average of gradients to damp oscillations, while Adam tracks both first and second moments with bias correction so early steps are properly scaled."
+  },
+  "nn01-04-cosine-lr-warmup": {
+   "title": "Cosine Annealing Learning Rate with Linear Warmup",
+   "topic": "ml",
+   "difficulty": "beginner",
+   "module": "neural-networks/01-optimization-regularization-and-pytorch/04-learning-rate-schedules-warmup-cosine-onecycle/README.md",
+   "description": "Compute the learning rate at any step using linear warmup followed by cosine decay.",
+   "statement": "Implement `cosine_lr_with_warmup(step, warmup_steps, total_steps, max_lr, min_lr=0.0)`:\n\n- If `step < warmup_steps` (and `warmup_steps > 0`): return `max_lr * (step + 1) / warmup_steps`.\n- If `step >= total_steps`: return `float(min_lr)`.\n- Otherwise, let `progress = (step - warmup_steps) / max(1, total_steps - warmup_steps)` and return `min_lr + 0.5 * (max_lr - min_lr) * (1.0 + math.cos(math.pi * progress))`.\n\n**Example**\n\n```python\ncosine_lr_with_warmup(0, 2, 10, 0.1, 0.0)   # 0.05\ncosine_lr_with_warmup(2, 2, 10, 0.1, 0.0)   # 0.1\n```",
+   "starter": "import math\n\n\ndef cosine_lr_with_warmup(step, warmup_steps, total_steps, max_lr, min_lr=0.0):\n    ...\n",
+   "tests": [
+    "assert abs(cosine_lr_with_warmup(0, 4, 20, 0.1) - 0.025) < 1e-12",
+    "assert abs(cosine_lr_with_warmup(3, 4, 20, 0.1) - 0.1) < 1e-12",
+    "assert abs(cosine_lr_with_warmup(4, 4, 20, 0.1) - 0.1) < 1e-12",
+    "assert abs(cosine_lr_with_warmup(12, 4, 20, 0.1, 0.02) - 0.06) < 1e-12",
+    "assert abs(cosine_lr_with_warmup(20, 4, 20, 0.1, 0.01) - 0.01) < 1e-12",
+    "assert abs(cosine_lr_with_warmup(0, 0, 10, 0.2) - 0.2) < 1e-12"
+   ],
+   "hints": [
+    "During warmup, `(step + 1) / warmup_steps` ramps linearly from `max_lr / warmup_steps` up to `max_lr`.",
+    "At `step == warmup_steps`, `progress == 0.0`, so `cos(0) == 1.0` and the schedule starts at `max_lr`.",
+    "At the midpoint `progress == 0.5`, `cos(pi / 2) == 0.0`, giving `(max_lr + min_lr) / 2`."
+   ],
+   "solution": "import math\n\n\ndef cosine_lr_with_warmup(step, warmup_steps, total_steps, max_lr, min_lr=0.0):\n    if warmup_steps > 0 and step < warmup_steps:\n        return float(max_lr) * (step + 1) / warmup_steps\n    if step >= total_steps:\n        return float(min_lr)\n    decay_steps = max(1, total_steps - warmup_steps)\n    progress = (step - warmup_steps) / decay_steps\n    return float(min_lr) + 0.5 * (max_lr - min_lr) * (1.0 + math.cos(math.pi * progress))\n",
+   "explanation": "Linear warmup prevents large early gradient updates when Adam/BatchNorm statistics are still noisy, and cosine decay smoothly lowers the learning rate into a flat minimum."
+  },
+  "nn01-05-inverted-dropout": {
+   "title": "Inverted Dropout Forward Pass",
+   "topic": "ml",
+   "difficulty": "beginner",
+   "module": "neural-networks/01-optimization-regularization-and-pytorch/05-regularization-dropout-weight-decay-label-smoothing/README.md",
+   "description": "Apply inverted dropout with a deterministic binary keep-mask so expected activation magnitude stays unchanged.",
+   "statement": "Implement `inverted_dropout(x, mask, p, training=True)`:\n\n- `x`: list of floats (activations).\n- `mask`: list of `0` or `1` of the same length (`1` means keep, `0` means drop).\n- `p`: drop probability in `[0, 1)`. Raise `ValueError` if `p < 0` or `p >= 1`, or if `len(x) != len(mask)`.\n- If `training` is `False`, return `[float(v) for v in x]` unchanged.\n- If `training` is `True`, multiply kept elements by `1.0 / (1.0 - p)` and dropped elements by `0.0`.\n\n**Example**\n\n```python\ninverted_dropout([2.0, 4.0, 6.0], [1, 0, 1], p=0.5, training=True)   # [4.0, 0.0, 12.0]\n```",
+   "starter": "def inverted_dropout(x, mask, p, training=True):\n    ...\n",
+   "tests": [
+    "assert inverted_dropout([2.0, 4.0, 6.0], [1, 0, 1], p=0.5, training=True) == [4.0, 0.0, 12.0]",
+    "assert inverted_dropout([2.0, 4.0, 6.0], [1, 0, 1], p=0.5, training=False) == [2.0, 4.0, 6.0]",
+    "assert inverted_dropout([1.0, 2.0], [1, 1], p=0.0, training=True) == [1.0, 2.0]",
+    "try:\n    inverted_dropout([1.0], [1], p=1.0)\n    assert False\nexcept ValueError:\n    pass",
+    "try:\n    inverted_dropout([1.0, 2.0], [1], p=0.2)\n    assert False\nexcept ValueError:\n    pass"
+   ],
+   "hints": [
+    "Validate `0 <= p < 1` and `len(x) == len(mask)` first.",
+    "When `training=False`, dropout is a no-op because scaling already happened during training.",
+    "Scale kept values by `1.0 / (1.0 - p)`."
+   ],
+   "solution": "def inverted_dropout(x, mask, p, training=True):\n    if not (0.0 <= p < 1.0):\n        raise ValueError(\"p must be in [0, 1)\")\n    if len(x) != len(mask):\n        raise ValueError(\"x and mask must have the same length\")\n    if not training:\n        return [float(v) for v in x]\n    scale = 1.0 / (1.0 - p)\n    return [float(v) * scale if m else 0.0 for v, m in zip(x, mask)]\n",
+   "explanation": "Inverted dropout divides kept activations by `1 - p` at training time so that `E[output] = x`. This leaves inference (`training=False`) completely free of scaling factors."
+  },
+  "nn01-06-broadcasting-shape": {
+   "title": "NumPy / PyTorch Broadcasting Shape Checker",
+   "topic": "ml",
+   "difficulty": "beginner",
+   "module": "neural-networks/01-optimization-regularization-and-pytorch/06-pytorch-tensors-broadcasting-and-autograd/README.md",
+   "description": "Compute the broadcasted output shape of two tensor shapes or raise ValueError if incompatible.",
+   "statement": "Implement `broadcast_shape(shape_a, shape_b)` following PyTorch/NumPy broadcasting rules:\n\n- Align `shape_a` and `shape_b` from the **trailing (rightmost)** dimension, padding the shorter shape on the left with `1`s.\n- Two aligned dimensions `da` and `db` are compatible if `da == db`, `da == 1`, or `db == 1`; the output dimension is `max(da, db)`.\n- Raise `ValueError` if any dimension is negative or if any aligned pair is incompatible.\n- Return the resulting shape as a `tuple` of ints.\n\n**Example**\n\n```python\nbroadcast_shape((8, 1, 6), (1, 5, 6))   # (8, 5, 6)\nbroadcast_shape((3, 4), (4,))           # (3, 4)\n```",
+   "starter": "def broadcast_shape(shape_a, shape_b):\n    ...\n",
+   "tests": [
+    "assert broadcast_shape((8, 1, 6), (1, 5, 6)) == (8, 5, 6)",
+    "assert broadcast_shape((3, 4), (4,)) == (3, 4)",
+    "assert broadcast_shape((), (2, 3)) == (2, 3)",
+    "assert broadcast_shape((0, 3), (1, 3)) == (0, 3)",
+    "try:\n    broadcast_shape((3, 4), (3, 5))\n    assert False\nexcept ValueError:\n    pass",
+    "try:\n    broadcast_shape((-1, 2), (1, 2))\n    assert False\nexcept ValueError:\n    pass"
+   ],
+   "hints": [
+    "Pad the shorter shape on the left with `1`s until both have length `max(len(shape_a), len(shape_b))`.",
+    "Check `da < 0` or `db < 0` and raise `ValueError`.",
+    "If `da != db and da != 1 and db != 1`, raise `ValueError`."
+   ],
+   "solution": "def broadcast_shape(shape_a, shape_b):\n    if any(d < 0 for d in shape_a) or any(d < 0 for d in shape_b):\n        raise ValueError(\"dimensions must be non-negative\")\n    n = max(len(shape_a), len(shape_b))\n    a = (1,) * (n - len(shape_a)) + tuple(shape_a)\n    b = (1,) * (n - len(shape_b)) + tuple(shape_b)\n    out = []\n    for da, db in zip(a, b):\n        if da != db and da != 1 and db != 1:\n            raise ValueError(f\"incompatible dimensions {da} and {db}\")\n        out.append(db if da == 1 else da)\n    return tuple(out)\n",
+   "explanation": "Broadcasting aligns shapes from the right so trailing axes match. A dimension of size 1 is virtually stretched to match the other tensor without copying memory."
+  },
+  "nn01-07-dataloader-batcher": {
+   "title": "Mini-Batch DataLoader Slicer",
+   "topic": "ml",
+   "difficulty": "beginner",
+   "module": "neural-networks/01-optimization-regularization-and-pytorch/07-nn-module-datasets-dataloaders-and-transforms/README.md",
+   "description": "Split a dataset sequence into mini-batches with optional drop_last behavior.",
+   "statement": "Implement `make_batches(dataset, batch_size, drop_last=False)`:\n\n- `dataset`: a sequence (list or tuple) of items.\n- `batch_size`: positive integer (`>= 1`). Raise `ValueError` if `type(batch_size) is not int` or `batch_size < 1`.\n- Returns a list of lists, slicing `dataset` into consecutive chunks of size `batch_size`.\n- If `drop_last` is `True`, omit the final chunk if its length is less than `batch_size`.\n\n**Example**\n\n```python\nmake_batches([1, 2, 3, 4, 5], 2, drop_last=False)   # [[1, 2], [3, 4], [5]]\nmake_batches([1, 2, 3, 4, 5], 2, drop_last=True)    # [[1, 2], [3, 4]]\n```",
+   "starter": "def make_batches(dataset, batch_size, drop_last=False):\n    ...\n",
+   "tests": [
+    "assert make_batches([1, 2, 3, 4, 5], 2, drop_last=False) == [[1, 2], [3, 4], [5]]",
+    "assert make_batches([1, 2, 3, 4, 5], 2, drop_last=True) == [[1, 2], [3, 4]]",
+    "assert make_batches([1, 2, 3, 4], 2, drop_last=True) == [[1, 2], [3, 4]]",
+    "assert make_batches([], 3) == []",
+    "assert make_batches([1, 2], 5, drop_last=True) == []",
+    "try:\n    make_batches([1, 2], 0)\n    assert False\nexcept ValueError:\n    pass"
+   ],
+   "hints": [
+    "Step through `range(0, len(dataset), batch_size)` and slice `list(dataset[i:i + batch_size])`.",
+    "When `drop_last` is `True`, stop at `len(dataset) - batch_size + 1` or filter `len(chunk) == batch_size`."
+   ],
+   "solution": "def make_batches(dataset, batch_size, drop_last=False):\n    if type(batch_size) is not int or batch_size < 1:\n        raise ValueError(\"batch_size must be a positive integer\")\n    batches = []\n    for i in range(0, len(dataset), batch_size):\n        chunk = list(dataset[i:i + batch_size])\n        if drop_last and len(chunk) < batch_size:\n            continue\n        batches.append(chunk)\n    return batches\n",
+   "explanation": "`drop_last=True` is commonly used during training with BatchNorm so a 1-sample tail batch does not produce zero variance or noisy batch statistics."
+  },
+  "nn01-08-training-step": {
+   "title": "Linear Model Training Step (Forward, MSE Loss, Backward, SGD)",
+   "topic": "ml",
+   "difficulty": "intermediate",
+   "module": "neural-networks/01-optimization-regularization-and-pytorch/08-writing-a-clean-pytorch-training-and-eval-loop/README.md",
+   "description": "Implement one complete mini-batch training step for a linear layer with MSE loss.",
+   "statement": "Implement `linear_train_step(w, b, x_batch, y_batch, lr)` for a linear model `y_hat = w . x + b` with mean squared error `L = (1/N) * sum((y_hat - y)**2)`:\n\n- `w`: list of `D` floats; `b`: float; `x_batch`: non-empty list of `N` feature vectors of length `D`; `y_batch`: list of `N` target floats; `lr`: positive float.\n- Compute `L`, exact gradients `dw` and `db` (`d(y_hat - y)^2 / dy_hat = 2 * (y_hat - y) / N`), and return `(loss, new_w, new_b)` after one SGD step without mutating `w`.\n\n**Example**\n\n```python\nloss, nw, nb = linear_train_step([0.0], 0.0, [[1.0], [3.0]], [2.0, 6.0], lr=0.1)\n# loss = 20.0, nw = [2.0], nb = 0.8\n```",
+   "starter": "def linear_train_step(w, b, x_batch, y_batch, lr):\n    ...\n",
+   "tests": [
+    "loss, nw, nb = linear_train_step([0.0], 0.0, [[1.0], [3.0]], [2.0, 6.0], lr=0.1)\nassert abs(loss - 20.0) < 1e-12 and abs(nw[0] - 2.0) < 1e-12 and abs(nb - 0.8) < 1e-12",
+    "loss2, nw2, nb2 = linear_train_step([2.0, -1.0], 1.0, [[1.0, 2.0]], [1.0], lr=0.5)\nassert abs(loss2 - 0.0) < 1e-12 and nw2 == [2.0, -1.0] and nb2 == 1.0",
+    "w_orig = [1.0, 1.0]\nlinear_train_step(w_orig, 0.0, [[1.0, 0.0]], [0.0], lr=0.1)\nassert w_orig == [1.0, 1.0]"
+   ],
+   "hints": [
+    "For each sample `i`, `err = (sum(wj * xij) + b) - y_batch[i]`.",
+    "The MSE derivative wrt `y_hat` is `2.0 * err / N`.",
+    "Accumulate `dw[j] += (2.0 / N) * err * x[i][j]` and `db += (2.0 / N) * err`."
+   ],
+   "solution": "def linear_train_step(w, b, x_batch, y_batch, lr):\n    n = len(x_batch)\n    d = len(w)\n    dw = [0.0] * d\n    db = 0.0\n    total_sq = 0.0\n    for x, y in zip(x_batch, y_batch):\n        pred = sum(wj * xj for wj, xj in zip(w, x)) + b\n        err = pred - y\n        total_sq += err * err\n        coeff = 2.0 * err / n\n        for j in range(d):\n            dw[j] += coeff * x[j]\n        db += coeff\n    loss = total_sq / n\n    new_w = [wj - lr * dwj for wj, dwj in zip(w, dw)]\n    new_b = b - lr * db\n    return loss, new_w, new_b\n",
+   "explanation": "Every training step follows the same four-part rhythm: forward pass to compute predictions and loss, backward pass to accumulate parameter gradients, optimizer step to update weights, and returning metrics without leaking state."
+  },
+  "nn01-09-dead-relu-detector": {
+   "title": "Dead ReLU Neuron Detector",
+   "topic": "ml",
+   "difficulty": "beginner",
+   "module": "neural-networks/01-optimization-regularization-and-pytorch/09-debugging-neural-networks-dead-relus-and-nan-losses/README.md",
+   "description": "Identify neurons whose pre-activations or post-ReLU outputs are <= 0 across every sample in a batch.",
+   "statement": "Implement `detect_dead_relus(activations)`:\n\n- `activations`: non-empty 2D list of shape `[B, D]` representing a layer's pre-activations or post-ReLU values across `B` samples.\n- A neuron `j` (`0 <= j < D`) is considered **dead** if `activations[i][j] <= 0` for **all** `i` in `0..B-1`.\n- Return `(dead_indices, dead_fraction)` where `dead_indices` is a sorted list of dead neuron indices and `dead_fraction = len(dead_indices) / D`.\n\n**Example**\n\n```python\ndetect_dead_relus([[0.5, 0.0, -1.0], [0.0, -0.2, 0.0]])   # ([1, 2], 0.6666666666666666)\n```",
+   "starter": "def detect_dead_relus(activations):\n    ...\n",
+   "tests": [
+    "idx, frac = detect_dead_relus([[0.5, 0.0, -1.0], [0.0, -0.2, 0.0]])\nassert idx == [1, 2] and abs(frac - 2/3) < 1e-12",
+    "assert detect_dead_relus([[1.0, 2.0], [3.0, 4.0]]) == ([], 0.0)",
+    "assert detect_dead_relus([[0.0, -1.0], [-0.5, 0.0]]) == ([0, 1], 1.0)",
+    "assert detect_dead_relus([[0.1]]) == ([], 0.0)"
+   ],
+   "hints": [
+    "Iterate over each column `j` in `range(len(activations[0]))`.",
+    "Check `all(row[j] <= 0 for row in activations)`."
+   ],
+   "solution": "def detect_dead_relus(activations):\n    d = len(activations[0])\n    dead = [j for j in range(d) if all(row[j] <= 0 for row in activations)]\n    return dead, len(dead) / d\n",
+   "explanation": "When a ReLU unit's pre-activation stays `<= 0` for all training inputs, its local gradient is 0 everywhere, so its weights never update again—a classic symptom of too-large learning rates or poor initialization."
+  },
+  "nn01-10-early-stopping": {
+   "title": "Validation-Based Early Stopping Monitor",
+   "topic": "ml",
+   "difficulty": "beginner",
+   "module": "neural-networks/01-optimization-regularization-and-pytorch/10-capstone-tabular-and-digit-classifier-in-pytorch/README.md",
+   "description": "Track validation loss across epochs and signal when training should stop after patience is exhausted.",
+   "statement": "Implement the class `EarlyStopping`:\n\n- `EarlyStopping(patience=3, min_delta=0.0)`: `patience >= 1` (int), `min_delta >= 0.0`. Raise `ValueError` otherwise. Sets `best_loss = None`, `counter = 0`, `stopped = False`.\n- `step(val_loss)`: returns `True` if training should stop, `False` otherwise.\n  - If `best_loss is None` or `val_loss < best_loss - min_delta`: update `best_loss = float(val_loss)` and reset `counter = 0`.\n  - Otherwise: increment `counter += 1`. If `counter >= patience`, set `stopped = True` and return `True`.\n\n**Example**\n\n```python\nes = EarlyStopping(patience=2, min_delta=0.01)\nes.step(1.0)   # False (best=1.0)\nes.step(0.995) # False (not enough improvement, counter=1)\nes.step(0.995) # True  (counter=2 >= patience)\n```",
+   "starter": "class EarlyStopping:\n    def __init__(self, patience=3, min_delta=0.0):\n        ...\n\n    def step(self, val_loss):\n        ...\n",
+   "tests": [
+    "es = EarlyStopping(patience=2, min_delta=0.01)\nassert es.step(1.0) is False and es.best_loss == 1.0 and es.counter == 0",
+    "assert es.step(0.995) is False and es.counter == 1",
+    "assert es.step(0.995) is True and es.stopped is True",
+    "es2 = EarlyStopping(patience=2)\nassert es2.step(1.0) is False and es2.step(1.1) is False and es2.step(0.5) is False and es2.counter == 0 and es2.best_loss == 0.5",
+    "try:\n    EarlyStopping(patience=0)\n    assert False\nexcept ValueError:\n    pass",
+    "try:\n    EarlyStopping(patience=2, min_delta=-0.1)\n    assert False\nexcept ValueError:\n    pass"
+   ],
+   "hints": [
+    "Improvement requires strictly `val_loss < self.best_loss - self.min_delta`.",
+    "Reset `self.counter = 0` whenever a new `best_loss` is recorded."
+   ],
+   "solution": "class EarlyStopping:\n    def __init__(self, patience=3, min_delta=0.0):\n        if type(patience) is not int or patience < 1:\n            raise ValueError(\"patience must be an integer >= 1\")\n        if min_delta < 0:\n            raise ValueError(\"min_delta must be non-negative\")\n        self.patience = patience\n        self.min_delta = float(min_delta)\n        self.best_loss = None\n        self.counter = 0\n        self.stopped = False\n\n    def step(self, val_loss):\n        val_loss = float(val_loss)\n        if self.best_loss is None or val_loss < self.best_loss - self.min_delta:\n            self.best_loss = val_loss\n            self.counter = 0\n            return False\n        self.counter += 1\n        if self.counter >= self.patience:\n            self.stopped = True\n            return True\n        return False\n",
+   "explanation": "Early stopping halts training once validation loss stops improving by at least `min_delta` for `patience` consecutive evaluations, preventing overfitting while tolerating minor epoch-to-epoch noise."
+  },
+  "nn02-00-conv2d-valid": {
+   "title": "2D Valid Cross-Correlation / Convolution",
+   "topic": "ml",
+   "difficulty": "beginner",
+   "module": "neural-networks/02-convolutional-neural-networks-and-vision/00-images-as-tensors-convolutions-and-kernels/README.md",
+   "description": "Slide a 2D kernel over a 2D grayscale image (valid padding, stride 1) and return the feature map.",
+   "statement": "Implement `conv2d_valid(image, kernel)`:\n\n- `image`: 2D list of shape `[H, W]`.\n- `kernel`: 2D list of shape `[KH, KW]` with `KH <= H` and `KW <= W` (otherwise raise `ValueError`).\n- Compute the valid 2D cross-correlation (PyTorch `Conv2d` convention, no kernel flip) with stride 1 and no padding, returning a `[H - KH + 1, W - KW + 1]` list of lists of floats.\n\n**Example**\n\n```python\nimg = [[1, 2, 3], [4, 5, 6], [7, 8, 9]]\nker = [[1, 0], [0, -1]]\nconv2d_valid(img, ker)   # [[-4.0, -4.0], [-4.0, -4.0]]\n```",
+   "starter": "def conv2d_valid(image, kernel):\n    ...\n",
+   "tests": [
+    "img = [[1, 2, 3], [4, 5, 6], [7, 8, 9]]\nker = [[1, 0], [0, -1]]\nassert conv2d_valid(img, ker) == [[-4.0, -4.0], [-4.0, -4.0]]",
+    "assert conv2d_valid([[2, 3], [4, 5]], [[1, 1], [1, 1]]) == [[14.0]]",
+    "assert conv2d_valid([[1, 2, 3]], [[2, -1]]) == [[0.0, 1.0]]",
+    "try:\n    conv2d_valid([[1]], [[1, 2]])\n    assert False\nexcept ValueError:\n    pass"
+   ],
+   "hints": [
+    "Output height is `len(image) - len(kernel) + 1` and output width is `len(image[0]) - len(kernel[0]) + 1`.",
+    "At `(i, j)`, sum `image[i + ki][j + kj] * kernel[ki][kj]` over all kernel offsets."
+   ],
+   "solution": "def conv2d_valid(image, kernel):\n    h, w = len(image), len(image[0])\n    kh, kw = len(kernel), len(kernel[0])\n    if kh > h or kw > w:\n        raise ValueError(\"kernel cannot be larger than image\")\n    out = []\n    for i in range(h - kh + 1):\n        row = []\n        for j in range(w - kw + 1):\n            val = sum(\n                float(image[i + ki][j + kj]) * float(kernel[ki][kj])\n                for ki in range(kh)\n                for kj in range(kw)\n            )\n            row.append(val)\n        out.append(row)\n    return out\n",
+   "explanation": "Deep learning frameworks implement `Conv2d` as sliding-window dot products (cross-correlation) over spatial patches, shrinking each dimension by `kernel_size - 1` when no padding is applied."
+  },
+  "nn02-01-zero-padding": {
+   "title": "2D Zero Padding for Feature Maps",
+   "topic": "ml",
+   "difficulty": "beginner",
+   "module": "neural-networks/02-convolutional-neural-networks-and-vision/01-stride-padding-receptive-field-and-pooling/README.md",
+   "description": "Pad a 2D matrix symmetrically with zeros on all four borders.",
+   "statement": "Implement `zero_pad_2d(matrix, pad)`:\n\n- `matrix`: non-empty 2D list of shape `[H, W]`.\n- `pad`: non-negative integer (`pad >= 0`). Raise `ValueError` if `type(pad) is not int` or `pad < 0`.\n- Return a new `[H + 2 * pad, W + 2 * pad]` list of lists of floats with `0.0` around the border.\n\n**Example**\n\n```python\nzero_pad_2d([[1, 2], [3, 4]], 1)\n# [[0.0, 0.0, 0.0, 0.0], [0.0, 1.0, 2.0, 0.0], [0.0, 3.0, 4.0, 0.0], [0.0, 0.0, 0.0, 0.0]]\n```",
+   "starter": "def zero_pad_2d(matrix, pad):\n    ...\n",
+   "tests": [
+    "assert zero_pad_2d([[1, 2], [3, 4]], 1) == [[0.0, 0.0, 0.0, 0.0], [0.0, 1.0, 2.0, 0.0], [0.0, 3.0, 4.0, 0.0], [0.0, 0.0, 0.0, 0.0]]",
+    "assert zero_pad_2d([[5]], 0) == [[5.0]]",
+    "res = zero_pad_2d([[1]], 2)\nassert len(res) == 5 and len(res[0]) == 5 and res[2][2] == 1.0 and res[0][0] == 0.0",
+    "try:\n    zero_pad_2d([[1]], -1)\n    assert False\nexcept ValueError:\n    pass"
+   ],
+   "hints": [
+    "Total width is `W + 2 * pad`.",
+    "Create `pad` top rows of zeros, then for each row prepend and append `pad` zeros, then `pad` bottom rows of zeros."
+   ],
+   "solution": "def zero_pad_2d(matrix, pad):\n    if type(pad) is not int or pad < 0:\n        raise ValueError(\"pad must be a non-negative integer\")\n    w = len(matrix[0])\n    new_w = w + 2 * pad\n    out = [[0.0] * new_w for _ in range(pad)]\n    for row in matrix:\n        out.append([0.0] * pad + [float(v) for v in row] + [0.0] * pad)\n    out.extend([[0.0] * new_w for _ in range(pad)])\n    return out\n",
+   "explanation": "Zero padding preserves spatial resolution (`same` padding when `pad = (k - 1) // 2` for odd `k` and stride 1) and lets corner pixels participate in as many kernel evaluations as interior pixels."
+  },
+  "nn02-02-conv-output-receptive-field": {
+   "title": "CNN Output Spatial Size & Receptive Field Tracker",
+   "topic": "ml",
+   "difficulty": "intermediate",
+   "module": "neural-networks/02-convolutional-neural-networks-and-vision/02-classic-cnns-lenet-alexnet-vgg/README.md",
+   "description": "Track spatial output size and effective receptive field across a stack of conv/pool layers.",
+   "statement": "Implement `conv_chain_stats(input_size, layers)`:\n\n- `input_size`: positive integer (assuming square `H = W = input_size`).\n- `layers`: list of `(kernel_size, stride, padding)` tuples of integers (`kernel_size >= 1`, `stride >= 1`, `padding >= 0`).\n- For each layer, update `size = (size + 2 * padding - kernel_size) // stride + 1`. Raise `ValueError` if `size <= 0` at any layer.\n- Track the receptive field `rf` (starts at `1`) and cumulative jump/stride `jump` (starts at `1`): at each layer, `rf += (kernel_size - 1) * jump` and `jump *= stride`.\n- Return `(size, rf)`.\n\n**Example**\n\n```python\nconv_chain_stats(32, [(3, 1, 1), (2, 2, 0), (3, 1, 1)])   # (16, 8)\n```",
+   "starter": "def conv_chain_stats(input_size, layers):\n    ...\n",
+   "tests": [
+    "assert conv_chain_stats(32, [(3, 1, 1), (2, 2, 0), (3, 1, 1)]) == (16, 8)",
+    "assert conv_chain_stats(224, [(3, 1, 1), (3, 1, 1)]) == (224, 5)",
+    "assert conv_chain_stats(10, []) == (10, 1)",
+    "assert conv_chain_stats(64, [(7, 2, 3), (3, 2, 1)]) == (16, 11)",
+    "try:\n    conv_chain_stats(2, [(5, 1, 0)])\n    assert False\nexcept ValueError:\n    pass"
+   ],
+   "hints": [
+    "Two stacked 3x3 stride-1 convs have `rf = 1 + 2*1 + 2*1 = 5`, matching a single 5x5 conv with fewer parameters (VGG's key insight).",
+    "Remember to update `rf` using the current `jump` BEFORE multiplying `jump` by `stride`."
+   ],
+   "solution": "def conv_chain_stats(input_size, layers):\n    size = input_size\n    rf = 1\n    jump = 1\n    for k, s, p in layers:\n        size = (size + 2 * p - k) // s + 1\n        if size <= 0:\n            raise ValueError(\"spatial size collapsed to <= 0\")\n        rf += (k - 1) * jump\n        jump *= s\n    return size, rf\n",
+   "explanation": "This is why VGG replaced 5x5 and 7x7 convolutions with stacks of 3x3 convolutions: two 3x3 layers reach a 5x5 receptive field with 18 instead of 25 weights per channel, and three reach 7x7 with 27 instead of 49."
+  },
+  "nn02-03-residual-skip-connection": {
+   "title": "ResNet Residual Skip Connection",
+   "topic": "ml",
+   "difficulty": "beginner",
+   "module": "neural-networks/02-convolutional-neural-networks-and-vision/03-resnet-skip-connections-and-highway-gradients/README.md",
+   "description": "Compute the output of a post-activation residual block with optional linear projection.",
+   "statement": "Implement `residual_block(x, f_x, proj_matrix=None)`:\n\n- `x`: list of `D_in` floats (block input).\n- `f_x`: list of `D_out` floats (residual branch output `F(x)`).\n- If `proj_matrix` is `None`, `D_in` must equal `D_out` (else raise `ValueError`) and the skip vector is `x`.\n- If `proj_matrix` is provided, it is a `[D_out, D_in]` matrix; compute `skip[i] = sum(proj_matrix[i][j] * x[j] for j in range(D_in))`.\n- Return `[max(0.0, f + s) for f, s in zip(f_x, skip)]` (post-addition ReLU).\n\n**Example**\n\n```python\nresidual_block([1.0, -2.0], [-0.5, 1.0])   # [0.5, 0.0]\n```",
+   "starter": "def residual_block(x, f_x, proj_matrix=None):\n    ...\n",
+   "tests": [
+    "assert residual_block([1.0, -2.0], [-0.5, 1.0]) == [0.5, 0.0]",
+    "assert residual_block([2.0, 1.0], [0.5, -3.0, 1.0], proj_matrix=[[1.0, 0.0], [0.0, 1.0], [1.0, 1.0]]) == [2.5, 0.0, 4.0]",
+    "try:\n    residual_block([1.0, 2.0], [1.0])\n    assert False\nexcept ValueError:\n    pass",
+    "try:\n    residual_block([1.0, 2.0], [1.0], proj_matrix=[[1.0, 0.0], [0.0, 1.0]])\n    assert False\nexcept ValueError:\n    pass"
+   ],
+   "hints": [
+    "When `proj_matrix is None`, check `len(x) == len(f_x)`.",
+    "When `proj_matrix` is given, check `len(proj_matrix) == len(f_x)` and each row has `len(x)`."
+   ],
+   "solution": "def residual_block(x, f_x, proj_matrix=None):\n    if proj_matrix is None:\n        if len(x) != len(f_x):\n            raise ValueError(\"x and f_x must have the same length without projection\")\n        skip = [float(v) for v in x]\n    else:\n        if len(proj_matrix) != len(f_x) or any(len(r) != len(x) for r in proj_matrix):\n            raise ValueError(\"proj_matrix shape mismatch\")\n        skip = [sum(float(w) * float(xi) for w, xi in zip(row, x)) for row in proj_matrix]\n    return [max(0.0, float(f) + s) for f, s in zip(f_x, skip)]\n",
+   "explanation": "The identity skip connection creates a direct gradient highway `dL/dx = dL/dy * (1 + dF/dx)` so gradients flow unimpeded through very deep networks, using a projection only when dimensions change."
+  },
+  "nn02-04-depthwise-separable-flops": {
+   "title": "Depthwise Separable vs Standard Convolution MACs",
+   "topic": "ml",
+   "difficulty": "beginner",
+   "module": "neural-networks/02-convolutional-neural-networks-and-vision/04-efficient-cnns-depthwise-separable-convnext-mobilenet/README.md",
+   "description": "Compare multiply-accumulate operations (MACs) of standard 2D conv vs depthwise separable conv.",
+   "statement": "Implement `conv_macs_comparison(h_out, w_out, c_in, c_out, k)`:\n\n- Standard conv MACs: `h_out * w_out * c_in * c_out * k * k`.\n- Depthwise separable conv MACs = depthwise (`h_out * w_out * c_in * k * k`) + pointwise (`h_out * w_out * c_in * c_out`).\n- Return `(standard_macs, dw_sep_macs, dw_sep_macs / standard_macs)`.\n\n**Example**\n\n```python\nconv_macs_comparison(14, 14, 64, 128, 3)   # (14450688, 1718528, 0.1189236111111111)\n```",
+   "starter": "def conv_macs_comparison(h_out, w_out, c_in, c_out, k):\n    ...\n",
+   "tests": [
+    "std, sep, ratio = conv_macs_comparison(14, 14, 64, 128, 3)\nassert std == 14450688 and sep == 1718528 and abs(ratio - (1/128 + 1/9)) < 1e-12",
+    "std1, sep1, ratio1 = conv_macs_comparison(1, 1, 3, 1, 3)\nassert std1 == 27 and sep1 == 30 and abs(ratio1 - 30/27) < 1e-12",
+    "std2, sep2, ratio2 = conv_macs_comparison(8, 8, 32, 64, 5)\nassert abs(ratio2 - (1/64 + 1/25)) < 1e-12"
+   ],
+   "hints": [
+    "Factoring out `h_out * w_out * c_in`, the theoretical ratio is always `1 / c_out + 1 / (k * k)`.",
+    "For `k=3` and large `c_out`, depthwise separable convolutions use ~8–9x fewer MACs."
+   ],
+   "solution": "def conv_macs_comparison(h_out, w_out, c_in, c_out, k):\n    spatial = h_out * w_out\n    std_macs = spatial * c_in * c_out * k * k\n    dw_macs = spatial * c_in * k * k\n    pw_macs = spatial * c_in * c_out\n    sep_macs = dw_macs + pw_macs\n    return std_macs, sep_macs, sep_macs / std_macs\n",
+   "explanation": "MobileNet decouples spatial filtering (depthwise) from channel mixing (1x1 pointwise), cutting compute by `1/c_out + 1/k^2`—roughly 8 to 9 times for 3x3 kernels."
+  },
+  "nn02-05-freeze-param-counter": {
+   "title": "Transfer Learning Frozen vs Trainable Parameter Counter",
+   "topic": "ml",
+   "difficulty": "beginner",
+   "module": "neural-networks/02-convolutional-neural-networks-and-vision/05-transfer-learning-and-fine-tuning-backbones/README.md",
+   "description": "Count trainable, frozen, and total parameters given a layer freezing configuration.",
+   "statement": "Implement `count_trainable_params(layers, freeze_prefixes=())`:\n\n- `layers`: list of dicts `[{\"name\": str, \"params\": int, \"requires_grad\": bool}, ...]`.\n- `freeze_prefixes`: tuple/list of layer name prefixes to force-freeze (`requires_grad = False`) if `layer[\"name\"]` starts with any prefix.\n- Return `(trainable, frozen, total)` as a 3-tuple of ints.\n\n**Example**\n\n```python\nlayers = [{\"name\": \"backbone.conv1\", \"params\": 1000, \"requires_grad\": True},\n          {\"name\": \"head.fc\", \"params\": 200, \"requires_grad\": True}]\ncount_trainable_params(layers, freeze_prefixes=(\"backbone.\",))   # (200, 1000, 1200)\n```",
+   "starter": "def count_trainable_params(layers, freeze_prefixes=()):\n    ...\n",
+   "tests": [
+    "layers = [{\"name\": \"backbone.conv1\", \"params\": 1000, \"requires_grad\": True}, {\"name\": \"head.fc\", \"params\": 200, \"requires_grad\": True}]\nassert count_trainable_params(layers, freeze_prefixes=(\"backbone.\",)) == (200, 1000, 1200)",
+    "assert count_trainable_params(layers) == (1200, 0, 1200)",
+    "layers2 = [{\"name\": \"stem\", \"params\": 50, \"requires_grad\": False}, {\"name\": \"fc\", \"params\": 10, \"requires_grad\": True}]\nassert count_trainable_params(layers2) == (10, 50, 60)",
+    "assert count_trainable_params([]) == (0, 0, 0)"
+   ],
+   "hints": [
+    "A layer is trainable only if `layer[\"requires_grad\"]` is `True` AND its name does not start with any prefix in `freeze_prefixes`."
+   ],
+   "solution": "def count_trainable_params(layers, freeze_prefixes=()):\n    trainable = 0\n    frozen = 0\n    prefixes = tuple(freeze_prefixes)\n    for layer in layers:\n        p = layer[\"params\"]\n        is_frozen = (not layer[\"requires_grad\"]) or layer[\"name\"].startswith(prefixes)\n        if is_frozen:\n            frozen += p\n        else:\n            trainable += p\n    return trainable, frozen, trainable + frozen\n",
+   "explanation": "Fine-tuning a pretrained backbone often starts by freezing early feature-extractor layers so random gradients from a freshly initialized classification head do not destroy learned representations."
+  },
+  "nn02-06-mixup-interpolation": {
+   "title": "Mixup Data Augmentation Interpolation",
+   "topic": "ml",
+   "difficulty": "beginner",
+   "module": "neural-networks/02-convolutional-neural-networks-and-vision/06-data-augmentation-mixup-cutmix-and-randaugment/README.md",
+   "description": "Convex-combine two input feature vectors and their one-hot label vectors with mixing coefficient lambda.",
+   "statement": "Implement `mixup(x1, y1, x2, y2, lam)`:\n\n- `x1, x2`: equal-length lists of floats.\n- `y1, y2`: equal-length lists of floats (e.g., one-hot class labels).\n- `lam`: float in `[0.0, 1.0]`. Raise `ValueError` if `lam < 0` or `lam > 1`, or if lengths mismatch.\n- Return `(mixed_x, mixed_y)` where each element is `lam * a + (1 - lam) * b`.\n\n**Example**\n\n```python\nmixup([1.0, 0.0], [1.0, 0.0], [0.0, 2.0], [0.0, 1.0], 0.25)\n# ([0.25, 1.5], [0.25, 0.75])\n```",
+   "starter": "def mixup(x1, y1, x2, y2, lam):\n    ...\n",
+   "tests": [
+    "mx, my = mixup([1.0, 0.0], [1.0, 0.0], [0.0, 2.0], [0.0, 1.0], 0.25)\nassert mx == [0.25, 1.5] and my == [0.25, 0.75]",
+    "assert mixup([1.0], [1.0, 0.0], [3.0], [0.0, 1.0], 1.0) == ([1.0], [1.0, 0.0])",
+    "assert mixup([1.0], [1.0, 0.0], [3.0], [0.0, 1.0], 0.0) == ([3.0], [0.0, 1.0])",
+    "try:\n    mixup([1.0], [1.0], [2.0], [0.0], 1.5)\n    assert False\nexcept ValueError:\n    pass"
+   ],
+   "hints": [
+    "Validate `0.0 <= lam <= 1.0`, `len(x1) == len(x2)`, and `len(y1) == len(y2)`.",
+    "Apply the exact same convex combination `lam * a + (1.0 - lam) * b` to both `x` and `y`."
+   ],
+   "solution": "def mixup(x1, y1, x2, y2, lam):\n    if not (0.0 <= lam <= 1.0):\n        raise ValueError(\"lam must be in [0, 1]\")\n    if len(x1) != len(x2) or len(y1) != len(y2):\n        raise ValueError(\"input and label lengths must match\")\n    mx = [lam * a + (1.0 - lam) * b for a, b in zip(x1, x2)]\n    my = [lam * a + (1.0 - lam) * b for a, b in zip(y1, y2)]\n    return mx, my\n",
+   "explanation": "Mixup regularizes neural networks to behave linearly between training examples, softening overconfident predictions and improving calibration and robustness."
+  },
+  "nn02-07-box-iou": {
+   "title": "2D Bounding Box Intersection over Union (IoU)",
+   "topic": "ml",
+   "difficulty": "beginner",
+   "module": "neural-networks/02-convolutional-neural-networks-and-vision/07-object-detection-rcnn-yolo-and-iou-map/README.md",
+   "description": "Compute the Intersection over Union (IoU) of two axis-aligned bounding boxes (x1, y1, x2, y2).",
+   "statement": "Implement `box_iou(box_a, box_b)`:\n\n- Each box is `(x1, y1, x2, y2)` with `x1 <= x2` and `y1 <= y2`.\n- Compute intersection width `max(0.0, min(ax2, bx2) - max(ax1, bx1))` and height `max(0.0, min(ay2, by2) - max(ay1, by1))`.\n- Return `inter_area / union_area` as a float, or `0.0` if `union_area == 0`.\n\n**Example**\n\n```python\nbox_iou((0, 0, 2, 2), (1, 1, 3, 3))   # 1 / 7 = 0.14285714285714285\n```",
+   "starter": "def box_iou(box_a, box_b):\n    ...\n",
+   "tests": [
+    "assert abs(box_iou((0, 0, 2, 2), (1, 1, 3, 3)) - 1/7) < 1e-12",
+    "assert box_iou((0, 0, 2, 2), (0, 0, 2, 2)) == 1.0",
+    "assert box_iou((0, 0, 1, 1), (2, 2, 3, 3)) == 0.0",
+    "assert box_iou((0, 0, 1, 1), (1, 0, 2, 1)) == 0.0",
+    "assert box_iou((0, 0, 0, 0), (0, 0, 0, 0)) == 0.0"
+   ],
+   "hints": [
+    "`union_area = area_a + area_b - inter_area`.",
+    "Guard against `union_area == 0` for degenerate zero-area boxes."
+   ],
+   "solution": "def box_iou(box_a, box_b):\n    ax1, ay1, ax2, ay2 = box_a\n    bx1, by1, bx2, by2 = box_b\n    iw = max(0.0, min(ax2, bx2) - max(ax1, bx1))\n    ih = max(0.0, min(ay2, by2) - max(ay1, by1))\n    inter = iw * ih\n    area_a = max(0.0, ax2 - ax1) * max(0.0, ay2 - ay1)\n    area_b = max(0.0, bx2 - bx1) * max(0.0, by2 - by1)\n    union = area_a + area_b - inter\n    return inter / union if union > 0 else 0.0\n",
+   "explanation": "IoU is the universal overlap metric for object detection—used for matching anchors to ground truth, evaluating mAP, and suppressing duplicate detections in NMS."
+  },
+  "nn02-08-nms-2d": {
+   "title": "2D Non-Maximum Suppression (NMS)",
+   "topic": "ml",
+   "difficulty": "intermediate",
+   "module": "neural-networks/02-convolutional-neural-networks-and-vision/08-semantic-and-instance-segmentation-unet-sam/README.md",
+   "description": "Filter overlapping bounding boxes by confidence score and IoU threshold.",
+   "statement": "Implement `nms_2d(boxes, scores, iou_threshold)`:\n\n- `boxes`: list of `(x1, y1, x2, y2)` boxes.\n- `scores`: list of float confidence scores of the same length.\n- `iou_threshold`: float in `[0.0, 1.0]`.\n- Greedily select the highest-scoring remaining box index, keep it, and suppress any remaining box whose `IoU > iou_threshold` with the selected box.\n- Return the list of kept indices in selection order (descending score).\n\n**Example**\n\n```python\nboxes = [(0, 0, 2, 2), (0.2, 0.2, 2.2, 2.2), (5, 5, 7, 7)]\nnms_2d(boxes, [0.9, 0.8, 0.7], 0.5)   # [0, 2]\n```",
+   "starter": "def nms_2d(boxes, scores, iou_threshold):\n    ...\n",
+   "tests": [
+    "boxes = [(0, 0, 2, 2), (0.2, 0.2, 2.2, 2.2), (5, 5, 7, 7)]\nassert nms_2d(boxes, [0.9, 0.8, 0.7], 0.5) == [0, 2]",
+    "assert nms_2d([(0, 0, 2, 2), (10, 10, 12, 12)], [0.4, 0.95], 0.5) == [1, 0]",
+    "assert nms_2d([], [], 0.5) == []",
+    "assert nms_2d([(0, 0, 2, 2), (0, 0, 2, 2)], [0.5, 0.9], 0.99) == [1]"
+   ],
+   "hints": [
+    "Sort indices by `scores[i]` descending first.",
+    "Keep a `kept` list and remove any candidate whose IoU with the newly picked box is `> iou_threshold`."
+   ],
+   "solution": "def _iou(a, b):\n    iw = max(0.0, min(a[2], b[2]) - max(a[0], b[0]))\n    ih = max(0.0, min(a[3], b[3]) - max(a[1], b[1]))\n    inter = iw * ih\n    ua = max(0.0, a[2] - a[0]) * max(0.0, a[3] - a[1])\n    ub = max(0.0, b[2] - b[0]) * max(0.0, b[3] - b[1])\n    union = ua + ub - inter\n    return inter / union if union > 0 else 0.0\n\n\ndef nms_2d(boxes, scores, iou_threshold):\n    order = sorted(range(len(boxes)), key=lambda i: scores[i], reverse=True)\n    kept = []\n    while order:\n        curr = order.pop(0)\n        kept.append(curr)\n        order = [i for i in order if _iou(boxes[curr], boxes[i]) <= iou_threshold]\n    return kept\n",
+   "explanation": "NMS eliminates redundant overlapping proposals around the same object by greedily keeping the highest-confidence box and suppressing neighbors above the IoU threshold."
+  },
+  "nn02-09-defect-mask-iou": {
+   "title": "Binary Segmentation Defect Mask IoU & Dice",
+   "topic": "ml",
+   "difficulty": "beginner",
+   "module": "neural-networks/02-convolutional-neural-networks-and-vision/09-capstone-transfer-learned-defect-detector/README.md",
+   "description": "Compute pixel-level IoU and Dice coefficient for binary defect segmentation masks.",
+   "statement": "Implement `mask_metrics(pred_mask, true_mask)`:\n\n- `pred_mask`, `true_mask`: 2D binary lists of shape `[H, W]` with `0` or `1` entries.\n- `intersection`: count of pixels where both are `1`.\n- `union`: count of pixels where either is `1`.\n- `iou = intersection / union` (`1.0` if `union == 0`).\n- `dice = 2 * intersection / (sum_pred + sum_true)` (`1.0` if `sum_pred + sum_true == 0`).\n- Return `(iou, dice)` as floats.\n\n**Example**\n\n```python\nmask_metrics([[1, 0], [1, 0]], [[1, 1], [0, 0]])   # (1/3, 0.5)\n```",
+   "starter": "def mask_metrics(pred_mask, true_mask):\n    ...\n",
+   "tests": [
+    "iou, dice = mask_metrics([[1, 0], [1, 0]], [[1, 1], [0, 0]])\nassert abs(iou - 1/3) < 1e-12 and abs(dice - 0.5) < 1e-12",
+    "assert mask_metrics([[0, 0], [0, 0]], [[0, 0], [0, 0]]) == (1.0, 1.0)",
+    "assert mask_metrics([[1, 0], [0, 0]], [[0, 1], [0, 0]]) == (0.0, 0.0)",
+    "assert mask_metrics([[1, 1], [0, 1]], [[1, 1], [0, 1]]) == (1.0, 1.0)"
+   ],
+   "hints": [
+    "Flatten both 2D masks or loop over `(p_row, t_row)` and `(p, t)` pairs.",
+    "When both masks are completely empty (no defect predicted and no defect present), both IoU and Dice are `1.0`."
+   ],
+   "solution": "def mask_metrics(pred_mask, true_mask):\n    inter = 0\n    union = 0\n    sum_p = 0\n    sum_t = 0\n    for pr, tr in zip(pred_mask, true_mask):\n        for p, t in zip(pr, tr):\n            pb = 1 if p else 0\n            tb = 1 if t else 0\n            inter += pb & tb\n            union += pb | tb\n            sum_p += pb\n            sum_t += tb\n    iou = inter / union if union > 0 else 1.0\n    denom = sum_p + sum_t\n    dice = (2.0 * inter / denom) if denom > 0 else 1.0\n    return float(iou), float(dice)\n",
+   "explanation": "In industrial defect segmentation, defects often cover <1% of pixels, so pixel accuracy is misleading; IoU and Dice measure overlap directly on the foreground class."
+  },
+  "nn03-00-sequence-padding-mask": {
+   "title": "Variable-Length Sequence Padding & Attention Mask",
+   "topic": "ml",
+   "difficulty": "beginner",
+   "module": "neural-networks/03-recurrent-networks-and-sequence-models/00-sequence-modeling-many-to-one-and-seq2seq/README.md",
+   "description": "Right-pad variable-length token sequences to a uniform batch length and build a binary validity mask.",
+   "statement": "Implement `pad_sequences(seqs, pad_value=0)`:\n\n- `seqs`: non-empty list of token ID lists (some may be empty).\n- Right-pad every sequence with `pad_value` to `max_len = max(len(s) for s in seqs)`.\n- Build `mask`, a 2D list of the same shape where `1` marks real tokens and `0` marks padding.\n- Return `(padded, mask)`.\n\n**Example**\n\n```python\npad_sequences([[4, 5], [1, 2, 3]], pad_value=0)\n# ([[4, 5, 0], [1, 2, 3]], [[1, 1, 0], [1, 1, 1]])\n```",
+   "starter": "def pad_sequences(seqs, pad_value=0):\n    ...\n",
+   "tests": [
+    "assert pad_sequences([[4, 5], [1, 2, 3]], pad_value=0) == ([[4, 5, 0], [1, 2, 3]], [[1, 1, 0], [1, 1, 1]])",
+    "assert pad_sequences([[], [7]], pad_value=-1) == ([[-1], [7]], [[0], [1]])",
+    "assert pad_sequences([[1, 2], [3, 4]]) == ([[1, 2], [3, 4]], [[1, 1], [1, 1]])"
+   ],
+   "hints": [
+    "Find `max_len = max(len(s) for s in seqs)` first.",
+    "For each sequence `s`, `pad_len = max_len - len(s)`."
+   ],
+   "solution": "def pad_sequences(seqs, pad_value=0):\n    max_len = max(len(s) for s in seqs)\n    padded = []\n    mask = []\n    for s in seqs:\n        pad_len = max_len - len(s)\n        padded.append(list(s) + [pad_value] * pad_len)\n        mask.append([1] * len(s) + [0] * pad_len)\n    return padded, mask\n",
+   "explanation": "Batched sequence models require rectangular tensors; the binary mask ensures padded positions are ignored in loss computation and attention softmax."
+  },
+  "nn03-01-vanilla-rnn-step": {
+   "title": "Vanilla RNN Hidden State Step",
+   "topic": "ml",
+   "difficulty": "beginner",
+   "module": "neural-networks/03-recurrent-networks-and-sequence-models/01-recurrent-neural-networks-and-bptt/README.md",
+   "description": "Compute one Elman RNN step: h_t = tanh(W_xh x_t + W_hh h_{t-1} + b_h).",
+   "statement": "Implement `rnn_step(x, h_prev, w_xh, w_hh, b_h)`:\n\n- `x`: input vector of length `D_in`.\n- `h_prev`: previous hidden state of length `D_h`.\n- `w_xh`: `[D_h, D_in]` matrix; `w_hh`: `[D_h, D_h]` matrix; `b_h`: length-`D_h` bias list.\n- Compute `h_t[i] = math.tanh(sum(w_xh[i][j]*x[j]) + sum(w_hh[i][k]*h_prev[k]) + b_h[i])` and return the new list.\n\n**Example**\n\n```python\nrnn_step([1.0], [0.0], [[1.0]], [[0.5]], [0.0])   # [0.7615941559557649]\n```",
+   "starter": "import math\n\n\ndef rnn_step(x, h_prev, w_xh, w_hh, b_h):\n    ...\n",
+   "tests": [
+    "res = rnn_step([1.0], [0.0], [[1.0]], [[0.5]], [0.0])\nassert abs(res[0] - 0.7615941559557649) < 1e-12",
+    "res2 = rnn_step([1.0, -1.0], [0.5, 0.5], [[1.0, 0.0], [0.0, 1.0]], [[0.2, 0.0], [0.0, 0.2]], [0.1, -0.1])\nimport math\nassert abs(res2[0] - math.tanh(1.2)) < 1e-12 and abs(res2[1] - math.tanh(-1.0)) < 1e-12",
+    "assert rnn_step([0.0], [0.0], [[2.0]], [[3.0]], [0.0]) == [0.0]"
+   ],
+   "hints": [
+    "For each hidden unit `i`, compute two dot products: `w_xh[i] . x` and `w_hh[i] . h_prev`, add `b_h[i]`, then apply `math.tanh`."
+   ],
+   "solution": "import math\n\n\ndef rnn_step(x, h_prev, w_xh, w_hh, b_h):\n    out = []\n    for wx, wh, b in zip(w_xh, w_hh, b_h):\n        pre = sum(a * b_ for a, b_ in zip(wx, x)) + sum(a * b_ for a, b_ in zip(wh, h_prev)) + b\n        out.append(math.tanh(pre))\n    return out\n",
+   "explanation": "Repeatedly multiplying by `w_hh` and `tanh'(z)` across many time steps causes gradients to vanish when `||w_hh|| < 1` or explode when `||w_hh|| > 1`, motivating gated cells like LSTM and GRU."
+  },
+  "nn03-02-lstm-step": {
+   "title": "LSTM Cell Gates and State Update",
+   "topic": "ml",
+   "difficulty": "intermediate",
+   "module": "neural-networks/03-recurrent-networks-and-sequence-models/02-lstm-gates-cell-state-and-vanishing-gradients/README.md",
+   "description": "Implement one LSTM step given pre-computed gate pre-activations (i, f, g, o) and previous cell state.",
+   "statement": "Implement `lstm_step(c_prev, i_pre, f_pre, g_pre, o_pre)` for a length-`D` hidden state:\n\n- Apply elementwise sigmoid `sig(z) = 1 / (1 + exp(-z))` to `i_pre`, `f_pre`, `o_pre` to get input gate `i`, forget gate `f`, output gate `o`.\n- Apply elementwise `tanh` to `g_pre` to get candidate `g`.\n- Update cell state `c_t = [f_k * c_k + i_k * g_k for ...]`.\n- Compute hidden state `h_t = [o_k * math.tanh(c_k) for ...]`.\n- Return `(h_t, c_t)`.\n\n**Example**\n\n```python\nh, c = lstm_step([1.0], [0.0], [0.0], [0.0], [0.0])\n# f=0.5, i=0.5, g=0.0, o=0.5 -> c=[0.5], h=[0.5 * tanh(0.5)]\n```",
+   "starter": "import math\n\n\ndef lstm_step(c_prev, i_pre, f_pre, g_pre, o_pre):\n    ...\n",
+   "tests": [
+    "import math\nh, c = lstm_step([1.0], [0.0], [0.0], [0.0], [0.0])\nassert abs(c[0] - 0.5) < 1e-12 and abs(h[0] - 0.5 * math.tanh(0.5)) < 1e-12",
+    "h2, c2 = lstm_step([2.0, -1.0], [100.0, -100.0], [100.0, -100.0], [1.0, 1.0], [100.0, 100.0])\nassert abs(c2[0] - (2.0 + math.tanh(1.0))) < 1e-9 and abs(c2[1]) < 1e-9",
+    "h3, c3 = lstm_step([0.0, 0.0], [0.0, 0.0], [0.0, 0.0], [0.0, 0.0], [0.0, 0.0])\nassert h3 == [0.0, 0.0] and c3 == [0.0, 0.0]"
+   ],
+   "hints": [
+    "Write a numerically safe helper `_sigmoid(z)` (e.g. `if z >= 0: return 1 / (1 + math.exp(-z))` else `e = math.exp(z); return e / (1 + e)`).",
+    "Notice how `c_t` only adds `i * g` to `f * c_prev`—the additive constant-error carousel."
+   ],
+   "solution": "import math\n\n\ndef _sigmoid(z):\n    if z >= 0:\n        return 1.0 / (1.0 + math.exp(-z))\n    e = math.exp(z)\n    return e / (1.0 + e)\n\n\ndef lstm_step(c_prev, i_pre, f_pre, g_pre, o_pre):\n    c_t = []\n    h_t = []\n    for cp, ip, fp, gp, op in zip(c_prev, i_pre, f_pre, g_pre, o_pre):\n        i = _sigmoid(ip)\n        f = _sigmoid(fp)\n        g = math.tanh(gp)\n        o = _sigmoid(op)\n        c = f * cp + i * g\n        h = o * math.tanh(c)\n        c_t.append(c)\n        h_t.append(h)\n    return h_t, c_t\n",
+   "explanation": "The LSTM cell state `c_t = f * c_{t-1} + i * g` acts as an additive highway across time: when `f` is near 1, gradients pass backward without repeated tanh squashing."
+  },
+  "nn03-03-gru-step": {
+   "title": "GRU Update and Reset Gate Step",
+   "topic": "ml",
+   "difficulty": "intermediate",
+   "module": "neural-networks/03-recurrent-networks-and-sequence-models/03-gru-bidirectional-rnns-and-stacked-layers/README.md",
+   "description": "Compute one GRU step from previous hidden state, gate pre-activations, and candidate hidden state.",
+   "statement": "Implement `gru_step(h_prev, z_pre, r_pre, x_cand, h_cand)`:\n\n- `z = sigmoid(z_pre)` (update gate), `r = sigmoid(r_pre)` (reset gate).\n- Candidate state `h_tilde[k] = math.tanh(x_cand[k] + r[k] * h_cand[k])`.\n- New hidden state `h_t[k] = (1 - z[k]) * h_tilde[k] + z[k] * h_prev[k]` (PyTorch `GRUCell` convention).\n- Return `h_t`.\n\n**Example**\n\n```python\ngru_step([2.0], [100.0], [0.0], [0.0], [0.0])   # ~[2.0] (update gate z~1 keeps h_prev)\n```",
+   "starter": "import math\n\n\ndef gru_step(h_prev, z_pre, r_pre, x_cand, h_cand):\n    ...\n",
+   "tests": [
+    "assert abs(gru_step([2.0], [100.0], [0.0], [0.0], [0.0])[0] - 2.0) < 1e-9",
+    "import math\nres = gru_step([1.0], [-100.0], [100.0], [0.5], [0.5])\nassert abs(res[0] - math.tanh(1.0)) < 1e-9",
+    "res2 = gru_step([2.0, -2.0], [0.0, 0.0], [-100.0, -100.0], [0.0, 0.0], [10.0, 10.0])\nassert abs(res2[0] - 1.0) < 1e-9 and abs(res2[1] - (-1.0)) < 1e-9"
+   ],
+   "hints": [
+    "Use a numerically stable `_sigmoid` helper.",
+    "When `z -> 1`, `h_t -> h_prev`; when `r -> 0`, the previous hidden contribution `h_cand` is ignored."
+   ],
+   "solution": "import math\n\n\ndef _sigmoid(z):\n    if z >= 0:\n        return 1.0 / (1.0 + math.exp(-z))\n    e = math.exp(z)\n    return e / (1.0 + e)\n\n\ndef gru_step(h_prev, z_pre, r_pre, x_cand, h_cand):\n    out = []\n    for hp, zp, rp, xc, hc in zip(h_prev, z_pre, r_pre, x_cand, h_cand):\n        z = _sigmoid(zp)\n        r = _sigmoid(rp)\n        h_tilde = math.tanh(xc + r * hc)\n        out.append((1.0 - z) * h_tilde + z * hp)\n    return out\n",
+   "explanation": "The GRU merges the LSTM's forget and input gates into a single update gate `z` and drops the separate cell state, achieving similar gating capacity with ~25% fewer parameters."
+  },
+  "nn03-04-cosine-word-similarity": {
+   "title": "Word Embedding Cosine Similarity & Nearest Neighbor",
+   "topic": "ml",
+   "difficulty": "beginner",
+   "module": "neural-networks/03-recurrent-networks-and-sequence-models/04-word-embeddings-word2vec-glove-and-fasttext/README.md",
+   "description": "Compute cosine similarity between word vectors and find the closest vocabulary word.",
+   "statement": "Implement two functions:\n\n- `cosine_similarity(vec_a, vec_b)`: returns `(a . b) / (||a|| * ||b||)`. Return `0.0` if either vector has zero norm. Raise `ValueError` if lengths differ.\n- `most_similar(query_vec, vocab_vecs)`: given `vocab_vecs` dict `{word: vector}`, returns `(best_word, best_score)` maximizing cosine similarity (break ties by lexicographically smallest word). Raise `ValueError` if `vocab_vecs` is empty.\n\n**Example**\n\n```python\ncosine_similarity([1, 0], [1, 1])   # 0.7071067811865475\n```",
+   "starter": "import math\n\n\ndef cosine_similarity(vec_a, vec_b):\n    ...\n\n\ndef most_similar(query_vec, vocab_vecs):\n    ...\n",
+   "tests": [
+    "assert abs(cosine_similarity([1, 0], [1, 1]) - (2 ** -0.5)) < 1e-12",
+    "assert abs(cosine_similarity([1, 2], [-1, -2]) + 1.0) < 1e-12",
+    "assert cosine_similarity([0, 0], [1, 2]) == 0.0",
+    "word, score = most_similar([1.0, 0.1], {\"king\": [1.0, 0.0], \"queen\": [0.9, 0.2], \"apple\": [-1.0, 0.0]})\nassert word == \"king\" and score > 0.99",
+    "try:\n    cosine_similarity([1], [1, 2])\n    assert False\nexcept ValueError:\n    pass"
+   ],
+   "hints": [
+    "Compute `dot = sum(a * b for a, b in zip(vec_a, vec_b))` and norms `math.sqrt(sum(v*v for v in ...))`.",
+    "For tie-breaking in `most_similar`, sort keys or compare `(-score, word)`."
+   ],
+   "solution": "import math\n\n\ndef cosine_similarity(vec_a, vec_b):\n    if len(vec_a) != len(vec_b):\n        raise ValueError(\"vectors must have the same length\")\n    na = math.sqrt(sum(a * a for a in vec_a))\n    nb = math.sqrt(sum(b * b for b in vec_b))\n    if na == 0.0 or nb == 0.0:\n        return 0.0\n    return sum(a * b for a, b in zip(vec_a, vec_b)) / (na * nb)\n\n\ndef most_similar(query_vec, vocab_vecs):\n    if not vocab_vecs:\n        raise ValueError(\"vocab_vecs must be non-empty\")\n    best_word = min(\n        vocab_vecs.keys(),\n        key=lambda w: (-cosine_similarity(query_vec, vocab_vecs[w]), w),\n    )\n    return best_word, cosine_similarity(query_vec, vocab_vecs[best_word])\n",
+   "explanation": "Cosine similarity measures the angle between embedding vectors, ignoring vector magnitude so frequent words with larger norms do not dominate semantic similarity."
+  },
+  "nn03-05-causal-dilated-conv1d": {
+   "title": "1D Causal Dilated Convolution (TCN Layer)",
+   "topic": "ml",
+   "difficulty": "intermediate",
+   "module": "neural-networks/03-recurrent-networks-and-sequence-models/05-1d-convolutions-and-tcn-for-sequences/README.md",
+   "description": "Compute a 1D causal dilated convolution where output[t] depends only on inputs at <= t.",
+   "statement": "Implement `causal_dilated_conv1d(signal, kernel, dilation=1)`:\n\n- `signal`: list of `T` floats.\n- `kernel`: list of `K` floats (`kernel[0]` is oldest tap, `kernel[K-1]` is current tap `t`).\n- `dilation`: positive integer `d >= 1`.\n- Left-pad `signal` with `(K - 1) * dilation` zeros so output has length `T` and `out[t] = sum(kernel[k] * x_padded[t + k * dilation])`, meaning `out[t]` only sees `signal[t - (K - 1 - k) * dilation]` for `<= t`.\n\n**Example**\n\n```python\ncausal_dilated_conv1d([1, 2, 3, 4], [1, 2], dilation=2)\n# t=0: 1*0 + 2*1 = 2.0\n# t=1: 1*0 + 2*2 = 4.0\n# t=2: 1*1 + 2*3 = 7.0\n# t=3: 1*2 + 2*4 = 10.0\n```",
+   "starter": "def causal_dilated_conv1d(signal, kernel, dilation=1):\n    ...\n",
+   "tests": [
+    "assert causal_dilated_conv1d([1, 2, 3, 4], [1, 2], dilation=2) == [2.0, 4.0, 7.0, 10.0]",
+    "assert causal_dilated_conv1d([1, 2, 3], [1, 1], dilation=1) == [1.0, 3.0, 5.0]",
+    "assert causal_dilated_conv1d([5, 6], [2], dilation=4) == [10.0, 12.0]",
+    "try:\n    causal_dilated_conv1d([1, 2], [1], dilation=0)\n    assert False\nexcept ValueError:\n    pass"
+   ],
+   "hints": [
+    "Pad `signal` on the left with `(len(kernel) - 1) * dilation` zeros.",
+    "For each `t` in `range(len(signal))`, index `padded[t + k * dilation]` for `k` in `range(len(kernel))`."
+   ],
+   "solution": "def causal_dilated_conv1d(signal, kernel, dilation=1):\n    if dilation < 1 or not kernel:\n        raise ValueError(\"dilation must be >= 1 and kernel non-empty\")\n    pad = (len(kernel) - 1) * dilation\n    padded = [0.0] * pad + [float(v) for v in signal]\n    out = []\n    for t in range(len(signal)):\n        val = sum(float(kernel[k]) * padded[t + k * dilation] for k in range(len(kernel)))\n        out.append(val)\n    return out\n",
+   "explanation": "Left-padding by `(K - 1) * dilation` guarantees zero future leakage (`out[t]` only sees `<= t`) while exponentially expanding the receptive field across layers with `dilation = 1, 2, 4, ...`."
+  },
+  "nn03-06-bahdanau-attention": {
+   "title": "Bahdanau (Additive) Attention Mechanism",
+   "topic": "ml",
+   "difficulty": "intermediate",
+   "module": "neural-networks/03-recurrent-networks-and-sequence-models/06-encoder-decoder-and-bahdanau-attention/README.md",
+   "description": "Compute additive attention alignment scores, softmax weights, and context vector.",
+   "statement": "Implement `bahdanau_attention(query, keys, w_q, w_k, v)`:\n\n- `query`: decoder state of length `D_q`.\n- `keys`: list of `T` encoder states, each of length `D_k`.\n- `w_q`: `[D_a, D_q]` matrix; `w_k`: `[D_a, D_k]` matrix; `v`: length-`D_a` vector.\n- For each encoder step `t`, compute `score_t = v . tanh(w_q @ query + w_k @ keys[t])`.\n- Apply numerically stable softmax across `t = 0..T-1` to get `weights`.\n- Compute `context[j] = sum(weights[t] * keys[t][j] for t in range(T))`.\n- Return `(context, weights)`.\n\n**Example**\n\n```python\nctx, w = bahdanau_attention([0.0], [[1.0], [1.0]], [[1.0]], [[1.0]], [1.0])\n# w = [0.5, 0.5], ctx = [1.0]\n```",
+   "starter": "import math\n\n\ndef bahdanau_attention(query, keys, w_q, w_k, v):\n    ...\n",
+   "tests": [
+    "ctx, w = bahdanau_attention([0.0], [[1.0], [1.0]], [[1.0]], [[1.0]], [1.0])\nassert abs(w[0] - 0.5) < 1e-12 and abs(w[1] - 0.5) < 1e-12 and abs(ctx[0] - 1.0) < 1e-12",
+    "ctx2, w2 = bahdanau_attention([1.0], [[0.0, 1.0], [10.0, 0.0]], [[1.0]], [[1.0, 0.0]], [1.0])\nassert w2[1] > w2[0] and abs(sum(w2) - 1.0) < 1e-12 and ctx2[0] > 5.0",
+    "ctx3, w3 = bahdanau_attention([0.5, -0.5], [[1.0, 2.0]], [[1.0, 0.0], [0.0, 1.0]], [[0.5, 0.5], [-0.5, 0.5]], [1.0, 1.0])\nassert w3 == [1.0] and ctx3 == [1.0, 2.0]"
+   ],
+   "hints": [
+    "Precompute `proj_q = w_q @ query` once since it does not depend on `t`.",
+    "Subtract `max(scores)` before `math.exp` in softmax for numerical stability."
+   ],
+   "solution": "import math\n\n\ndef bahdanau_attention(query, keys, w_q, w_k, v):\n    proj_q = [sum(w * q for w, q in zip(row, query)) for row in w_q]\n    scores = []\n    for key in keys:\n        proj_k = [sum(w * k for w, k in zip(row, key)) for row in w_k]\n        hidden = [math.tanh(pq + pk) for pq, pk in zip(proj_q, proj_k)]\n        scores.append(sum(vi * hi for vi, hi in zip(v, hidden)))\n    m = max(scores)\n    exps = [math.exp(s - m) for s in scores]\n    z = sum(exps)\n    weights = [e / z for e in exps]\n    d_k = len(keys[0])\n    context = [sum(weights[t] * keys[t][j] for t in range(len(keys))) for j in range(d_k)]\n    return context, weights\n",
+   "explanation": "Bahdanau attention frees Seq2Seq models from squeezing the whole source sentence into one fixed vector by letting the decoder softly query all encoder hidden states at every step."
+  },
+  "nn03-07-scaled-dot-product-attention": {
+   "title": "Scaled Dot-Product Self-Attention",
+   "topic": "ml",
+   "difficulty": "intermediate",
+   "module": "neural-networks/03-recurrent-networks-and-sequence-models/07-self-attention-bridge-to-transformers/README.md",
+   "description": "Compute scaled dot-product attention softmax(Q K^T / sqrt(d_k)) V with optional causal/padding mask.",
+   "statement": "Implement `scaled_dot_product_attention(q, k, v, mask=None)`:\n\n- `q`: `[T_q, d_k]`, `k`: `[T_k, d_k]`, `v`: `[T_k, d_v]`.\n- `mask`: optional `[T_q, T_k]` binary mask (`1` = keep, `0` = mask out with `-inf` before softmax).\n- Compute `scores[i][j] = (q[i] . k[j]) / sqrt(d_k)`.\n- Apply row-wise softmax (after masking `0`s to `-inf`) to get `weights`, then `output = weights @ v` (`[T_q, d_v]`).\n- Return `(output, weights)`.\n\n**Example**\n\n```python\nout, w = scaled_dot_product_attention([[1, 0], [0, 1]], [[1, 0], [0, 1]], [[10, 0], [0, 20]], mask=[[1, 0], [1, 1]])\n# row 0 attends 100% to key 0 -> out[0] = [10.0, 0.0]\n```",
+   "starter": "import math\n\n\ndef scaled_dot_product_attention(q, k, v, mask=None):\n    ...\n",
+   "tests": [
+    "out, w = scaled_dot_product_attention([[1, 0], [0, 1]], [[1, 0], [0, 1]], [[10, 0], [0, 20]], mask=[[1, 0], [1, 1]])\nassert w[0] == [1.0, 0.0] and out[0] == [10.0, 0.0] and w[1][1] > w[1][0]",
+    "out2, w2 = scaled_dot_product_attention([[0, 0]], [[1, 1], [2, 2]], [[1, 3], [5, 7]])\nassert abs(w2[0][0] - 0.5) < 1e-12 and abs(out2[0][0] - 3.0) < 1e-12 and abs(out2[0][1] - 5.0) < 1e-12",
+    "out3, w3 = scaled_dot_product_attention([[1, 0, 0, 0]], [[1, 0, 0, 0], [0, 0, 0, 0]], [[1.0], [0.0]])\nimport math\nexp_half = math.exp(0.5)\nassert abs(w3[0][0] - exp_half / (exp_half + 1.0)) < 1e-12"
+   ],
+   "hints": [
+    "Scale dot products by `1.0 / math.sqrt(len(q[0]))`.",
+    "When computing row-wise softmax, ignore positions where `mask[i][j] == 0` (give them weight `0.0`)."
+   ],
+   "solution": "import math\n\n\ndef scaled_dot_product_attention(q, k, v, mask=None):\n    d_k = len(q[0])\n    d_v = len(v[0])\n    scale = 1.0 / math.sqrt(d_k)\n    weights = []\n    for i, qi in enumerate(q):\n        row_scores = []\n        for j, kj in enumerate(k):\n            if mask is not None and mask[i][j] == 0:\n                row_scores.append(float(\"-inf\"))\n            else:\n                row_scores.append(sum(a * b for a, b in zip(qi, kj)) * scale)\n        finite = [s for s in row_scores if s != float(\"-inf\")]\n        m = max(finite) if finite else 0.0\n        exps = [0.0 if s == float(\"-inf\") else math.exp(s - m) for s in row_scores]\n        z = sum(exps)\n        weights.append([e / z if z > 0 else 0.0 for e in exps])\n    output = [\n        [sum(w_row[j] * v[j][c] for j in range(len(v))) for c in range(d_v)]\n        for w_row in weights\n    ]\n    return output, weights\n",
+   "explanation": "Dividing by `sqrt(d_k)` keeps dot-product variance at 1 regardless of head dimension, preventing softmax from saturating into tiny gradients."
+  },
+  "nn03-08-viterbi-bio-validator": {
+   "title": "BIO Sequence Tagging Transition Validator",
+   "topic": "ml",
+   "difficulty": "beginner",
+   "module": "neural-networks/03-recurrent-networks-and-sequence-models/08-capstone-character-level-language-model-and-ner/README.md",
+   "description": "Validate BIO named-entity tag sequences so I-X never starts an entity or follows a different entity type.",
+   "statement": "Implement `validate_bio_tags(tags)`:\n\n- `tags`: list of BIO tag strings such as `\"O\"`, `\"B-PER\"`, `\"I-PER\"`, `\"B-ORG\"`, `\"I-ORG\"`.\n- An `I-<TYPE>` tag at index `i` is **invalid** if:\n  - `i == 0` (cannot start a sequence with `I-`), OR\n  - `tags[i - 1]` is `\"O\"`, OR\n  - `tags[i - 1]` has a different entity type (i.e. not `\"B-\" + TYPE` and not `\"I-\" + TYPE`).\n- Any tag that is not `\"O\"` and does not start with `\"B-\"` or `\"I-\"` with a non-empty type is also invalid.\n- Return `(len(invalid_indices) == 0, invalid_indices)`.\n\n**Example**\n\n```python\nvalidate_bio_tags([\"B-PER\", \"I-PER\", \"I-ORG\"])   # (False, [2])\n```",
+   "starter": "def validate_bio_tags(tags):\n    ...\n",
+   "tests": [
+    "assert validate_bio_tags([\"B-PER\", \"I-PER\", \"I-ORG\"]) == (False, [2])",
+    "assert validate_bio_tags([\"I-PER\", \"O\"]) == (False, [0])",
+    "assert validate_bio_tags([\"O\", \"B-ORG\", \"I-ORG\", \"B-ORG\", \"O\"]) == (True, [])",
+    "assert validate_bio_tags([\"O\", \"I-LOC\"]) == (False, [1])",
+    "assert validate_bio_tags([]) == (True, [])"
+   ],
+   "hints": [
+    "Parse each tag into `(prefix, ent_type)` where `\"O\"` -> `(\"O\", \"\")`.",
+    "If `prefix == \"I\"`, check that `i > 0` and the previous tag's `(prev_prefix, prev_type)` is in `((\"B\", ent_type), (\"I\", ent_type))`."
+   ],
+   "solution": "def _parse(tag):\n    if tag == \"O\":\n        return \"O\", \"\"\n    if len(tag) > 2 and tag[:2] in (\"B-\", \"I-\"):\n        return tag[0], tag[2:]\n    return None, None\n\n\ndef validate_bio_tags(tags):\n    invalid = []\n    parsed = [_parse(t) for t in tags]\n    for i, (pref, ent) in enumerate(parsed):\n        if pref is None:\n            invalid.append(i)\n        elif pref == \"I\":\n            if i == 0:\n                invalid.append(i)\n            else:\n                pp, pe = parsed[i - 1]\n                if pp not in (\"B\", \"I\") or pe != ent:\n                    invalid.append(i)\n    return len(invalid) == 0, invalid\n",
+   "explanation": "Greedy per-token softmax in NER often emits illegal transitions like `O -> I-PER`; a CRF / Viterbi decoder enforces these BIO constraints globally."
+  },
+  "nn04-00-projection-mse": {
+   "title": "Linear Subspace Projection & Reconstruction MSE",
+   "topic": "ml",
+   "difficulty": "beginner",
+   "module": "neural-networks/04-autoencoders-vaes-gans-and-diffusion/00-representation-learning-and-latent-spaces/README.md",
+   "description": "Project a vector onto an orthonormal basis and measure its reconstruction mean squared error.",
+   "statement": "Implement `projection_mse(x, basis)`:\n\n- `x`: list of `D` floats.\n- `basis`: list of `K` orthonormal basis vectors, each of length `D` (`K <= D`).\n- Encode `z[k] = sum(basis[k][j] * x[j] for j in range(D))`.\n- Reconstruct `x_hat[j] = sum(z[k] * basis[k][j] for k in range(K))`.\n- Return `(x_hat, mse)` where `mse = sum((xj - xhj)**2 for xj, xhj in zip(x, x_hat)) / D`.\n\n**Example**\n\n```python\nprojection_mse([3.0, 4.0], [[1.0, 0.0]])   # ([3.0, 0.0], 8.0)\n```",
+   "starter": "def projection_mse(x, basis):\n    ...\n",
+   "tests": [
+    "x_hat, mse = projection_mse([3.0, 4.0], [[1.0, 0.0]])\nassert x_hat == [3.0, 0.0] and abs(mse - 8.0) < 1e-12",
+    "x_hat2, mse2 = projection_mse([3.0, 4.0], [[1.0, 0.0], [0.0, 1.0]])\nassert x_hat2 == [3.0, 4.0] and abs(mse2) < 1e-12",
+    "x_hat3, mse3 = projection_mse([1.0, 1.0], [[2 ** -0.5, 2 ** -0.5]])\nassert abs(mse3) < 1e-12 and abs(x_hat3[0] - 1.0) < 1e-12"
+   ],
+   "hints": [
+    "An undercomplete linear autoencoder with tied orthonormal weights `W` computes `x_hat = W^T (W x)`.",
+    "Divide the squared L2 residual by `len(x)` to get MSE."
+   ],
+   "solution": "def projection_mse(x, basis):\n    d = len(x)\n    z = [sum(bj * xj for bj, xj in zip(b, x)) for b in basis]\n    x_hat = [sum(zk * basis[k][j] for k, zk in enumerate(z)) for j in range(d)]\n    mse = sum((xj - xhj) ** 2 for xj, xhj in zip(x, x_hat)) / d\n    return x_hat, mse\n",
+   "explanation": "A linear autoencoder with MSE loss spans the same subspace as Principal Component Analysis (PCA); reconstruction error equals the energy discarded in orthogonal directions."
+  },
+  "nn04-01-sparse-kl-penalty": {
+   "title": "Sparse Autoencoder KL Sparsity Penalty",
+   "topic": "ml",
+   "difficulty": "beginner",
+   "module": "neural-networks/04-autoencoders-vaes-gans-and-diffusion/01-vanilla-sparse-and-denoising-autoencoders/README.md",
+   "description": "Compute the Bernoulli KL divergence penalty between target sparsity rho and observed average activations.",
+   "statement": "Implement `sparse_kl_penalty(rho, rho_hat)`:\n\n- `rho`: target average activation probability in `(0, 1)`.\n- `rho_hat`: list of observed average activations per hidden unit, each in `(0, 1)`.\n- Raise `ValueError` if `rho` or any entry in `rho_hat` is not strictly in `(0, 1)`.\n- Return `sum(rho * log(rho / rh) + (1 - rho) * log((1 - rho) / (1 - rh)) for rh in rho_hat)`.\n\n**Example**\n\n```python\nsparse_kl_penalty(0.05, [0.05, 0.05])   # 0.0\n```",
+   "starter": "import math\n\n\ndef sparse_kl_penalty(rho, rho_hat):\n    ...\n",
+   "tests": [
+    "assert abs(sparse_kl_penalty(0.05, [0.05, 0.05])) < 1e-12",
+    "assert sparse_kl_penalty(0.1, [0.5]) > 0.0",
+    "import math\nexpected = 0.2 * math.log(0.2 / 0.4) + 0.8 * math.log(0.8 / 0.6)\nassert abs(sparse_kl_penalty(0.2, [0.4]) - expected) < 1e-12",
+    "try:\n    sparse_kl_penalty(0.1, [0.0])\n    assert False\nexcept ValueError:\n    pass"
+   ],
+   "hints": [
+    "Use `math.log` (natural log).",
+    "Validate `0 < rho < 1` and `0 < rh < 1` for every `rh`."
+   ],
+   "solution": "import math\n\n\ndef sparse_kl_penalty(rho, rho_hat):\n    if not (0.0 < rho < 1.0):\n        raise ValueError(\"rho must be strictly in (0, 1)\")\n    total = 0.0\n    for rh in rho_hat:\n        if not (0.0 < rh < 1.0):\n            raise ValueError(\"each rho_hat must be strictly in (0, 1)\")\n        total += rho * math.log(rho / rh) + (1.0 - rho) * math.log((1.0 - rho) / (1.0 - rh))\n    return total\n",
+   "explanation": "Adding a Bernoulli KL penalty forces most hidden units to remain inactive most of the time, encouraging overcomplete autoencoders to discover sparse, monosemantic features."
+  },
+  "nn04-02-vae-kl-reparam": {
+   "title": "VAE Gaussian KL Divergence & Reparameterization Trick",
+   "topic": "ml",
+   "difficulty": "intermediate",
+   "module": "neural-networks/04-autoencoders-vaes-gans-and-diffusion/02-variational-autoencoders-elbo-and-reparameterization/README.md",
+   "description": "Implement the closed-form KL(q(z|x) || N(0, I)) and the differentiable reparameterization sample.",
+   "statement": "Implement two VAE functions for diagonal Gaussian posteriors `mu` and `logvar` (lists of length `D`):\n\n- `gaussian_kl(mu, logvar)`: returns `-0.5 * sum(1 + lv - m*m - math.exp(lv) for m, lv in zip(mu, logvar))`.\n- `reparameterize(mu, logvar, eps)`: given noise `eps` of length `D`, returns `[m + math.exp(0.5 * lv) * e for m, lv, e in zip(mu, logvar, eps)]`.\n\n**Example**\n\n```python\ngaussian_kl([0.0, 0.0], [0.0, 0.0])         # 0.0\nreparameterize([1.0], [0.0], [2.0])         # [3.0]\n```",
+   "starter": "import math\n\n\ndef gaussian_kl(mu, logvar):\n    ...\n\n\ndef reparameterize(mu, logvar, eps):\n    ...\n",
+   "tests": [
+    "assert abs(gaussian_kl([0.0, 0.0], [0.0, 0.0])) < 1e-12",
+    "assert abs(gaussian_kl([1.0], [0.0]) - 0.5) < 1e-12",
+    "assert reparameterize([1.0, -2.0], [0.0, 0.0], [2.0, 0.5]) == [3.0, -1.5]",
+    "import math\nz = reparameterize([0.0], [2.0 * math.log(3.0)], [2.0])\nassert abs(z[0] - 6.0) < 1e-12"
+   ],
+   "hints": [
+    "`std = math.exp(0.5 * logvar)` because `logvar = log(sigma^2) = 2 * log(sigma)`.",
+    "When `mu = 0` and `logvar = 0` (`sigma = 1`), `KL` is `0.0`."
+   ],
+   "solution": "import math\n\n\ndef gaussian_kl(mu, logvar):\n    return -0.5 * sum(1.0 + lv - m * m - math.exp(lv) for m, lv in zip(mu, logvar))\n\n\ndef reparameterize(mu, logvar, eps):\n    return [m + math.exp(0.5 * lv) * e for m, lv, e in zip(mu, logvar, eps)]\n",
+   "explanation": "The reparameterization trick moves stochasticity into an external `eps ~ N(0, I)` so gradients flow cleanly through `mu` and `logvar` during ELBO optimization."
+  },
+  "nn04-03-vqvae-codebook-lookup": {
+   "title": "VQ-VAE Nearest Codebook Vector Lookup",
+   "topic": "ml",
+   "difficulty": "beginner",
+   "module": "neural-networks/04-autoencoders-vaes-gans-and-diffusion/03-vq-vae-and-discrete-latent-codes/README.md",
+   "description": "Quantize a continuous latent vector by finding its nearest Euclidean neighbor in a codebook.",
+   "statement": "Implement `nearest_codebook_lookup(z, codebook)`:\n\n- `z`: continuous latent vector of length `D`.\n- `codebook`: non-empty list of `K` embedding vectors, each of length `D`.\n- Find the index `k` minimizing squared Euclidean distance `sum((zi - ei)**2)`. Break ties by smallest index.\n- Return `(best_index, list(codebook[best_index]), min_sq_dist)`.\n\n**Example**\n\n```python\nnearest_codebook_lookup([0.9, 0.1], [[0.0, 0.0], [1.0, 0.0]])   # (1, [1.0, 0.0], 0.02)\n```",
+   "starter": "def nearest_codebook_lookup(z, codebook):\n    ...\n",
+   "tests": [
+    "idx, vec, dist = nearest_codebook_lookup([0.9, 0.1], [[0.0, 0.0], [1.0, 0.0]])\nassert idx == 1 and vec == [1.0, 0.0] and abs(dist - 0.02) < 1e-12",
+    "idx2, vec2, dist2 = nearest_codebook_lookup([0.5], [[0.0], [1.0]])\nassert idx2 == 0 and vec2 == [0.0] and abs(dist2 - 0.25) < 1e-12",
+    "assert nearest_codebook_lookup([2.0, 3.0], [[2.0, 3.0]]) == (0, [2.0, 3.0], 0.0)"
+   ],
+   "hints": [
+    "Compute `sq_dist = sum((a - b) ** 2 for a, b in zip(z, entry))` for each codebook entry.",
+    "Use strict `<` when updating the best distance so ties naturally keep the smaller index."
+   ],
+   "solution": "def nearest_codebook_lookup(z, codebook):\n    best_idx = 0\n    best_dist = float(\"inf\")\n    for idx, entry in enumerate(codebook):\n        d = sum((float(a) - float(b)) ** 2 for a, b in zip(z, entry))\n        if d < best_dist:\n            best_dist = d\n            best_idx = idx\n    return best_idx, [float(v) for v in codebook[best_idx]], best_dist\n",
+   "explanation": "VQ-VAE maps continuous encoder outputs to discrete codebook indices via nearest-neighbor lookup, using a straight-through estimator to copy gradients from the quantized vector back to the encoder."
+  },
+  "nn04-04-bayes-optimal-discriminator": {
+   "title": "GAN Bayes-Optimal Discriminator & Minimax Value",
+   "topic": "ml",
+   "difficulty": "intermediate",
+   "module": "neural-networks/04-autoencoders-vaes-gans-and-diffusion/04-generative-adversarial-networks-minimax-game/README.md",
+   "description": "Compute the Bayes-optimal discriminator D*(x) and the resulting minimax value at discrete points.",
+   "statement": "Implement `bayes_optimal_discriminator(p_data, p_g)` for aligned probability lists `p_data` and `p_g` (non-negative floats summing to 1):\n\n- For each point `i`, `d_star[i] = p_data[i] / (p_data[i] + p_g[i])` (or `0.5` if both are `0.0`).\n- Compute the discrete minimax objective `V(D*, G) = sum(p_data[i]*log(d_i) + p_g[i]*log(1 - d_i))` over terms with positive probability (using `0.0` for `0 * log(0)`).\n- Return `(d_star, value)`.\n\n**Example**\n\n```python\nd_star, val = bayes_optimal_discriminator([0.5, 0.5], [0.5, 0.5])\n# d_star = [0.5, 0.5], val = -log(4) = -1.3862943611198906\n```",
+   "starter": "import math\n\n\ndef bayes_optimal_discriminator(p_data, p_g):\n    ...\n",
+   "tests": [
+    "import math\nd, v = bayes_optimal_discriminator([0.5, 0.5], [0.5, 0.5])\nassert d == [0.5, 0.5] and abs(v - (-math.log(4))) < 1e-12",
+    "d2, v2 = bayes_optimal_discriminator([1.0, 0.0], [0.0, 1.0])\nassert d2 == [1.0, 0.0] and abs(v2 - 0.0) < 1e-12",
+    "d3, v3 = bayes_optimal_discriminator([0.0, 1.0], [0.0, 1.0])\nassert d3[0] == 0.5 and d3[1] == 0.5 and abs(v3 - (-math.log(4))) < 1e-12"
+   ],
+   "hints": [
+    "When `p_data == p_g`, `D*(x) = 0.5` everywhere and `V(D*, G) = -log(4)`.",
+    "Only add `pd * math.log(d)` when `pd > 0` and `pg * math.log(1 - d)` when `pg > 0`."
+   ],
+   "solution": "import math\n\n\ndef bayes_optimal_discriminator(p_data, p_g):\n    d_star = []\n    value = 0.0\n    for pd, pg in zip(p_data, p_g):\n        denom = pd + pg\n        d = (pd / denom) if denom > 0 else 0.5\n        d_star.append(d)\n        if pd > 0:\n            value += pd * math.log(d)\n        if pg > 0:\n            value += pg * math.log(1.0 - d)\n    return d_star, value\n",
+   "explanation": "At the global optimum `p_g = p_data`, the discriminator cannot distinguish real from fake (`D*(x) = 0.5`) and the minimax value reaches `-log(4)`, corresponding to zero Jensen-Shannon divergence."
+  },
+  "nn04-05-wasserstein-1d-emd": {
+   "title": "1D Wasserstein-1 (Earth Mover's) Distance",
+   "topic": "ml",
+   "difficulty": "beginner",
+   "module": "neural-networks/04-autoencoders-vaes-gans-and-diffusion/05-gan-training-stability-wgan-dcgan-stylegan/README.md",
+   "description": "Compute the exact 1D Wasserstein-1 distance between two equal-sized empirical distributions.",
+   "statement": "Implement `wasserstein_1d(samples_u, samples_v)`:\n\n- `samples_u`, `samples_v`: non-empty lists of floats of the same length `N` (raise `ValueError` otherwise).\n- In 1D, the exact Earth Mover's Distance between equal-weight empirical distributions is the mean absolute difference between their sorted values: `(1 / N) * sum(|u_sorted[i] - v_sorted[i]|)`.\n- Return the distance as a `float`.\n\n**Example**\n\n```python\nwasserstein_1d([1.0, 3.0], [2.0, 4.0])   # 1.0\n```",
+   "starter": "def wasserstein_1d(samples_u, samples_v):\n    ...\n",
+   "tests": [
+    "assert abs(wasserstein_1d([1.0, 3.0], [2.0, 4.0]) - 1.0) < 1e-12",
+    "assert abs(wasserstein_1d([3.0, 1.0], [1.0, 3.0])) < 1e-12",
+    "assert abs(wasserstein_1d([0.0, 0.0], [10.0, 10.0]) - 10.0) < 1e-12",
+    "try:\n    wasserstein_1d([1.0], [1.0, 2.0])\n    assert False\nexcept ValueError:\n    pass"
+   ],
+   "hints": [
+    "Sort both lists first without mutating the inputs (`sorted(samples_u)`).",
+    "Unlike KL/JS divergence, Wasserstein-1 remains smooth and finite even when supports do not overlap (e.g. `[0, 0]` vs `[10, 10]`)."
+   ],
+   "solution": "def wasserstein_1d(samples_u, samples_v):\n    if not samples_u or len(samples_u) != len(samples_v):\n        raise ValueError(\"samples must be non-empty and of equal length\")\n    su = sorted(float(x) for x in samples_u)\n    sv = sorted(float(x) for x in samples_v)\n    return sum(abs(a - b) for a, b in zip(su, sv)) / len(su)\n",
+   "explanation": "Even when two distributions have disjoint support (like `0` vs `10`), Wasserstein-1 gives a clean, linear gradient proportional to distance—fixing the vanishing-gradient problem of vanilla GANs."
+  },
+  "nn04-06-diffusion-alpha-schedule": {
+   "title": "Diffusion Noise Schedules: Linear vs Cosine Alpha-Bar",
+   "topic": "ml",
+   "difficulty": "intermediate",
+   "module": "neural-networks/04-autoencoders-vaes-gans-and-diffusion/06-diffusion-models-forward-noise-and-reverse-denoising/README.md",
+   "description": "Compute cumulative signal retention alpha_bar_t for linear and cosine DDPM schedules.",
+   "statement": "Implement two diffusion schedule functions returning a list of `num_steps` floats `[alpha_bar_1, ..., alpha_bar_T]`:\n\n- `linear_alpha_bar(num_steps, beta_start=1e-4, beta_end=0.02)`: linearly spaces `num_steps` betas from `beta_start` to `beta_end` (inclusive when `num_steps > 1`), computes `alpha_t = 1 - beta_t`, and returns the cumulative product `alpha_bar_t`.\n- `cosine_alpha_bar(num_steps, s=0.008)`: defines `f(t) = cos(((t / num_steps + s) / (1 + s)) * (pi / 2)) ** 2` for `t = 0..num_steps` and returns `[f(t) / f(0) for t in range(1, num_steps + 1)]`.\n\n**Example**\n\n```python\nlinear_alpha_bar(2, 0.1, 0.3)   # [0.9, 0.63]\n```",
+   "starter": "import math\n\n\ndef linear_alpha_bar(num_steps, beta_start=1e-4, beta_end=0.02):\n    ...\n\n\ndef cosine_alpha_bar(num_steps, s=0.008):\n    ...\n",
+   "tests": [
+    "lin = linear_alpha_bar(2, 0.1, 0.3)\nassert abs(lin[0] - 0.9) < 1e-12 and abs(lin[1] - 0.63) < 1e-12",
+    "cos = cosine_alpha_bar(10)\nassert len(cos) == 10 and all(cos[i] > cos[i + 1] for i in range(9)) and 0.0 <= cos[-1] < 0.05",
+    "assert abs(linear_alpha_bar(1, 0.2, 0.5)[0] - 0.8) < 1e-12"
+   ],
+   "hints": [
+    "For `linear_alpha_bar`, when `num_steps == 1`, `beta_0 = beta_start`; otherwise `beta_i = beta_start + i * (beta_end - beta_start) / (num_steps - 1)`.",
+    "Maintain a running product `prod *= (1.0 - beta)`."
+   ],
+   "solution": "import math\n\n\ndef linear_alpha_bar(num_steps, beta_start=1e-4, beta_end=0.02):\n    out = []\n    prod = 1.0\n    for i in range(num_steps):\n        beta = beta_start if num_steps == 1 else beta_start + i * (beta_end - beta_start) / (num_steps - 1)\n        prod *= (1.0 - beta)\n        out.append(prod)\n    return out\n\n\ndef cosine_alpha_bar(num_steps, s=0.008):\n    def f(t):\n        return math.cos(((t / num_steps + s) / (1.0 + s)) * (math.pi / 2.0)) ** 2\n    f0 = f(0)\n    return [f(t) / f0 for t in range(1, num_steps + 1)]\n",
+   "explanation": "The linear schedule destroys signal too quickly for low-resolution images; Nichol & Dhariwal's cosine schedule decays `alpha_bar_t` smoothly in the middle of the trajectory."
+  },
+  "nn04-07-ddim-step": {
+   "title": "DDIM Deterministic Reverse Sampling Step",
+   "topic": "ml",
+   "difficulty": "intermediate",
+   "module": "neural-networks/04-autoencoders-vaes-gans-and-diffusion/07-ddpm-ddim-and-classifier-free-guidance/README.md",
+   "description": "Implement one deterministic DDIM (eta = 0) denoising step from x_t to x_{t-1}.",
+   "statement": "Implement `ddim_step(x_t, eps_pred, alpha_bar_t, alpha_bar_prev)` for lists of floats `x_t` and `eps_pred`:\n\n1. Predict clean image `x0_hat[i] = (x_t[i] - sqrt(1 - alpha_bar_t) * eps_pred[i]) / sqrt(alpha_bar_t)`.\n2. Compute deterministic direction `x_{t-1}[i] = sqrt(alpha_bar_prev) * x0_hat[i] + sqrt(1 - alpha_bar_prev) * eps_pred[i]`.\n3. Return `(x_prev, x0_hat)`.\n\n**Example**\n\n```python\nx_prev, x0 = ddim_step([1.0], [0.0], alpha_bar_t=0.25, alpha_bar_prev=1.0)\n# x0 = [2.0], x_prev = [2.0]\n```",
+   "starter": "import math\n\n\ndef ddim_step(x_t, eps_pred, alpha_bar_t, alpha_bar_prev):\n    ...\n",
+   "tests": [
+    "xp, x0 = ddim_step([1.0], [0.0], 0.25, 1.0)\nassert abs(x0[0] - 2.0) < 1e-12 and abs(xp[0] - 2.0) < 1e-12",
+    "xp2, x02 = ddim_step([0.6 + 0.8 * 2.0], [2.0], 0.36, 0.64)\nassert abs(x02[0] - 1.0) < 1e-12 and abs(xp2[0] - (0.8 * 1.0 + 0.6 * 2.0)) < 1e-12",
+    "xp3, x03 = ddim_step([0.0, 0.0], [0.0, 0.0], 0.5, 0.8)\nassert xp3 == [0.0, 0.0] and x03 == [0.0, 0.0]"
+   ],
+   "hints": [
+    "If the model predicts exact noise `eps_pred` on `x_t = sqrt(alpha_bar_t) * x0 + sqrt(1 - alpha_bar_t) * eps`, then `x0_hat` recovers `x0` exactly.",
+    "DDIM (`eta = 0`) re-noises `x0_hat` using the exact same `eps_pred` scaled to `alpha_bar_prev`."
+   ],
+   "solution": "import math\n\n\ndef ddim_step(x_t, eps_pred, alpha_bar_t, alpha_bar_prev):\n    s_at = math.sqrt(alpha_bar_t)\n    s_1_at = math.sqrt(1.0 - alpha_bar_t)\n    s_ap = math.sqrt(alpha_bar_prev)\n    s_1_ap = math.sqrt(1.0 - alpha_bar_prev)\n    x0_hat = [(xt - s_1_at * ep) / s_at for xt, ep in zip(x_t, eps_pred)]\n    x_prev = [s_ap * x0 + s_1_ap * ep for x0, ep in zip(x0_hat, eps_pred)]\n    return x_prev, x0_hat\n",
+   "explanation": "Because DDIM is a deterministic ODE step (`eta = 0`), it enables 10–50x fewer sampling steps than DDPM and produces consistent latent interpolations."
+  },
+  "nn04-08-tweedie-score-step": {
+   "title": "Tweedie's Formula & Latent Diffusion Scaling",
+   "topic": "ml",
+   "difficulty": "intermediate",
+   "module": "neural-networks/04-autoencoders-vaes-gans-and-diffusion/08-latent-diffusion-and-score-matching-intuition/README.md",
+   "description": "Apply Tweedie's denoising formula using a learned score estimate and optional VAE latent scaling.",
+   "statement": "Implement `tweedie_denoise(z_t, score, sigma, latent_scale=1.0)`:\n\n- Given noisy latent `z_t` (list of floats), noise level `sigma > 0`, and score estimate `score` approximating `grad_z log p_sigma(z_t)`:\n- Tweedie's formula gives the posterior mean clean latent: `z0_hat[i] = z_t[i] + (sigma ** 2) * score[i]`.\n- Unscale by `latent_scale` (`!= 0`): `z0_unscaled[i] = z0_hat[i] / latent_scale`.\n- Return `(z0_hat, z0_unscaled)`.\n\n**Example**\n\n```python\ntweedie_denoise([1.5], [-2.0], sigma=0.5, latent_scale=0.5)\n# z0_hat = [1.5 + 0.25 * (-2.0)] = [1.0], z0_unscaled = [2.0]\n```",
+   "starter": "def tweedie_denoise(z_t, score, sigma, latent_scale=1.0):\n    ...\n",
+   "tests": [
+    "z0, zu = tweedie_denoise([1.5], [-2.0], sigma=0.5, latent_scale=0.5)\nassert abs(z0[0] - 1.0) < 1e-12 and abs(zu[0] - 2.0) < 1e-12",
+    "z0b, zub = tweedie_denoise([3.0, -1.0], [0.0, 1.0], sigma=2.0)\nassert z0b == [3.0, 3.0] and zub == [3.0, 3.0]",
+    "try:\n    tweedie_denoise([1.0], [0.0], sigma=0.5, latent_scale=0.0)\n    assert False\nexcept ValueError:\n    pass"
+   ],
+   "hints": [
+    "Tweedie's formula connects score matching and denoising: `E[x | x_tilde] = x_tilde + sigma^2 * score(x_tilde)`.",
+    "Divide `z0_hat` by `latent_scale` (raising `ValueError` if `latent_scale == 0`)."
+   ],
+   "solution": "def tweedie_denoise(z_t, score, sigma, latent_scale=1.0):\n    if latent_scale == 0:\n        raise ValueError(\"latent_scale cannot be zero\")\n    s2 = sigma * sigma\n    z0_hat = [zt + s2 * sc for zt, sc in zip(z_t, score)]\n    z0_unscaled = [v / latent_scale for v in z0_hat]\n    return z0_hat, z0_unscaled\n",
+   "explanation": "Tweedie's formula unifies denoising autoencoders, score matching, and diffusion models, while latent diffusion rescales VAE latents to unit variance before running diffusion."
+  },
+  "nn04-09-log-cosh-denoising-loss": {
+   "title": "Numerically Stable Log-Cosh Denoising Loss",
+   "topic": "ml",
+   "difficulty": "beginner",
+   "module": "neural-networks/04-autoencoders-vaes-gans-and-diffusion/09-capstone-denoising-autoencoder-and-vae-in-pytorch/README.md",
+   "description": "Compute the smooth L1-like log-cosh reconstruction loss without exp overflow.",
+   "statement": "Implement `log_cosh_loss(preds, targets)`:\n\n- `preds`, `targets`: non-empty equal-length lists of floats.\n- Compute `mean(log(cosh(p - t)))` using the overflow-safe identity:\n  `log(cosh(d)) = |d| + log(1 + exp(-2 * |d|)) - log(2)`.\n- Return the mean loss as a `float`.\n\n**Example**\n\n```python\nlog_cosh_loss([1.0, 2.0], [1.0, 2.0])       # 0.0\nlog_cosh_loss([1000.0], [0.0])              # ~999.3068528194401 (no OverflowError!)\n```",
+   "starter": "import math\n\n\ndef log_cosh_loss(preds, targets):\n    ...\n",
+   "tests": [
+    "assert abs(log_cosh_loss([1.0, 2.0], [1.0, 2.0])) < 1e-12",
+    "import math\nassert abs(log_cosh_loss([1000.0], [0.0]) - (1000.0 - math.log(2.0))) < 1e-12",
+    "assert abs(log_cosh_loss([1.0], [0.0]) - math.log(math.cosh(1.0))) < 1e-12",
+    "try:\n    log_cosh_loss([], [])\n    assert False\nexcept ValueError:\n    pass"
+   ],
+   "hints": [
+    "Because `-2 * abs(d) <= 0`, `math.exp(-2 * abs(d))` is always in `(0, 1]` and never overflows.",
+    "Use `math.log1p(math.exp(-2.0 * ad))` for extra precision near zero."
+   ],
+   "solution": "import math\n\n\ndef log_cosh_loss(preds, targets):\n    if not preds or len(preds) != len(targets):\n        raise ValueError(\"preds and targets must be non-empty and of equal length\")\n    log2 = math.log(2.0)\n    total = 0.0\n    for p, t in zip(preds, targets):\n        ad = abs(float(p) - float(t))\n        total += ad + math.log1p(math.exp(-2.0 * ad)) - log2\n    return total / len(preds)\n",
+   "explanation": "`log(cosh(d))` behaves like `d^2 / 2` near zero and `|d| - log(2)` for large errors, giving smooth gradients everywhere while resisting outliers."
+  },
+  "nn05-00-graph-degree-laplacian": {
+   "title": "Graph Degree Matrix & Unnormalized Laplacian",
+   "topic": "ml",
+   "difficulty": "beginner",
+   "module": "neural-networks/05-graph-neural-networks-and-vision-transformers/00-graphs-as-ml-data-molecules-social-and-fraud-nets/README.md",
+   "description": "Compute the degree matrix D and graph Laplacian L = D - A from an adjacency matrix.",
+   "statement": "Implement `degree_and_laplacian(adj)`:\n\n- `adj`: `N x N` symmetric adjacency matrix (list of lists of numbers).\n- `D`: `N x N` diagonal matrix with `D[i][i] = sum(adj[i])` and `0.0` off-diagonal.\n- `L = D - A`: `L[i][j] = D[i][j] - adj[i][j]`.\n- Return `(D, L)` as matrices of floats.\n\n**Example**\n\n```python\nD, L = degree_and_laplacian([[0, 1], [1, 0]])\n# D = [[1.0, 0.0], [0.0, 1.0]], L = [[1.0, -1.0], [-1.0, 1.0]]\n```",
+   "starter": "def degree_and_laplacian(adj):\n    ...\n",
+   "tests": [
+    "D, L = degree_and_laplacian([[0, 1], [1, 0]])\nassert D == [[1.0, 0.0], [0.0, 1.0]] and L == [[1.0, -1.0], [-1.0, 1.0]]",
+    "D3, L3 = degree_and_laplacian([[0, 1, 1], [1, 0, 0], [1, 0, 0]])\nassert D3[0][0] == 2.0 and D3[1][1] == 1.0 and all(sum(row) == 0.0 for row in L3)",
+    "D0, L0 = degree_and_laplacian([[0, 0], [0, 0]])\nassert D0 == [[0.0, 0.0], [0.0, 0.0]] and L0 == [[0.0, 0.0], [0.0, 0.0]]"
+   ],
+   "hints": [
+    "Each row of `L = D - A` sums to 0."
+   ],
+   "solution": "def degree_and_laplacian(adj):\n    n = len(adj)\n    degs = [float(sum(row)) for row in adj]\n    d_mat = [[degs[i] if i == j else 0.0 for j in range(n)] for i in range(n)]\n    l_mat = [[d_mat[i][j] - float(adj[i][j]) for j in range(n)] for i in range(n)]\n    return d_mat, l_mat\n",
+   "explanation": "The graph Laplacian `L = D - A` is the discrete analogue of the negative second derivative: `(L x)_i` measures how much node `i`'s feature differs from its neighbors' average."
+  },
+  "nn05-01-mpnn-mean-aggregation": {
+   "title": "1-Hop Mean Message Passing Layer",
+   "topic": "ml",
+   "difficulty": "beginner",
+   "module": "neural-networks/05-graph-neural-networks-and-vision-transformers/01-message-passing-neural-networks-mpnn/README.md",
+   "description": "Aggregate 1-hop neighbor features by mean and combine with self-features.",
+   "statement": "Implement `mean_message_passing(adj, features, include_self=False)`:\n\n- `adj`: `N x N` binary adjacency matrix.\n- `features`: `N x F` node feature matrix.\n- For each node `i`, collect neighbors `j` where `adj[i][j] != 0` (plus `i` itself if `include_self=True` and `adj[i][i] == 0`).\n- If node `i` has neighbors, its aggregated vector is the elementwise mean of its neighbors' feature vectors; if isolated (0 neighbors), it is `[0.0] * F`.\n- Return the `N x F` aggregated matrix.\n\n**Example**\n\n```python\nmean_message_passing([[0, 1, 1], [1, 0, 0], [1, 0, 0]], [[2.0], [4.0], [6.0]])\n# [[5.0], [2.0], [2.0]]\n```",
+   "starter": "def mean_message_passing(adj, features, include_self=False):\n    ...\n",
+   "tests": [
+    "assert mean_message_passing([[0, 1, 1], [1, 0, 0], [1, 0, 0]], [[2.0], [4.0], [6.0]]) == [[5.0], [2.0], [2.0]]",
+    "assert mean_message_passing([[0, 1], [1, 0]], [[2.0], [4.0]], include_self=True) == [[3.0], [3.0]]",
+    "assert mean_message_passing([[0, 0], [0, 0]], [[1.0, 2.0], [3.0, 4.0]]) == [[0.0, 0.0], [0.0, 0.0]]"
+   ],
+   "hints": [
+    "Find `nbrs = [j for j in range(n) if adj[i][j] != 0 or (include_self and j == i)]`.",
+    "Average `features[j][f]` over `j in nbrs` for each feature `f`."
+   ],
+   "solution": "def mean_message_passing(adj, features, include_self=False):\n    n = len(adj)\n    f_dim = len(features[0])\n    out = []\n    for i in range(n):\n        nbrs = [j for j in range(n) if adj[i][j] != 0 or (include_self and j == i)]\n        if not nbrs:\n            out.append([0.0] * f_dim)\n        else:\n            k = len(nbrs)\n            out.append([sum(float(features[j][f]) for j in nbrs) / k for f in range(f_dim)])\n    return out\n",
+   "explanation": "Mean aggregation is permutation-invariant over a node's neighborhood, letting GNNs handle graphs with arbitrary node degrees."
+  },
+  "nn05-02-gcn-symmetric-norm": {
+   "title": "GCN Symmetric Normalization D^(-1/2) A_hat D^(-1/2)",
+   "topic": "ml",
+   "difficulty": "intermediate",
+   "module": "neural-networks/05-graph-neural-networks-and-vision-transformers/02-graph-convolutional-networks-gcn-and-graphsage/README.md",
+   "description": "Compute Kipf & Welling's symmetric normalized adjacency matrix with optional self-loops.",
+   "statement": "Implement `gcn_normalize(adj, add_self_loops=True)`:\n\n- `adj`: `N x N` adjacency matrix.\n- If `add_self_loops` is `True`, form `A_hat = A + I` (setting diagonal to `adj[i][i] + 1.0`, or if `adj[i][i] == 0` adding 1); specifically `A_hat[i][j] = float(adj[i][j]) + (1.0 if add_self_loops and i == j else 0.0)`.\n- Compute `d[i] = sum(A_hat[i])` and `inv_sqrt_d[i] = d[i] ** -0.5` if `d[i] > 0` else `0.0`.\n- Return `D^(-1/2) @ A_hat @ D^(-1/2)`, i.e. `out[i][j] = A_hat[i][j] * inv_sqrt_d[i] * inv_sqrt_d[j]`.\n\n**Example**\n\n```python\ngcn_normalize([[0, 1], [1, 0]], add_self_loops=False)   # [[0.0, 1.0], [1.0, 0.0]]\n```",
+   "starter": "import math\n\n\ndef gcn_normalize(adj, add_self_loops=True):\n    ...\n",
+   "tests": [
+    "assert gcn_normalize([[0, 1], [1, 0]], add_self_loops=False) == [[0.0, 1.0], [1.0, 0.0]]",
+    "res = gcn_normalize([[0, 1], [1, 0]], add_self_loops=True)\nassert abs(res[0][0] - 0.5) < 1e-12 and abs(res[0][1] - 0.5) < 1e-12",
+    "res2 = gcn_normalize([[0, 0], [0, 0]], add_self_loops=False)\nassert res2 == [[0.0, 0.0], [0.0, 0.0]]"
+   ],
+   "hints": [
+    "Use `1.0 / math.sqrt(d)` when `d > 0`, else `0.0`.",
+    "Symmetric normalization divides by `sqrt(deg_i * deg_j)` instead of `deg_i`, keeping the matrix symmetric."
+   ],
+   "solution": "import math\n\n\ndef gcn_normalize(adj, add_self_loops=True):\n    n = len(adj)\n    a_hat = [\n        [float(adj[i][j]) + (1.0 if add_self_loops and i == j else 0.0) for j in range(n)]\n        for i in range(n)\n    ]\n    inv_sqrt = []\n    for row in a_hat:\n        d = sum(row)\n        inv_sqrt.append(1.0 / math.sqrt(d) if d > 0.0 else 0.0)\n    return [\n        [a_hat[i][j] * inv_sqrt[i] * inv_sqrt[j] for j in range(n)]\n        for i in range(n)\n    ]\n",
+   "explanation": "Symmetric normalization prevents high-degree hub nodes from blowing up feature scales while keeping the propagation operator symmetric with eigenvalues bounded in `[-1, 1]`."
+  },
+  "nn05-03-gat-edge-softmax": {
+   "title": "GAT Neighborhood Edge Attention Softmax",
+   "topic": "ml",
+   "difficulty": "intermediate",
+   "module": "neural-networks/05-graph-neural-networks-and-vision-transformers/03-graph-attention-networks-gat/README.md",
+   "description": "Compute per-target-node softmax over incoming edge attention logits in a sparse edge list.",
+   "statement": "Implement `edge_softmax(num_nodes, edges, logits)`:\n\n- `num_nodes`: integer `N >= 1`.\n- `edges`: list of `(src, dst)` integer pairs.\n- `logits`: list of raw float attention scores `e_{src, dst}`, same length as `edges`.\n- Group edges by their destination node `dst`, apply numerically stable softmax over all incoming edges to `dst`, and return a list of attention weights `alpha` aligned with `edges`.\n\n**Example**\n\n```python\nedge_softmax(2, [(0, 1), (1, 1), (1, 0)], [0.0, 0.0, 5.0])   # [0.5, 0.5, 1.0]\n```",
+   "starter": "import math\n\n\ndef edge_softmax(num_nodes, edges, logits):\n    ...\n",
+   "tests": [
+    "assert edge_softmax(2, [(0, 1), (1, 1), (1, 0)], [0.0, 0.0, 5.0]) == [0.5, 0.5, 1.0]",
+    "w = edge_softmax(3, [(0, 2), (1, 2)], [1000.0, 1000.0])\nassert abs(w[0] - 0.5) < 1e-12 and abs(w[1] - 0.5) < 1e-12",
+    "assert edge_softmax(2, [], []) == []"
+   ],
+   "hints": [
+    "First find `max_logit[dst]` for each destination node `dst`.",
+    "Then compute `exp(logit - max_logit[dst])` and sum per `dst`, then divide each edge's exp by `sum_exp[dst]`."
+   ],
+   "solution": "import math\n\n\ndef edge_softmax(num_nodes, edges, logits):\n    if not edges:\n        return []\n    max_by_dst = [float(\"-inf\")] * num_nodes\n    for (_, dst), val in zip(edges, logits):\n        if val > max_by_dst[dst]:\n            max_by_dst[dst] = val\n    exps = [math.exp(val - max_by_dst[dst]) for (_, dst), val in zip(edges, logits)]\n    sums = [0.0] * num_nodes\n    for (_, dst), e in zip(edges, exps):\n        sums[dst] += e\n    return [e / sums[dst] for (_, dst), e in zip(edges, exps)]\n",
+   "explanation": "Unlike GCN's fixed degree-based weights, Graph Attention Networks (GAT) learn data-dependent edge weights normalized over each node's incoming neighborhood."
+  },
+  "nn05-04-dirichlet-energy": {
+   "title": "Graph Dirichlet Energy (Over-Smoothing Metric)",
+   "topic": "ml",
+   "difficulty": "beginner",
+   "module": "neural-networks/05-graph-neural-networks-and-vision-transformers/04-over-smoothing-heterophily-and-link-prediction/README.md",
+   "description": "Measure node feature smoothness across edges via Dirichlet energy.",
+   "statement": "Implement `dirichlet_energy(adj, features)`:\n\n- `adj`: `N x N` symmetric adjacency matrix (`adj[i][j]` is edge weight, e.g., `0` or `1`).\n- `features`: `N x F` node feature matrix.\n- Compute `0.5 * sum_{i, j} adj[i][j] * ||features[i] - features[j]||_2^2`.\n- Return the scalar energy as a `float`.\n\n**Example**\n\n```python\ndirichlet_energy([[0, 1], [1, 0]], [[1.0, 0.0], [1.0, 0.0]])   # 0.0 (fully over-smoothed)\n```",
+   "starter": "def dirichlet_energy(adj, features):\n    ...\n",
+   "tests": [
+    "assert dirichlet_energy([[0, 1], [1, 0]], [[1.0, 0.0], [1.0, 0.0]]) == 0.0",
+    "assert abs(dirichlet_energy([[0, 1], [1, 0]], [[0.0, 0.0], [3.0, 4.0]]) - 25.0) < 1e-12",
+    "assert dirichlet_energy([[0, 0], [0, 0]], [[1.0], [5.0]]) == 0.0"
+   ],
+   "hints": [
+    "The factor of `0.5` accounts for counting each undirected edge `(i, j)` and `(j, i)` twice in the double sum."
+   ],
+   "solution": "def dirichlet_energy(adj, features):\n    n = len(adj)\n    total = 0.0\n    for i in range(n):\n        for j in range(n):\n            w = float(adj[i][j])\n            if w != 0.0:\n                sq_diff = sum((float(a) - float(b)) ** 2 for a, b in zip(features[i], features[j]))\n                total += w * sq_diff\n    return 0.5 * total\n",
+   "explanation": "As GNN layers stack without residual connections, Dirichlet energy decays toward zero—meaning all connected nodes collapse to indistinguishable embeddings (over-smoothing)."
+  },
+  "nn05-05-vit-patch-count": {
+   "title": "Vision Transformer (ViT) Patchify Dimensions",
+   "topic": "ml",
+   "difficulty": "beginner",
+   "module": "neural-networks/05-graph-neural-networks-and-vision-transformers/05-vision-transformers-vit-patch-embeddings/README.md",
+   "description": "Compute patch count, sequence length (with optional [CLS] token), and flattened patch dimension.",
+   "statement": "Implement `vit_sequence_stats(image_h, image_w, patch_size, channels=3, include_cls=True)`:\n\n- `image_h`, `image_w`, `patch_size`, `channels`: positive integers.\n- Raise `ValueError` if `image_h % patch_size != 0` or `image_w % patch_size != 0`, or if any dimension is `<= 0`.\n- `num_patches = (image_h // patch_size) * (image_w // patch_size)`.\n- `seq_len = num_patches + (1 if include_cls else 0)`.\n- `patch_dim = channels * patch_size * patch_size`.\n- Return `(num_patches, seq_len, patch_dim)`.\n\n**Example**\n\n```python\nvit_sequence_stats(224, 224, 16, channels=3, include_cls=True)   # (196, 197, 768)\n```",
+   "starter": "def vit_sequence_stats(image_h, image_w, patch_size, channels=3, include_cls=True):\n    ...\n",
+   "tests": [
+    "assert vit_sequence_stats(224, 224, 16, channels=3, include_cls=True) == (196, 197, 768)",
+    "assert vit_sequence_stats(224, 224, 16, channels=3, include_cls=False) == (196, 196, 768)",
+    "assert vit_sequence_stats(32, 64, 8, channels=1, include_cls=True) == (32, 33, 64)",
+    "try:\n    vit_sequence_stats(224, 224, 15)\n    assert False\nexcept ValueError:\n    pass"
+   ],
+   "hints": [
+    "Check `image_h % patch_size == 0` and `image_w % patch_size == 0`."
+   ],
+   "solution": "def vit_sequence_stats(image_h, image_w, patch_size, channels=3, include_cls=True):\n    if min(image_h, image_w, patch_size, channels) <= 0:\n        raise ValueError(\"all dimensions must be positive\")\n    if image_h % patch_size != 0 or image_w % patch_size != 0:\n        raise ValueError(\"image dimensions must be divisible by patch_size\")\n    num_patches = (image_h // patch_size) * (image_w // patch_size)\n    seq_len = num_patches + (1 if include_cls else 0)\n    patch_dim = channels * patch_size * patch_size\n    return num_patches, seq_len, patch_dim\n",
+   "explanation": "ViT turns a 2D image into a 1D sequence of `P^2 * C` flattened patches, prepending a learnable `[CLS]` token for classification—giving ViT-B/16 its classic 197-token sequence at 224x224."
+  },
+  "nn05-06-infonce-contrastive-loss": {
+   "title": "CLIP InfoNCE Contrastive Loss",
+   "topic": "ml",
+   "difficulty": "intermediate",
+   "module": "neural-networks/05-graph-neural-networks-and-vision-transformers/06-multimodal-contrastive-learning-clip-and-siglip/README.md",
+   "description": "Compute symmetric InfoNCE contrastive loss over an N x N similarity matrix with temperature scaling.",
+   "statement": "Implement `infonce_loss(sim_matrix, temperature=1.0)`:\n\n- `sim_matrix`: `N x N` matrix of pairwise similarities where diagonal `(i, i)` are positive pairs and off-diagonals are negatives.\n- `temperature > 0` (raise `ValueError` if `<= 0`).\n- Scale `logits[i][j] = sim_matrix[i][j] / temperature`.\n- Compute row-wise cross-entropy loss `L_row` (predicting class `i` for row `i`) and column-wise cross-entropy loss `L_col` (predicting class `i` for column `i`).\n- Return `0.5 * (L_row + L_col)`.\n\n**Example**\n\n```python\ninfonce_loss([[10.0, 0.0], [0.0, 10.0]], temperature=1.0)   # ~0.0000454\n```",
+   "starter": "import math\n\n\ndef infonce_loss(sim_matrix, temperature=1.0):\n    ...\n",
+   "tests": [
+    "import math\nassert abs(infonce_loss([[0.0, 0.0], [0.0, 0.0]], 1.0) - math.log(2.0)) < 1e-12",
+    "assert infonce_loss([[10.0, 0.0], [0.0, 10.0]], 1.0) < 1e-4",
+    "assert infonce_loss([[1.0, 0.0], [0.0, 1.0]], 0.1) < infonce_loss([[1.0, 0.0], [0.0, 1.0]], 1.0)",
+    "try:\n    infonce_loss([[1.0]], 0.0)\n    assert False\nexcept ValueError:\n    pass"
+   ],
+   "hints": [
+    "Write a helper `_ce_diag(matrix)` that computes `-mean_i(log(softmax(matrix[i])[i]))` using the log-sum-exp trick.",
+    "Call `_ce_diag` on `logits` and on the transpose of `logits`, then average them."
+   ],
+   "solution": "import math\n\n\ndef _ce_diag(mat):\n    n = len(mat)\n    total = 0.0\n    for i, row in enumerate(mat):\n        m = max(row)\n        lse = m + math.log(sum(math.exp(v - m) for v in row))\n        total += lse - row[i]\n    return total / n\n\n\ndef infonce_loss(sim_matrix, temperature=1.0):\n    if temperature <= 0:\n        raise ValueError(\"temperature must be positive\")\n    n = len(sim_matrix)\n    logits = [[sim_matrix[i][j] / temperature for j in range(n)] for i in range(n)]\n    logits_t = [[logits[j][i] for j in range(n)] for i in range(n)]\n    return 0.5 * (_ce_diag(logits) + _ce_diag(logits_t))\n",
+   "explanation": "CLIP trains image and text encoders jointly by pulling matching `(image_i, text_i)` pairs together and pushing all `N - 1` mismatched pairs apart in both directions."
+  },
+  "nn05-07-entity-embedding-params": {
+   "title": "Tabular Entity Embedding Parameter Counter",
+   "topic": "ml",
+   "difficulty": "beginner",
+   "module": "neural-networks/05-graph-neural-networks-and-vision-transformers/07-tabular-deep-learning-entity-embeddings-and-ft-transformer/README.md",
+   "description": "Compute embedding dimensions and total parameter count for categorical tabular features.",
+   "statement": "Implement `entity_embedding_params(cardinalities, max_dim=50)`:\n\n- `cardinalities`: list of positive integers (number of categories per categorical column).\n- Using the standard heuristic `dim_i = min(max_dim, (c_i + 1) // 2)`, each column needs `c_i * dim_i` parameters.\n- Return `(dims_list, total_params)`.\n\n**Example**\n\n```python\nentity_embedding_params([7, 200], max_dim=50)   # ([4, 50], 10028)\n```",
+   "starter": "def entity_embedding_params(cardinalities, max_dim=50):\n    ...\n",
+   "tests": [
+    "assert entity_embedding_params([7, 200], max_dim=50) == ([4, 50], 10028)",
+    "assert entity_embedding_params([2, 3], max_dim=50) == ([1, 2], 8)",
+    "assert entity_embedding_params([], max_dim=50) == ([], 0)"
+   ],
+   "hints": [
+    "Compute `d = min(max_dim, (c + 1) // 2)` for each cardinality `c`."
+   ],
+   "solution": "def entity_embedding_params(cardinalities, max_dim=50):\n    dims = [min(max_dim, (c + 1) // 2) for c in cardinalities]\n    total = sum(c * d for c, d in zip(cardinalities, dims))\n    return dims, total\n",
+   "explanation": "Entity embeddings map high-cardinality categorical columns into compact dense vectors, capturing semantic similarity far more efficiently than sparse one-hot encodings."
+  },
+  "nn05-08-brier-score-ece": {
+   "title": "Model Calibration: Brier Score & Expected Calibration Error (ECE)",
+   "topic": "ml",
+   "difficulty": "intermediate",
+   "module": "neural-networks/05-graph-neural-networks-and-vision-transformers/08-capstone-fraud-graph-and-vit-classifier/README.md",
+   "description": "Compute Brier score and binned Expected Calibration Error for binary probability predictions.",
+   "statement": "Implement `calibration_metrics(probs, labels, num_bins=10)`:\n\n- `probs`: non-empty list of predicted positive-class probabilities in `[0.0, 1.0]`.\n- `labels`: list of `0` or `1` ground-truth labels of the same length `N`.\n- `brier = sum((p - y)**2 for p, y in zip(probs, labels)) / N`.\n- Partition `[0.0, 1.0]` into `num_bins` equal-width bins `[0, 1/M], (1/M, 2/M], ...` (put `p == 0.0` in bin `0`).\n- `ece = sum((len(bin_b) / N) * abs(acc_b - conf_b) for non-empty bins)`.\n- Return `(brier, ece)` as floats.\n\n**Example**\n\n```python\ncalibration_metrics([0.8, 0.2], [1, 0], num_bins=10)   # (0.04, 0.2)\n```",
+   "starter": "def calibration_metrics(probs, labels, num_bins=10):\n    ...\n",
+   "tests": [
+    "b, e = calibration_metrics([0.8, 0.2], [1, 0], num_bins=10)\nassert abs(b - 0.04) < 1e-12 and abs(e - 0.2) < 1e-12",
+    "b2, e2 = calibration_metrics([1.0, 0.0], [1, 0], num_bins=5)\nassert abs(b2) < 1e-12 and abs(e2) < 1e-12",
+    "b3, e3 = calibration_metrics([0.5, 0.5], [1, 0], num_bins=2)\nassert abs(b3 - 0.25) < 1e-12 and abs(e3) < 1e-12"
+   ],
+   "hints": [
+    "Map a probability `p` to bin index `min(num_bins - 1, int(p * num_bins))` (for `p == 1.0`, `min` clamps it to the last bin).",
+    "Wait: for `(0, 1/M]` vs `[0, 1/M)`, `min(num_bins - 1, max(0, math.ceil(p * num_bins) - 1))` puts `0.0` in bin `0`, `0.2` in bin `1` (out of 10), `1.0` in bin `9`."
+   ],
+   "solution": "import math\n\n\ndef calibration_metrics(probs, labels, num_bins=10):\n    n = len(probs)\n    brier = sum((p - y) ** 2 for p, y in zip(probs, labels)) / n\n    bins = [[] for _ in range(num_bins)]\n    for p, y in zip(probs, labels):\n        idx = 0 if p == 0.0 else min(num_bins - 1, max(0, math.ceil(p * num_bins) - 1))\n        bins[idx].append((p, y))\n    ece = 0.0\n    for b in bins:\n        if b:\n            conf = sum(p for p, _ in b) / len(b)\n            acc = sum(y for _, y in b) / len(b)\n            ece += (len(b) / n) * abs(acc - conf)\n    return float(brier), float(ece)\n",
+   "explanation": "High accuracy alone does not mean predicted probabilities can be trusted for risk decisions; Brier score and ECE quantify whether a model's 80% confidence actually corresponds to 80% empirical accuracy."
+  },
+  "nn06-00-fp16-bf16-range": {
+   "title": "FP16 vs BF16 Representable Range & Overflow Checker",
+   "topic": "ml",
+   "difficulty": "beginner",
+   "module": "neural-networks/06-neural-network-performance-and-deployment/00-mixed-precision-amp-fp16-bf16-and-grad-scaling/README.md",
+   "description": "Detect values that overflow to infinity or underflow to zero in IEEE FP16 vs Google BF16.",
+   "statement": "Implement `check_precision_range(values, dtype=\"fp16\")`:\n\n- `fp16`: max finite value `65504.0`, min positive normal `6.103515625e-5` (`2**-14`).\n- `bf16`: max finite value `3.38953139e38`, min positive normal `1.17549435e-38` (`2**-126`).\n- Raise `ValueError` for unknown `dtype`.\n- Count how many elements have `abs(v) > max_val` (`overflows`) and how many non-zero elements have `0 < abs(v) < min_normal` (`underflows_to_subnormal_or_zero`).\n- Return `{\"overflows\": int, \"subnormals\": int, \"safe\": bool}` where `safe` is `overflows == 0`.\n\n**Example**\n\n```python\ncheck_precision_range([100.0, 70000.0], dtype=\"fp16\")\n# {\"overflows\": 1, \"subnormals\": 0, \"safe\": False}\n```",
+   "starter": "def check_precision_range(values, dtype=\"fp16\"):\n    ...\n",
+   "tests": [
+    "assert check_precision_range([100.0, 70000.0], dtype=\"fp16\") == {\"overflows\": 1, \"subnormals\": 0, \"safe\": False}",
+    "assert check_precision_range([100.0, 70000.0], dtype=\"bf16\") == {\"overflows\": 0, \"subnormals\": 0, \"safe\": True}",
+    "assert check_precision_range([0.0, 1e-6], dtype=\"fp16\") == {\"overflows\": 0, \"subnormals\": 1, \"safe\": True}",
+    "try:\n    check_precision_range([1.0], dtype=\"fp8\")\n    assert False\nexcept ValueError:\n    pass"
+   ],
+   "hints": [
+    "BF16 keeps FP32's 8-bit exponent, so it has virtually the same dynamic range as FP32 without needing GradScaler.",
+    "Zero (`v == 0.0`) is exact and should not be counted in `subnormals`."
+   ],
+   "solution": "def check_precision_range(values, dtype=\"fp16\"):\n    limits = {\n        \"fp16\": (65504.0, 2.0 ** -14),\n        \"bf16\": (3.38953139e38, 2.0 ** -126),\n    }\n    if dtype not in limits:\n        raise ValueError(f\"unsupported dtype: {dtype}\")\n    max_v, min_n = limits[dtype]\n    overflows = sum(1 for v in values if abs(v) > max_v)\n    subnormals = sum(1 for v in values if 0.0 < abs(v) < min_n)\n    return {\"overflows\": overflows, \"subnormals\": subnormals, \"safe\": overflows == 0}\n",
+   "explanation": "FP16's 5-bit exponent caps at 65,504, making loss scaling essential to prevent gradient underflow/overflow; BF16's 8-bit exponent avoids overflow across normal training ranges."
+  },
+  "nn06-01-operator-fusion-traffic": {
+   "title": "Operator Fusion Memory Traffic Calculator",
+   "topic": "ml",
+   "difficulty": "beginner",
+   "module": "neural-networks/06-neural-network-performance-and-deployment/01-torch-compile-operator-fusion-and-profiling/README.md",
+   "description": "Compare HBM memory bytes transferred between unfused and fused elementwise GPU kernels.",
+   "statement": "Implement `memory_traffic_bytes(num_elements, num_ops, elem_bytes=4, fused=True)`:\n\n- Consider a chain of `num_ops >= 1` unary elementwise ops (e.g. `x -> mul -> add -> relu -> exp`) on a tensor of `num_elements` elements, each `elem_bytes` bytes.\n- **Unfused**: each op reads the whole tensor from HBM and writes the whole tensor back (`2 * num_ops * num_elements * elem_bytes`).\n- **Fused** (`torch.compile` / Triton): reads the input once from HBM and writes the final output once (`2 * num_elements * elem_bytes`).\n- Return the total HBM bytes transferred as an `int`.\n\n**Example**\n\n```python\nmemory_traffic_bytes(1000, 4, elem_bytes=4, fused=False)   # 32000\nmemory_traffic_bytes(1000, 4, elem_bytes=4, fused=True)    # 8000\n```",
+   "starter": "def memory_traffic_bytes(num_elements, num_ops, elem_bytes=4, fused=True):\n    ...\n",
+   "tests": [
+    "assert memory_traffic_bytes(1000, 4, elem_bytes=4, fused=False) == 32000",
+    "assert memory_traffic_bytes(1000, 4, elem_bytes=4, fused=True) == 8000",
+    "assert memory_traffic_bytes(512, 1, elem_bytes=2, fused=False) == memory_traffic_bytes(512, 1, elem_bytes=2, fused=True)"
+   ],
+   "hints": [
+    "Every elementwise op does 1 read + 1 write = 2 tensor passes when unfused, vs 1 read + 1 write total when fused."
+   ],
+   "solution": "def memory_traffic_bytes(num_elements, num_ops, elem_bytes=4, fused=True):\n    passes = 2 if fused else 2 * num_ops\n    return int(passes * num_elements * elem_bytes)\n",
+   "explanation": "Elementwise GPU ops are memory-bandwidth bound. Operator fusion eliminates intermediate HBM round-trips by keeping values in registers/SRAM across all `num_ops`."
+  },
+  "nn06-02-gradient-accumulation": {
+   "title": "Gradient Accumulation Optimizer Wrapper",
+   "topic": "ml",
+   "difficulty": "intermediate",
+   "module": "neural-networks/06-neural-network-performance-and-deployment/02-distributed-data-parallel-ddp-and-gradient-accumulation/README.md",
+   "description": "Simulate large-batch training by accumulating scaled micro-batch gradients before stepping.",
+   "statement": "Implement the class `GradAccumulator`:\n\n- `GradAccumulator(params, lr, accum_steps)`: stores a copy of `params` (floats), `lr > 0`, and `accum_steps >= 1` (int). Initializes `grad_buffer = [0.0] * len(params)` and `micro_step = 0`.\n- `backward(grads)`: adds `g / accum_steps` to `grad_buffer` and increments `micro_step += 1`. When `micro_step == accum_steps`, applies SGD `params[i] -= lr * grad_buffer[i]`, resets `grad_buffer` to zeros and `micro_step = 0`, and returns `True`. Otherwise returns `False`.\n\n**Example**\n\n```python\nacc = GradAccumulator([1.0], lr=0.1, accum_steps=2)\nacc.backward([2.0])   # False (params still [1.0])\nacc.backward([4.0])   # True  (avg grad = 3.0 -> params = [0.7])\n```",
+   "starter": "class GradAccumulator:\n    def __init__(self, params, lr, accum_steps):\n        ...\n\n    def backward(self, grads):\n        ...\n",
+   "tests": [
+    "acc = GradAccumulator([1.0], lr=0.1, accum_steps=2)\nassert acc.backward([2.0]) is False and acc.params == [1.0]",
+    "assert acc.backward([4.0]) is True and abs(acc.params[0] - 0.7) < 1e-12 and acc.micro_step == 0",
+    "assert acc.backward([2.0]) is False and acc.micro_step == 1"
+   ],
+   "hints": [
+    "Dividing each micro-batch gradient by `accum_steps` makes the accumulated gradient equal to the mean across the full effective batch.",
+    "Remember to reset `self.grad_buffer` and `self.micro_step` right after updating `self.params`."
+   ],
+   "solution": "class GradAccumulator:\n    def __init__(self, params, lr, accum_steps):\n        self.params = [float(p) for p in params]\n        self.lr = float(lr)\n        self.accum_steps = int(accum_steps)\n        self.grad_buffer = [0.0] * len(self.params)\n        self.micro_step = 0\n\n    def backward(self, grads):\n        for i, g in enumerate(grads):\n            self.grad_buffer[i] += float(g) / self.accum_steps\n        self.micro_step += 1\n        if self.micro_step == self.accum_steps:\n            for i in range(len(self.params)):\n                self.params[i] -= self.lr * self.grad_buffer[i]\n            self.grad_buffer = [0.0] * len(self.params)\n            self.micro_step = 0\n            return True\n        return False\n",
+   "explanation": "Gradient accumulation trades time for GPU memory: it achieves the exact same SGD update as an `accum_steps`-times larger batch while only holding one micro-batch of activations in VRAM."
+  },
+  "nn06-03-magnitude-pruning": {
+   "title": "Unstructured Magnitude Weight Pruning",
+   "topic": "ml",
+   "difficulty": "beginner",
+   "module": "neural-networks/06-neural-network-performance-and-deployment/03-model-compression-pruning-and-lottery-tickets/README.md",
+   "description": "Prune the smallest-magnitude weights to zero for a target sparsity ratio and return the binary mask.",
+   "statement": "Implement `magnitude_prune(weights, sparsity)`:\n\n- `weights`: non-empty list of floats.\n- `sparsity`: float in `[0.0, 1.0]` (raise `ValueError` otherwise).\n- Let `k = int(len(weights) * sparsity)` be the number of weights to prune.\n- Zero out the `k` weights with the smallest `abs(w)` (break ties by smaller index). Kept weights keep their value and get mask `1`; pruned weights become `0.0` and get mask `0`.\n- Return `(pruned_weights, mask)`.\n\n**Example**\n\n```python\nmagnitude_prune([0.5, -0.1, 2.0, -0.3], 0.5)   # ([0.5, 0.0, 2.0, 0.0], [1, 0, 1, 0])\n```",
+   "starter": "def magnitude_prune(weights, sparsity):\n    ...\n",
+   "tests": [
+    "pw, m = magnitude_prune([0.5, -0.1, 2.0, -0.3], 0.5)\nassert pw == [0.5, 0.0, 2.0, 0.0] and m == [1, 0, 1, 0]",
+    "assert magnitude_prune([1.0, -2.0], 0.0) == ([1.0, -2.0], [1, 1])",
+    "assert magnitude_prune([1.0, -2.0], 1.0) == ([0.0, 0.0], [0, 0])",
+    "try:\n    magnitude_prune([1.0], 1.2)\n    assert False\nexcept ValueError:\n    pass"
+   ],
+   "hints": [
+    "Sort indices `range(len(weights))` by `(abs(weights[i]), i)` and take the first `k` indices as pruned."
+   ],
+   "solution": "def magnitude_prune(weights, sparsity):\n    if not (0.0 <= sparsity <= 1.0):\n        raise ValueError(\"sparsity must be in [0, 1]\")\n    k = int(len(weights) * sparsity)\n    prune_set = set(sorted(range(len(weights)), key=lambda i: (abs(weights[i]), i))[:k])\n    pruned = [0.0 if i in prune_set else float(w) for i, w in enumerate(weights)]\n    mask = [0 if i in prune_set else 1 for i in range(len(weights))]\n    return pruned, mask\n",
+   "explanation": "Magnitude pruning removes weights closest to zero—the core primitive of iterative magnitude pruning and Lottery Ticket Hypothesis experiments."
+  },
+  "nn06-04-kl-distillation-loss": {
+   "title": "Knowledge Distillation Temperature-Scaled KL Loss",
+   "topic": "ml",
+   "difficulty": "intermediate",
+   "module": "neural-networks/06-neural-network-performance-and-deployment/04-knowledge-distillation-teacher-student-training/README.md",
+   "description": "Compute Hinton's temperature-scaled KL divergence loss between teacher and student logits.",
+   "statement": "Implement `distillation_kl_loss(student_logits, teacher_logits, temperature=1.0)`:\n\n- `student_logits`, `teacher_logits`: equal-length lists of floats.\n- `temperature > 0` (raise `ValueError` if `<= 0`).\n- Compute `p_teacher = softmax(teacher_logits / T)` and `p_student = softmax(student_logits / T)`.\n- Return `(T ** 2) * sum(pt * log(pt / ps) for pt, ps in zip(p_teacher, p_student))`.\n\n**Example**\n\n```python\ndistillation_kl_loss([1.0, 2.0], [1.0, 2.0], temperature=2.0)   # 0.0\n```",
+   "starter": "import math\n\n\ndef distillation_kl_loss(student_logits, teacher_logits, temperature=1.0):\n    ...\n",
+   "tests": [
+    "assert abs(distillation_kl_loss([1.0, 2.0], [1.0, 2.0], temperature=2.0)) < 1e-12",
+    "loss = distillation_kl_loss([0.0, 0.0], [2.0, 0.0], temperature=2.0)\nassert loss > 0.0",
+    "try:\n    distillation_kl_loss([1.0], [1.0], temperature=0.0)\n    assert False\nexcept ValueError:\n    pass"
+   ],
+   "hints": [
+    "Multiply the KL divergence by `temperature ** 2` so gradient magnitudes stay invariant to `T`.",
+    "Use `log(pt) - log(ps)` via log-softmax for numerical stability."
+   ],
+   "solution": "import math\n\n\ndef _log_softmax(logits):\n    m = max(logits)\n    lse = m + math.log(sum(math.exp(v - m) for v in logits))\n    return [v - lse for v in logits]\n\n\ndef distillation_kl_loss(student_logits, teacher_logits, temperature=1.0):\n    if temperature <= 0:\n        raise ValueError(\"temperature must be positive\")\n    log_pt = _log_softmax([v / temperature for v in teacher_logits])\n    log_ps = _log_softmax([v / temperature for v in student_logits])\n    kl = sum(math.exp(lpt) * (lpt - lps) for lpt, lps in zip(log_pt, log_ps))\n    return (temperature ** 2) * kl\n",
+   "explanation": "Raising temperature `T` softens the teacher's probability distribution, revealing dark knowledge about relative class similarities; multiplying by `T^2` compensates for the `1/T^2` gradient attenuation."
+  },
+  "nn06-05-int8-symmetric-quant": {
+   "title": "Symmetric INT8 Quantization & Dequantization",
+   "topic": "ml",
+   "difficulty": "beginner",
+   "module": "neural-networks/06-neural-network-performance-and-deployment/05-post-training-quantization-and-qat-int8/README.md",
+   "description": "Quantize FP32 weights to signed INT8 [-127, 127] with a single scale factor and dequantize back.",
+   "statement": "Implement two symmetric INT8 quantization functions:\n\n- `quantize_symmetric_int8(values)`: compute `max_abs = max(abs(v) for v in values)`. Set `scale = max_abs / 127.0` (if `max_abs == 0.0`, use `scale = 1.0`). Quantize each `v` as `max(-127, min(127, round(v / scale)))` and return `(q_values, scale)`.\n- `dequantize_symmetric_int8(q_values, scale)`: return `[q * scale for q in q_values]`.\n\n**Example**\n\n```python\nq, s = quantize_symmetric_int8([-1.27, 0.0, 1.27])   # ([-127, 0, 127], 0.01)\ndequantize_symmetric_int8(q, s)                      # [-1.27, 0.0, 1.27]\n```",
+   "starter": "def quantize_symmetric_int8(values):\n    ...\n\n\ndef dequantize_symmetric_int8(q_values, scale):\n    ...\n",
+   "tests": [
+    "q, s = quantize_symmetric_int8([-1.27, 0.0, 1.27])\nassert q == [-127, 0, 127] and abs(s - 0.01) < 1e-12",
+    "dq = dequantize_symmetric_int8(q, s)\nassert all(abs(a - b) < 1e-12 for a, b in zip(dq, [-1.27, 0.0, 1.27]))",
+    "q0, s0 = quantize_symmetric_int8([0.0, 0.0])\nassert q0 == [0, 0] and s0 == 1.0"
+   ],
+   "hints": [
+    "Symmetric quantization uses `zero_point = 0` and maps `[-max_abs, max_abs]` to `[-127, 127]`."
+   ],
+   "solution": "def quantize_symmetric_int8(values):\n    max_abs = max((abs(float(v)) for v in values), default=0.0)\n    scale = (max_abs / 127.0) if max_abs > 0.0 else 1.0\n    q_vals = [max(-127, min(127, round(float(v) / scale))) for v in values]\n    return q_vals, scale\n\n\ndef dequantize_symmetric_int8(q_values, scale):\n    return [q * scale for q in q_values]\n",
+   "explanation": "Symmetric INT8 quantization shrinks weights 4x vs FP32 and eliminates zero-point arithmetic during matrix multiplication, accelerating inference on Tensor Cores and CPUs."
+  },
+  "nn06-06-onnx-parity-check": {
+   "title": "ONNX Export Numerical Parity Checker",
+   "topic": "ml",
+   "difficulty": "beginner",
+   "module": "neural-networks/06-neural-network-performance-and-deployment/06-exporting-models-onnx-torchscript-and-tensorrt/README.md",
+   "description": "Verify that exported ONNX model outputs match PyTorch reference outputs within absolute tolerance.",
+   "statement": "Implement `check_onnx_parity(ref_outputs, onnx_outputs, atol=1e-5)`:\n\n- `ref_outputs`, `onnx_outputs`: non-empty equal-length lists of floats (raise `ValueError` if lengths differ or empty).\n- Compute `max_abs_diff = max(abs(a - b) for a, b in zip(ref_outputs, onnx_outputs))`.\n- Return `(max_abs_diff <= atol, max_abs_diff)`.\n\n**Example**\n\n```python\ncheck_onnx_parity([1.0, 2.0], [1.0 + 1e-6, 2.0], atol=1e-5)   # (True, 1e-06)\n```",
+   "starter": "def check_onnx_parity(ref_outputs, onnx_outputs, atol=1e-5):\n    ...\n",
+   "tests": [
+    "ok, diff = check_onnx_parity([1.0, 2.0], [1.0 + 1e-6, 2.0], atol=1e-5)\nassert ok is True and abs(diff - 1e-6) < 1e-12",
+    "ok2, diff2 = check_onnx_parity([1.0], [1.01], atol=1e-5)\nassert ok2 is False and abs(diff2 - 0.01) < 1e-12",
+    "try:\n    check_onnx_parity([1.0], [1.0, 2.0])\n    assert False\nexcept ValueError:\n    pass"
+   ],
+   "hints": [
+    "Always check `len(ref_outputs) == len(onnx_outputs)` and non-empty before computing `max(...)`."
+   ],
+   "solution": "def check_onnx_parity(ref_outputs, onnx_outputs, atol=1e-5):\n    if not ref_outputs or len(ref_outputs) != len(onnx_outputs):\n        raise ValueError(\"outputs must be non-empty and of equal length\")\n    max_diff = max(abs(float(a) - float(b)) for a, b in zip(ref_outputs, onnx_outputs))\n    return max_diff <= atol, max_diff\n",
+   "explanation": "Before deploying an exported ONNX or TensorRT graph, numerical parity checks catch silent mismatches from opset differences, dynamic shape tracing bugs, or FP16 precision loss."
+  },
+  "nn06-07-roofline-arithmetic-intensity": {
+   "title": "Roofline Model: Arithmetic Intensity & Bottleneck",
+   "topic": "ml",
+   "difficulty": "beginner",
+   "module": "neural-networks/06-neural-network-performance-and-deployment/07-hardware-aware-architecture-design-and-latency-budgets/README.md",
+   "description": "Classify a kernel as memory-bound or compute-bound using the Roofline model.",
+   "statement": "Implement `roofline_analysis(flops, bytes_moved, peak_flops, peak_bandwidth)`:\n\n- All four arguments must be positive numbers (else raise `ValueError`).\n- Arithmetic intensity `ai = flops / bytes_moved` (FLOPs/byte).\n- Ridge point `ridge = peak_flops / peak_bandwidth`.\n- Attainable performance `attainable = min(peak_flops, peak_bandwidth * ai)`.\n- Bottleneck is `\"memory\"` if `ai < ridge`, else `\"compute\"`.\n- Return `{\"arithmetic_intensity\": ai, \"attainable_flops\": attainable, \"bottleneck\": bottleneck}`.\n\n**Example**\n\n```python\nroofline_analysis(1000, 500, peak_flops=100, peak_bandwidth=10)\n# ai = 2.0, ridge = 10.0 -> attainable = 20.0, bottleneck = 'memory'\n```",
+   "starter": "def roofline_analysis(flops, bytes_moved, peak_flops, peak_bandwidth):\n    ...\n",
+   "tests": [
+    "r = roofline_analysis(1000, 500, peak_flops=100, peak_bandwidth=10)\nassert r[\"arithmetic_intensity\"] == 2.0 and r[\"attainable_flops\"] == 20.0 and r[\"bottleneck\"] == \"memory\"",
+    "r2 = roofline_analysis(10000, 100, peak_flops=100, peak_bandwidth=10)\nassert r2[\"arithmetic_intensity\"] == 100.0 and r2[\"attainable_flops\"] == 100.0 and r2[\"bottleneck\"] == \"compute\"",
+    "try:\n    roofline_analysis(100, 0, 100, 10)\n    assert False\nexcept ValueError:\n    pass"
+   ],
+   "hints": [
+    "If `peak_bandwidth * ai < peak_flops`, memory bandwidth caps your speed (`\"memory\"`)."
+   ],
+   "solution": "def roofline_analysis(flops, bytes_moved, peak_flops, peak_bandwidth):\n    if min(flops, bytes_moved, peak_flops, peak_bandwidth) <= 0:\n        raise ValueError(\"all inputs must be positive\")\n    ai = flops / bytes_moved\n    ridge = peak_flops / peak_bandwidth\n    attainable = min(float(peak_flops), float(peak_bandwidth) * ai)\n    bottleneck = \"memory\" if ai < ridge else \"compute\"\n    return {\n        \"arithmetic_intensity\": ai,\n        \"attainable_flops\": attainable,\n        \"bottleneck\": bottleneck,\n    }\n",
+   "explanation": "The Roofline model explains why reducing FLOPs alone may not speed up inference if a layer has low arithmetic intensity and remains memory-bandwidth bound."
+  },
+  "nn06-08-latency-percentiles": {
+   "title": "Inference Latency Percentiles (P50/P95/P99) & Throughput",
+   "topic": "ml",
+   "difficulty": "beginner",
+   "module": "neural-networks/06-neural-network-performance-and-deployment/08-capstone-profiled-distilled-and-quantized-onnx-service/README.md",
+   "description": "Compute P50, P95, P99 tail latencies and mean throughput (requests/sec) from benchmark timings.",
+   "statement": "Implement `latency_stats(latencies_ms)`:\n\n- `latencies_ms`: non-empty list of positive latency measurements in milliseconds (raise `ValueError` if empty or any `<= 0`).\n- Sort a copy of `latencies_ms` (`s`). For percentile `q` in `{50, 95, 99}`, use nearest-rank index `max(0, math.ceil(q / 100 * N) - 1)`.\n- Compute `throughput_rps = 1000.0 * N / sum(s)` (sequential requests per second).\n- Return `{\"p50\": float, \"p95\": float, \"p99\": float, \"throughput_rps\": float}`.\n\n**Example**\n\n```python\nlatency_stats([10.0] * 100)   # {\"p50\": 10.0, \"p95\": 10.0, \"p99\": 10.0, \"throughput_rps\": 100.0}\n```",
+   "starter": "import math\n\n\ndef latency_stats(latencies_ms):\n    ...\n",
+   "tests": [
+    "st = latency_stats([10.0] * 100)\nassert st == {\"p50\": 10.0, \"p95\": 10.0, \"p99\": 10.0, \"throughput_rps\": 100.0}",
+    "st2 = latency_stats(list(range(1, 101)))\nassert st2[\"p50\"] == 50.0 and st2[\"p95\"] == 95.0 and st2[\"p99\"] == 99.0",
+    "try:\n    latency_stats([])\n    assert False\nexcept ValueError:\n    pass"
+   ],
+   "hints": [
+    "Nearest-rank index for `1..100` at P95 is `ceil(0.95 * 100) - 1 = 94`, which holds `95.0`."
+   ],
+   "solution": "import math\n\n\ndef latency_stats(latencies_ms):\n    if not latencies_ms or any(v <= 0 for v in latencies_ms):\n        raise ValueError(\"latencies_ms must be non-empty and positive\")\n    s = sorted(float(v) for v in latencies_ms)\n    n = len(s)\n    def pct(q):\n        idx = max(0, math.ceil(q / 100.0 * n) - 1)\n        return s[idx]\n    return {\n        \"p50\": pct(50),\n        \"p95\": pct(95),\n        \"p99\": pct(99),\n        \"throughput_rps\": 1000.0 * n / sum(s),\n    }\n",
+   "explanation": "Production ML SLAs track tail latencies (P95/P99) alongside throughput because GC pauses, batch queueing, or cold caches can leave median latency fast while degrading user experience."
+  },
   "noble-integer": {
    "title": "Noble Integer",
    "topic": "arrays-and-hashing",

@@ -12,6 +12,8 @@
 
 > **Prerequisites:** [Module 01: Recurrent Neural Networks & BPTT](../01-recurrent-neural-networks-and-bptt/README.md), [Track 00: Computation Graphs & Autograd](../../00-perceptrons-mlps-and-backpropagation/05-computation-graphs-and-chain-rule-by-hand/README.md), [Track 01: Optimization & Regularization](../../01-optimization-regularization-and-pytorch/README.md).  
 > **Estimated Reading Time:** 50-60 minutes  
+> **Hands-On Time:** 30-40 minutes  
+> **Compute Requirements:** CPU-only (NumPy/PyTorch LSTM walkthroughs run in < 1 second)  
 > **Target Audience:** Deep learning infrastructure engineers, sequence modeling specialists, and backend ML platform architects seeking an exact mathematical derivation and systems-level implementation of gated recurrent dynamics.
 
 This module is part of [Track 03: Recurrent Networks & Sequence Models](../README.md).
@@ -29,11 +31,40 @@ After this lecture you will be able to:
 > [!key]
 > The LSTM's additive cell state $\mathbf{C}_t = \mathbf{f}_t \odot \mathbf{C}_{t-1} + \mathbf{i}_t \odot \tilde{\mathbf{C}}_t$ turns temporal backpropagation from an exponential matrix product into an element-wise gated highway—the temporal twin of ResNet skip connections.
 
-<!-- play: nn-rnn-gate-lab -->
+---
+
+## How it works
+
+An LSTM concatenates $[\mathbf{h}_{t-1}, \mathbf{x}_t]$ of shape `(B, H+D)`, projects it in one fused GEMM to `(B, 4H)`, splits it into four gates $(\mathbf{f}_t, \mathbf{i}_t, \tilde{\mathbf{C}}_t, \mathbf{o}_t)$ of shape `(B, H)`, updates the additive cell state $\mathbf{C}_t$ `(B, H)`, and emits $\mathbf{h}_t = \mathbf{o}_t \odot \tanh(\mathbf{C}_t)$.
+
+```text
+[h_{t-1}, x_t] (B, H+D) ──▶ Fused W (H+D, 4H) ──▶ split into f_t, i_t, C~_t, o_t (each B, H)
+                                                          │
+C_{t-1} (B, H) ──▶ × f_t ──▶ + (i_t ⊙ C~_t) ──▶ C_t (B, H) ──▶ tanh ──▶ × o_t ──▶ h_t (B, H)
+```
+
+### Numerical Walkthrough: 1-Step LSTM Hand Calculation
+
+Let $B = 1, D = 1, H = 1$ with prior states $h_0 = 0.0, C_0 = 2.0$, input $x_1 = 1.0$, and gate pre-activations:
+- Forget gate: $z_f = 2.0 \implies f_1 = \sigma(2.0) \approx 0.8808$ (keeps 88.1% of $C_0$)
+- Input gate: $z_i = 0.0 \implies i_1 = \sigma(0.0) = 0.5000$ (accepts 50% of new candidate)
+- Candidate: $z_c = 1.0 \implies \tilde{C}_1 = \tanh(1.0) \approx 0.7616$
+- Output gate: $z_o = 1.0 \implies o_1 = \sigma(1.0) \approx 0.7311$
+
+1. **Additive cell-state update** (`(1, 1)`):
+   $$C_1 = f_1 \cdot C_0 + i_1 \cdot \tilde{C}_1 = (0.8808)(2.0) + (0.5000)(0.7616) = 1.7616 + 0.3808 = 2.1424$$
+2. **Hidden-state emission** (`(1, 1)`):
+   $$h_1 = o_1 \cdot \tanh(C_1) = 0.7311 \cdot \tanh(2.1424) = 0.7311 \cdot 0.9728 \approx 0.7112$$
+
+Notice how $C_1$ preserves $88.1\%$ of $C_0$ directly through addition, so $\frac{\partial C_1}{\partial C_0} = f_1 = 0.8808$ without any $\tanh'$ squashing.
+
+**Predict before you slide:** Before using the interactive lab below, predict how setting the forget-gate bias $b_f = 2.0$ instead of $0.0$ changes gradient survival across $T = 50$ steps.
+
+<!-- play: nn-lstm-attention-lab -->
 
 ---
 
-## Executive Overview & Architectural Evolution
+## Why this matters
 
 As demonstrated in Module 01, Vanilla RNNs suffer from a structural mathematical flaw: backpropagating error gradients over temporal distances involves continuous multiplicative products of transition Jacobians $\prod_{j=k+1}^t \mathbf{W}_{hh}^T \text{diag}(1 - \mathbf{h}_j^2)$. Because the derivative of hyperbolic tangent is strictly bounded ($|\tanh'(z)| \le 1$), and the spectral radius of recurrent weights rarely equals $1$ across non-convex optimization trajectories, gradients either decay exponentially to zero (vanishing) or explode exponentially to infinity.
 
@@ -82,7 +113,7 @@ flowchart TD
 
 ---
 
-## 1. Deep Mathematical Mental Model & Internal Gating Mechanics
+## The mathematics behind it
 
 ### 1.1 The Six Core LSTM Equations
 
@@ -314,7 +345,7 @@ This executes in **1 kernel launch**, cuts GPU memory bus traffic by **$75\%$**,
 
 ---
 
-## 4. Production-Grade Implementation: PyTorch & NumPy LSTM from Scratch
+## Build it step by step
 
 ### Try It Live (Browser Python)
 
@@ -591,7 +622,7 @@ if __name__ == "__main__":
 
 ---
 
-## 5. Senior Technical Interview Questions & Model Answers
+## Interview practice
 
 ### Question 1: Why does the Candidate Cell State use $\tanh(\cdot)$ while the Forget, Input, and Output gates use $\sigma(\cdot)$? What breaks mathematically if you swap them?
 <details>
@@ -703,7 +734,7 @@ ResNet is essentially a spatial, feedforward adaptation of the LSTM Constant Err
 
 ---
 
-## 6. Practical Exercises & Self-Assessment Drills
+## Check your understanding
 
 1. **Verify Fused GEMM Speedup:** Benchmark the forward and backward passes of `ProductionLSTMCellFromScratch` (fused linear) against an unfused cell with 4 separate `nn.Linear` layers on a GPU. Measure latency across batch sizes $B \in [1, 16, 64, 256]$.
 2. **Implement Peephole LSTM:** Extend `ProductionLSTMCellFromScratch` to support peephole weight vectors $\mathbf{p}_f, \mathbf{p}_i, \mathbf{p}_o \in \mathbb{R}^h$. Compare its capability to learn an artificial temporal counting task (e.g., counting pulses separated by variable intervals of 100 zeros) against standard LSTM.
@@ -733,7 +764,7 @@ ResNet is essentially a spatial, feedforward adaptation of the LSTM Constant Err
 
 ---
 
-## Interview questions
+### Quick-Fire Interview Checks
 
 > [!interview]
 > How does the LSTM cell state $\mathbf{C}_t$ solve the vanishing gradient problem of Vanilla RNNs?

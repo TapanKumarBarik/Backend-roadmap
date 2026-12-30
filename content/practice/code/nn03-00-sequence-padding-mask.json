@@ -1,0 +1,20 @@
+{
+  "title": "Variable-Length Sequence Padding & Attention Mask",
+  "topic": "ml",
+  "difficulty": "beginner",
+  "module": "neural-networks/03-recurrent-networks-and-sequence-models/00-sequence-modeling-many-to-one-and-seq2seq/README.md",
+  "description": "Right-pad variable-length token sequences to a uniform batch length and build a binary validity mask.",
+  "statement": "Implement `pad_sequences(seqs, pad_value=0)`:\n\n- `seqs`: non-empty list of token ID lists (some may be empty).\n- Right-pad every sequence with `pad_value` to `max_len = max(len(s) for s in seqs)`.\n- Build `mask`, a 2D list of the same shape where `1` marks real tokens and `0` marks padding.\n- Return `(padded, mask)`.\n\n**Example**\n\n```python\npad_sequences([[4, 5], [1, 2, 3]], pad_value=0)\n# ([[4, 5, 0], [1, 2, 3]], [[1, 1, 0], [1, 1, 1]])\n```",
+  "starter": "def pad_sequences(seqs, pad_value=0):\n    ...\n",
+  "tests": [
+    "assert pad_sequences([[4, 5], [1, 2, 3]], pad_value=0) == ([[4, 5, 0], [1, 2, 3]], [[1, 1, 0], [1, 1, 1]])",
+    "assert pad_sequences([[], [7]], pad_value=-1) == ([[-1], [7]], [[0], [1]])",
+    "assert pad_sequences([[1, 2], [3, 4]]) == ([[1, 2], [3, 4]], [[1, 1], [1, 1]])"
+  ],
+  "hints": [
+    "Find `max_len = max(len(s) for s in seqs)` first.",
+    "For each sequence `s`, `pad_len = max_len - len(s)`."
+  ],
+  "solution": "def pad_sequences(seqs, pad_value=0):\n    max_len = max(len(s) for s in seqs)\n    padded = []\n    mask = []\n    for s in seqs:\n        pad_len = max_len - len(s)\n        padded.append(list(s) + [pad_value] * pad_len)\n        mask.append([1] * len(s) + [0] * pad_len)\n    return padded, mask\n",
+  "explanation": "Batched sequence models require rectangular tensors; the binary mask ensures padded positions are ignored in loss computation and attention softmax."
+}

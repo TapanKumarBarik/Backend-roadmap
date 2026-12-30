@@ -11,6 +11,7 @@
 > 5. **FP16/BF16 training requires larger `eps` in AdamW.** Default `eps=1e-8` underflows in FP16 (`subnormal ~ 6e-8`), risking division by zero—set `eps=1e-6` or `1e-5` in mixed precision.
 
 > **Prerequisites:** Multivariable calculus (gradients, Hessian matrices, Taylor approximations, condition numbers), probability and statistics (expectations, exponential moving averages, geometric series), and linear algebra.  
+> **Estimated Time:** 30–35 min reading · 20 min hands-on · **Compute:** CPU-only (all examples run on a standard CPU; no GPU required)  
 > **Target Audience:** Systems engineers, ML researchers, and deep learning infrastructure specialists seeking mathematical mastery over first-order and adaptive optimization algorithms in high-dimensional non-convex landscapes.
 
 ## Roadmap
@@ -26,11 +27,9 @@ After this lecture you will be able to:
 > [!key]
 > Adaptive optimizers equalize curvature across ill-conditioned parameter coordinates via EMA second moments, while AdamW's decoupled weight decay $(1 - \eta\lambda)\theta$ keeps regularization uniform regardless of gradient sparsity.
 
-<!-- play: nn-init-gradient-lab -->
-
 ---
 
-## Executive Overview & Industry Context
+## Why this matters
 
 Training deep neural networks is an optimization problem over a high-dimensional, non-convex, and ill-conditioned parameter space $\theta \in \mathbb{R}^P$. In modern architectures, $P$ ranges from tens of millions (ResNets, Vision Transformers) to hundreds of billions (LLaMA, GPT-4).
 
@@ -65,7 +64,26 @@ In 2017, Loshchilov and Hutter demonstrated that standard implementations of Ada
 
 ---
 
-## Mathematical Formulations & Theoretical Foundations
+## How it works
+
+Consider a 2-parameter loss ravine $\mathcal{L}(\theta_1, \theta_2) = 0.5\,\theta_1^2 + 50\,\theta_2^2$ starting at $\theta_0 = (4.0, 1.0)$ (`shape (2,)`). The gradient is $g_0 = (\theta_1, 100\,\theta_2) = (4.0, 100.0)$ (`shape (2,)`):
+
+1. **Vanilla SGD ($\eta = 0.019$):**
+   - Step 1: $\theta_1 = 4.0 - 0.019(4.0) = 3.924$, $\theta_2 = 1.0 - 0.019(100.0) = -0.90$.
+   - Notice: $\theta_2$ violently overshoots across the steep wall (`1.0 -> -0.90`), while $\theta_1$ barely moves along the valley (`4.0 -> 3.924`).
+2. **AdamW ($\eta = 0.1$, $\beta_1 = 0.9$, $\beta_2 = 0.999$, $\lambda = 0.01$, step $t = 1$):**
+   - First moment $m_1 = (1 - 0.9)g_0 = (0.4, 10.0)$, bias-corrected $\hat{m}_1 = (4.0, 100.0)$.
+   - Second moment $v_1 = (1 - 0.999)g_0^2 = (0.016, 10.0)$, bias-corrected $\hat{v}_1 = (16.0, 10000.0)$.
+   - Normalized step $\hat{m}_1 / \sqrt{\hat{v}_1} = (4.0 / 4.0, 100.0 / 100.0) = (1.0, 1.0)$!
+   - Both coordinates take a balanced step of size $\eta = 0.1$ regardless of the $100\times$ curvature gap, and weight decay shrinks $\theta$ uniformly by $(1 - \eta\lambda) = 0.999$.
+
+**Predict before you slide:** On a steep, narrow ravine, predict which optimizer reaches the minimum first without bouncing: **SGD**, **Momentum**, or **AdamW**. Test your prediction in the interactive optimizer race:
+
+<!-- play: nn-optimizer-race-lab -->
+
+---
+
+## The mathematics behind it
 
 ### 1. Optimization Geometry: Ravines, Hessians, and Condition Numbers
 
@@ -295,7 +313,7 @@ In AdamW, every weight is contracted by the exact multiplicative factor $(1 - \e
 
 ---
 
-## Production Implementation from Scratch
+## Build it step by step
 
 Below is a complete, production-grade implementation of **SGD with Momentum**, **RMSProp**, **Adam**, and **AdamW** in pure Python/NumPy, followed by an empirical convergence benchmark on an ill-conditioned anisotropic 2D quadratic landscape:
 $$\mathcal{L}(\theta) = \frac{1}{2} \left( 1000 \theta_1^2 + \theta_2^2 \right), \quad \kappa = \frac{1000}{1} = 1000$$
@@ -568,7 +586,7 @@ if __name__ == "__main__":
 
 ---
 
-## Failure Modes, Edge Cases & Antipatterns
+## Common mistakes and debugging
 
 > [!pitfall]
 > **Passing `weight_decay > 0` to `torch.optim.Adam` instead of `torch.optim.AdamW` corrupts sparse parameters.** Because `Adam` adds $\lambda \theta$ into the gradient before dividing by $\sqrt{\hat{v}_t} + \epsilon$, parameters with small or infrequent gradients (embeddings, LayerNorm weights) get shrunk by $\frac{\eta\lambda}{\epsilon}$—orders of magnitude more than intended.
@@ -649,7 +667,7 @@ flowchart TD
 
 ---
 
-## Senior Technical Interview Questions & Model Answers
+## Interview practice
 
 ### Question 1: Adam Bias Correction Mathematical Derivation
 **Interviewer:** *"Walk through the mathematical proof of why the bias correction factors in Adam are $1 - \beta_1^t$ for the first moment and $1 - \beta_2^t$ for the second moment. What happens numerically if you omit the bias correction on Step 1?"*
@@ -829,6 +847,8 @@ In text classification or recommendation systems with sparse one-hot or TF-IDF f
 > - [ ] Set `eps=1e-6` (or `1e-5`) when training in FP16/BF16 to prevent denominator underflow
 > - [ ] Budget optimizer state memory: AdamW stores FP32 `m` and `v` ($8$ bytes/param on top of FP32 weights)
 
+## Check your understanding
+
 ### Try It Live (Browser Python)
 
 Run this pure-Python optimization benchmark on the ill-conditioned quadratic ravine $f(x, y) = 0.05 x^2 + 50 y^2$ ($\kappa = 1000$) comparing Vanilla SGD, SGD+Momentum, and AdamW:
@@ -879,7 +899,7 @@ print(f"AdamW       final loss: {run_adamw():.4f}")
 
 ---
 
-## Interview questions
+### Quick Interview Checks
 
 > [!interview]
 > **What is the mathematical difference between `Adam` with L2 regularization and `AdamW`?**  

@@ -1,0 +1,21 @@
+{
+  "title": "Numerically Stable Log-Cosh Denoising Loss",
+  "topic": "ml",
+  "difficulty": "beginner",
+  "module": "neural-networks/04-autoencoders-vaes-gans-and-diffusion/09-capstone-denoising-autoencoder-and-vae-in-pytorch/README.md",
+  "description": "Compute the smooth L1-like log-cosh reconstruction loss without exp overflow.",
+  "statement": "Implement `log_cosh_loss(preds, targets)`:\n\n- `preds`, `targets`: non-empty equal-length lists of floats.\n- Compute `mean(log(cosh(p - t)))` using the overflow-safe identity:\n  `log(cosh(d)) = |d| + log(1 + exp(-2 * |d|)) - log(2)`.\n- Return the mean loss as a `float`.\n\n**Example**\n\n```python\nlog_cosh_loss([1.0, 2.0], [1.0, 2.0])       # 0.0\nlog_cosh_loss([1000.0], [0.0])              # ~999.3068528194401 (no OverflowError!)\n```",
+  "starter": "import math\n\n\ndef log_cosh_loss(preds, targets):\n    ...\n",
+  "tests": [
+    "assert abs(log_cosh_loss([1.0, 2.0], [1.0, 2.0])) < 1e-12",
+    "import math\nassert abs(log_cosh_loss([1000.0], [0.0]) - (1000.0 - math.log(2.0))) < 1e-12",
+    "assert abs(log_cosh_loss([1.0], [0.0]) - math.log(math.cosh(1.0))) < 1e-12",
+    "try:\n    log_cosh_loss([], [])\n    assert False\nexcept ValueError:\n    pass"
+  ],
+  "hints": [
+    "Because `-2 * abs(d) <= 0`, `math.exp(-2 * abs(d))` is always in `(0, 1]` and never overflows.",
+    "Use `math.log1p(math.exp(-2.0 * ad))` for extra precision near zero."
+  ],
+  "solution": "import math\n\n\ndef log_cosh_loss(preds, targets):\n    if not preds or len(preds) != len(targets):\n        raise ValueError(\"preds and targets must be non-empty and of equal length\")\n    log2 = math.log(2.0)\n    total = 0.0\n    for p, t in zip(preds, targets):\n        ad = abs(float(p) - float(t))\n        total += ad + math.log1p(math.exp(-2.0 * ad)) - log2\n    return total / len(preds)\n",
+  "explanation": "`log(cosh(d))` behaves like `d^2 / 2` near zero and `|d| - log(2)` for large errors, giving smooth gradients everywhere while resisting outliers."
+}

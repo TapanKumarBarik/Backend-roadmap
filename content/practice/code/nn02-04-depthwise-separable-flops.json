@@ -1,0 +1,20 @@
+{
+  "title": "Depthwise Separable vs Standard Convolution MACs",
+  "topic": "ml",
+  "difficulty": "beginner",
+  "module": "neural-networks/02-convolutional-neural-networks-and-vision/04-efficient-cnns-depthwise-separable-convnext-mobilenet/README.md",
+  "description": "Compare multiply-accumulate operations (MACs) of standard 2D conv vs depthwise separable conv.",
+  "statement": "Implement `conv_macs_comparison(h_out, w_out, c_in, c_out, k)`:\n\n- Standard conv MACs: `h_out * w_out * c_in * c_out * k * k`.\n- Depthwise separable conv MACs = depthwise (`h_out * w_out * c_in * k * k`) + pointwise (`h_out * w_out * c_in * c_out`).\n- Return `(standard_macs, dw_sep_macs, dw_sep_macs / standard_macs)`.\n\n**Example**\n\n```python\nconv_macs_comparison(14, 14, 64, 128, 3)   # (14450688, 1718528, 0.1189236111111111)\n```",
+  "starter": "def conv_macs_comparison(h_out, w_out, c_in, c_out, k):\n    ...\n",
+  "tests": [
+    "std, sep, ratio = conv_macs_comparison(14, 14, 64, 128, 3)\nassert std == 14450688 and sep == 1718528 and abs(ratio - (1/128 + 1/9)) < 1e-12",
+    "std1, sep1, ratio1 = conv_macs_comparison(1, 1, 3, 1, 3)\nassert std1 == 27 and sep1 == 30 and abs(ratio1 - 30/27) < 1e-12",
+    "std2, sep2, ratio2 = conv_macs_comparison(8, 8, 32, 64, 5)\nassert abs(ratio2 - (1/64 + 1/25)) < 1e-12"
+  ],
+  "hints": [
+    "Factoring out `h_out * w_out * c_in`, the theoretical ratio is always `1 / c_out + 1 / (k * k)`.",
+    "For `k=3` and large `c_out`, depthwise separable convolutions use ~8–9x fewer MACs."
+  ],
+  "solution": "def conv_macs_comparison(h_out, w_out, c_in, c_out, k):\n    spatial = h_out * w_out\n    std_macs = spatial * c_in * c_out * k * k\n    dw_macs = spatial * c_in * k * k\n    pw_macs = spatial * c_in * c_out\n    sep_macs = dw_macs + pw_macs\n    return std_macs, sep_macs, sep_macs / std_macs\n",
+  "explanation": "MobileNet decouples spatial filtering (depthwise) from channel mixing (1x1 pointwise), cutting compute by `1/c_out + 1/k^2`—roughly 8 to 9 times for 3x3 kernels."
+}

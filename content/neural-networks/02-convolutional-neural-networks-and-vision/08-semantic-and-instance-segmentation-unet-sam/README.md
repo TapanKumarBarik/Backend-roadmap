@@ -10,7 +10,7 @@
 > 4. **Dice and Focal losses conquer extreme foreground/background imbalance.** Adding Laplace smoothing ($\epsilon \ge 10^{-6}$) prevents `0/0 = NaN` on empty negative masks.
 > 5. **Segment Anything Model (SAM) enables promptable zero-shot masks.** A heavyweight ViT image encoder runs once per frame, while a lightweight prompt decoder predicts masks in milliseconds from clicks or boxes.
 
-> **Estimated Reading Time:** 40-50 minutes  
+> **Estimated Time:** 30–35 min reading · 25 min hands-on · **Compute:** CPU-first (U-Net, PixelShuffle, and Dice+Focal loss tests run on CPU; GPU recommended for high-res SAM/U-Net training)  
 > **Target Audience:** Medical imaging, autonomous driving, and industrial inspection engineers building pixel-accurate dense prediction models.
 
 This module is part of [Track 02: Convolutional Neural Networks & Vision](../README.md).
@@ -28,11 +28,24 @@ After this lecture you will be able to:
 > [!key]
 > Pixel-accurate segmentation pairs U-Net's multi-scale skip connections and artifact-free upsampling (`Bilinear+Conv` or `PixelShuffle`) with Laplace-smoothed Dice + Focal losses—or decouples heavy image encoding from fast interactive mask decoding as in SAM.
 
+---
+
+## How it works
+
+Trace a single `1×3×64×64` image through one U-Net encoder-decoder skip level:
+
+1. **Encoder (`64×64 -> 32×32`):** Conv block keeps `(1, 64, 64, 64)` (saved as skip connection `S`), then `MaxPool(2)` downsamples to `(1, 64, 32, 32)` -> bottleneck `(1, 128, 32, 32)`.
+2. **Decoder (`32×32 -> 64×64`):** `Bilinear` upsample + `Conv3x3(128->64)` restores `(1, 64, 64, 64)` without checkerboard artifacts.
+3. **Skip concatenation + head:** Concatenate `[upsampled, S]` along channels -> `shape (1, 128, 64, 64)` -> `Conv3x3` -> `Conv1x1` -> `shape (1, K, 64, 64)` per-pixel logits.
+4. **Dice sanity check:** If a predicted mask and ground truth overlap on `30` pixels out of `50` predicted and `50` true pixels, $\text{Dice} = \frac{2 \times 30}{50 + 50} = 0.60$.
+
+**Predict before you slide:** Predict what happens to spatial alignment if an odd input size (e.g. `65×65`) is halved and doubled without padding. Test conv spatial arithmetic in the interactive lab:
+
 <!-- play: nn-conv-shape-lab -->
 
 ---
 
-## 1. Theoretical Foundations & Mathematical Formulations
+## The mathematics behind it
 
 > [!model]
 > Think of U-Net like **tracing a map through tracing paper over an atlas**: the contracting encoder zooms out to understand the whole continent ("what"), and the expanding decoder lays high-resolution tracing sheets from each encoder stage back on top so coastlines and borders stay razor-sharp ("where").
@@ -246,7 +259,7 @@ flowchart TD
 
 ---
 
-## 2. Complete PyTorch Implementation from First Principles
+## Build it step by step
 
 Below is a complete, self-contained implementation featuring:
 1. A modular `DoubleConv` block with residual projection.
@@ -524,7 +537,7 @@ flowchart TD
 
 ---
 
-## 4. Failure Modes, Edge Cases & Antipatterns
+## Common mistakes and debugging
 
 > [!pitfall]
 > Using `ConvTranspose2d(kernel_size=3, stride=2)` creates permanent checkerboard artifacts, while omitting Laplace smoothing ($\epsilon \ge 10^{-6}$) in Soft Dice Loss triggers `0/0 = NaN` crashes on negative images with empty masks.
@@ -549,7 +562,7 @@ flowchart TD
 
 ---
 
-## 5. Senior Technical Interview Questions & Model Answers
+## Interview practice
 
 ### Question 1: Mathematical Proof of Gradient Scaling in Soft Dice Loss vs. BCE
 **Scenario:** "In extreme class imbalance (e.g., 99.9% background, 0.1% defect), training with standard Cross-Entropy results in gradients vanishing to zero for the foreground class. Show mathematically how Soft Dice Loss circumvents this problem."
@@ -666,6 +679,8 @@ Shi et al. (2016) introduced Sub-Pixel Convolution (PixelShuffle) to eliminate b
 
 ---
 
+## Check your understanding
+
 ### Try It Live (Browser Python)
 
 Run this pure-Python Soft Dice Loss (showing Laplace smoothing safety on empty masks), Pixel IoU, and `PixelShuffle(r=2)` verifier:
@@ -710,7 +725,7 @@ print("PixelShuffle(r=2) 1x1x4 -> 2x2:", ps_out)
 
 ---
 
-## Interview questions
+### Quick Interview Checks
 
 > [!interview]
 > **Why do `ConvTranspose2d` layers often produce checkerboard artifacts, and how do you eliminate them?**  

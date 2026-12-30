@@ -1,0 +1,23 @@
+{
+  "title": "Validation-Based Early Stopping Monitor",
+  "topic": "ml",
+  "difficulty": "beginner",
+  "module": "neural-networks/01-optimization-regularization-and-pytorch/10-capstone-tabular-and-digit-classifier-in-pytorch/README.md",
+  "description": "Track validation loss across epochs and signal when training should stop after patience is exhausted.",
+  "statement": "Implement the class `EarlyStopping`:\n\n- `EarlyStopping(patience=3, min_delta=0.0)`: `patience >= 1` (int), `min_delta >= 0.0`. Raise `ValueError` otherwise. Sets `best_loss = None`, `counter = 0`, `stopped = False`.\n- `step(val_loss)`: returns `True` if training should stop, `False` otherwise.\n  - If `best_loss is None` or `val_loss < best_loss - min_delta`: update `best_loss = float(val_loss)` and reset `counter = 0`.\n  - Otherwise: increment `counter += 1`. If `counter >= patience`, set `stopped = True` and return `True`.\n\n**Example**\n\n```python\nes = EarlyStopping(patience=2, min_delta=0.01)\nes.step(1.0)   # False (best=1.0)\nes.step(0.995) # False (not enough improvement, counter=1)\nes.step(0.995) # True  (counter=2 >= patience)\n```",
+  "starter": "class EarlyStopping:\n    def __init__(self, patience=3, min_delta=0.0):\n        ...\n\n    def step(self, val_loss):\n        ...\n",
+  "tests": [
+    "es = EarlyStopping(patience=2, min_delta=0.01)\nassert es.step(1.0) is False and es.best_loss == 1.0 and es.counter == 0",
+    "assert es.step(0.995) is False and es.counter == 1",
+    "assert es.step(0.995) is True and es.stopped is True",
+    "es2 = EarlyStopping(patience=2)\nassert es2.step(1.0) is False and es2.step(1.1) is False and es2.step(0.5) is False and es2.counter == 0 and es2.best_loss == 0.5",
+    "try:\n    EarlyStopping(patience=0)\n    assert False\nexcept ValueError:\n    pass",
+    "try:\n    EarlyStopping(patience=2, min_delta=-0.1)\n    assert False\nexcept ValueError:\n    pass"
+  ],
+  "hints": [
+    "Improvement requires strictly `val_loss < self.best_loss - self.min_delta`.",
+    "Reset `self.counter = 0` whenever a new `best_loss` is recorded."
+  ],
+  "solution": "class EarlyStopping:\n    def __init__(self, patience=3, min_delta=0.0):\n        if type(patience) is not int or patience < 1:\n            raise ValueError(\"patience must be an integer >= 1\")\n        if min_delta < 0:\n            raise ValueError(\"min_delta must be non-negative\")\n        self.patience = patience\n        self.min_delta = float(min_delta)\n        self.best_loss = None\n        self.counter = 0\n        self.stopped = False\n\n    def step(self, val_loss):\n        val_loss = float(val_loss)\n        if self.best_loss is None or val_loss < self.best_loss - self.min_delta:\n            self.best_loss = val_loss\n            self.counter = 0\n            return False\n        self.counter += 1\n        if self.counter >= self.patience:\n            self.stopped = True\n            return True\n        return False\n",
+  "explanation": "Early stopping halts training once validation loss stops improving by at least `min_delta` for `patience` consecutive evaluations, preventing overfitting while tolerating minor epoch-to-epoch noise."
+}

@@ -12,6 +12,8 @@
 
 > **Prerequisites:** [Module 00: Representation Learning & Latent Spaces](../00-representation-learning-and-latent-spaces/README.md), [Module 02: Variational Autoencoders & ELBO](../02-variational-autoencoders-elbo-and-reparameterization/README.md), [Module 06: Diffusion Models: Forward Noise Schedules](../06-diffusion-models-forward-noise-and-reverse-denoising/README.md), and [Track 02: ResNet Skip Connections](../../02-convolutional-neural-networks-and-vision/03-resnet-skip-connections-and-highway-gradients/README.md).  
 > **Estimated Reading Time:** 50 minutes  
+> **Hands-On Time:** 35-45 minutes  
+> **Compute Requirements:** CPU-only for 2D/MNIST DDPM & DDIM; single GPU recommended for U-Net image sampling  
 > **Target Audience:** Principal Systems Engineers, Generative Vision Researchers, and Foundation Model Deployment Engineers building high-speed diffusion inference pipelines and controllable text-to-image engines.
 >
 > [!IMPORTANT]
@@ -33,11 +35,31 @@ After this lecture you will be able to:
 > [!key]
 > DDPM trains a single time-conditioned U-Net with $\mathcal{L}_{\text{simple}}$, DDIM accelerates sampling via deterministic ODE steps, and Classifier-Free Guidance steers generation by extrapolating conditional vs. unconditional noise predictions.
 
-<!-- play: nn-vae-elbo-lab -->
+---
+
+## How it works
+
+At each reverse step, a shared U-Net `(B, C, H, W)` + timestep embedding `(B, d_t)` + optional condition `c` predicts noise $\epsilon_\theta$. With Classifier-Free Guidance (CFG), we run two passes—unconditional $\epsilon_{\emptyset}$ and conditional $\epsilon_c$—and extrapolate $\tilde{\epsilon} = \epsilon_{\emptyset} + s(\epsilon_c - \epsilon_{\emptyset})$ before taking a DDPM or fast DDIM step.
+
+```text
+x_t (B, C, H, W) ──┬──▶ U-Net(x_t, t, ∅) ──▶ ε_∅ ──┐
+                   └──▶ U-Net(x_t, t, c) ──▶ ε_c ──┴──▶ ε~ = ε_∅ + s(ε_c - ε_∅) ──▶ DDIM Step ──▶ x_{t-Δ}
+```
+
+### Numerical Walkthrough: Classifier-Free Guidance (CFG) Scale Comparison
+
+Suppose at a single pixel, the unconditional model predicts $\epsilon_{\emptyset} = 0.20$ and the conditional model (prompt `"red car"`) predicts $\epsilon_c = 0.60$, so the conditioning delta is $\Delta = \epsilon_c - \epsilon_{\emptyset} = +0.40$:
+- **$s = 1.0$ (standard conditional, no guidance):** $\tilde{\epsilon} = 0.20 + 1.0(0.40) = 0.60$. High diversity, weaker prompt adherence.
+- **$s = 3.0$ (balanced guidance):** $\tilde{\epsilon} = 0.20 + 3.0(0.40) = 1.40$. Strong prompt alignment without clipping.
+- **$s = 7.5$ (aggressive guidance):** $\tilde{\epsilon} = 0.20 + 7.5(0.40) = 3.20$. Maximum prompt adherence, but large magnitudes risk **color oversaturation** unless paired with dynamic thresholding.
+
+**Predict before you slide:** Before opening the interactive lab below, predict how increasing CFG scale $s$ affects sample fidelity/prompt adherence versus sample diversity.
+
+<!-- play: nn-diffusion-gan-lab -->
 
 ---
 
-## Executive Overview & Industry Context
+## Why this matters
 
 The initial breakthrough of Denoising Diffusion Probabilistic Models (DDPM; Ho et al., 2020) demonstrated unprecedented generative fidelity, eclipsing GANs on ImageNet. However, early production deployments hit two catastrophic engineering walls:
 1. **The Latency Wall (1,000 Sequential Steps):** Generating a single image required simulating all $T = 1,000$ sequential reverse Markov steps. In an enterprise serving environment, running 1,000 passes through a 900M-parameter U-Net took over 25 seconds per image on an NVIDIA A100 GPU—a latency profile completely untenable for real-time applications.
@@ -80,7 +102,7 @@ $$h_{\text{next}} = \text{Conv2}\left( \text{SiLU}\left( \text{GroupNorm}(h) + W
 
 ---
 
-## 2. Mathematical Formulations & Theoretical Foundations
+## The mathematics behind it
 
 ### 2.1 The DDPM Variational Bound and the Simplified L2 Loss
 
@@ -411,7 +433,7 @@ def hardened_ddim_sample_step(
 
 ---
 
-## 5. From-Scratch Production Implementation
+## Build it step by step
 
 ### Try It Live (Browser Python)
 
@@ -662,7 +684,7 @@ if __name__ == "__main__":
 
 ---
 
-## 6. Failure Modes, Edge Cases & Antipatterns
+## Common mistakes and debugging
 
 > [!pitfall]
 > Setting Classifier-Free Guidance scale too high (e.g., $s = 25.0$) pushes predicted $\hat{x}_0$ far outside $[-1, 1]$, causing severe color clipping and neon oversaturation unless mitigated with dynamic thresholding or moderate $s \in [5.0, 8.5]$.
@@ -698,7 +720,7 @@ eps_c, eps_u = torch.chunk(eps_both, 2, dim=0)
 
 ---
 
-## 7. Senior Technical Interview Questions & Model Answers
+## Interview practice
 
 ### Question 1: Derivation of the Simplified L2 Loss
 **Interviewer:** *"Derive why predicting the noise $\epsilon$ with mean squared error $\|\epsilon - \epsilon_\theta(x_t, t)\|^2$ is mathematically equivalent to predicting the posterior mean $\tilde{\mu}_t(x_t, x_0)$ in the variational bound."*
@@ -787,7 +809,10 @@ If a network is always trained with the prompt condition $c$ present ($p_{\text{
 
 ---
 
-## 8. Practical Exercises & Verification Drills
+## Check your understanding
+
+### Mini-Project Deliverable: Conditional DDPM + DDIM Sampler
+Build a standalone **Diffusion Mini-Project** (`ddpm_ddim_cfg.py`) that trains a class-conditional U-Net on MNIST/Fashion-MNIST with $10\%$ conditioning dropout, compares **DDPM (1,000 steps)** vs. **DDIM (25 steps)** wall-clock sampling speed, and saves side-by-side image grids for CFG scales $s \in \{1.0, 3.0, 7.5\}$.
 
 ### Drill 1: Manual Calculation of Classifier-Free Guidance Extrapolation
 At a specific spatial pixel location:
@@ -887,7 +912,7 @@ verify_ddim_invertibility()
 
 ---
 
-## Interview questions
+### Quick-Fire Interview Checks
 
 > [!interview]
 > How does DDIM reduce sampling from 1,000 steps to 20–50 steps without retraining the DDPM model?

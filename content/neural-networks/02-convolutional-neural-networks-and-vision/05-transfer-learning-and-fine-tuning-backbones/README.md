@@ -10,7 +10,7 @@
 > 4. **Unfrozen `BatchNorm2d` in `train()` mode explodes on small batches ($B \le 8$).** Corrupted batch statistics overwrite ImageNet running means and variances—use `FrozenBN` (`eval()` + `requires_grad_(False)`).
 > 5. **Layer-Wise Learning Rate Decay (LLRD) protects early filters.** Scaling learning rates by $\gamma^{L - l}$ lets the classification head adapt fast while keeping stem edge detectors stable.
 
-> **Estimated Reading Time:** 40-50 minutes  
+> **Estimated Time:** 30–35 min reading · 25 min hands-on · **Compute:** CPU-first (LP-FT, FrozenBN, LLRD, and Grad-CAM demos run on CPU; GPU speeds up full backbone fine-tuning)  
 > **Target Audience:** Computer vision engineers adapting pretrained ImageNet/CLIP backbones to domain-specific or data-scarce production tasks.
 
 This module is part of [Track 02: Convolutional Neural Networks & Vision](../README.md).
@@ -28,11 +28,9 @@ After this lecture you will be able to:
 > [!key]
 > Safe backbone adaptation requires aligning the classification head first (LP-FT), decaying learning rates toward early layers (LLRD), and freezing `BatchNorm2d` running statistics when target batch sizes are small.
 
-<!-- play: nn-conv-shape-lab -->
-
 ---
 
-### Executive Overview & Industry Context
+## Why this matters
 
 Transfer learning is the operational bedrock of production computer vision. Rather than training deep convolutional networks from random isotropic initialization, transfer learning adapts representations optimized over vast vision distributions—such as ImageNet-1k (1.28M images), ImageNet-22k (14.2M images), or weakly supervised web datasets (e.g., CLIP's 400M pairs).
 
@@ -61,7 +59,25 @@ Adapting a pretrained vision backbone to a specialized target distribution prese
 
 ---
 
-### Visual Feature Hierarchy & Theoretical Foundations
+## How it works
+
+Trace a pretrained ResNet-50 (`(B, 3, 224, 224)`) adapted to a 5-class imbalanced defect dataset with **LP-FT** and **LLRD**:
+
+1. **Backbone feature extraction (`(B, 3, 224, 224) -> (B, 2048, 7, 7) -> GAP (B, 2048)`):**
+   - Replace `fc` with `Linear(2048, 5)` -> output `shape (B, 5)`.
+   - **Stage 1 (Linear Probe):** Freeze backbone (`requires_grad=False`, `FrozenBN`), train only the `Linear(2048, 5)` head at `lr = 1e-3` until aligned.
+   - **Stage 2 (LLRD Fine-Tune):** Unfreeze deep stages with Layer-Wise LR Decay ($\gamma = 0.75$): `head = 3e-4`, `layer4 = 2.25e-4`, `layer3 = 1.69e-4`, keeping `BatchNorm2d` frozen if `B <= 8`.
+2. **Class imbalance, confusion-matrix analysis & Grad-CAM:**
+   - When one class is rare (<5% of samples), use class-weighted or Focal Loss and evaluate **per-class F1 / confusion matrix** instead of raw accuracy.
+   - Compute **Grad-CAM** ($\text{ReLU}(\sum_k \alpha_k A^k)$ on the `(2048, 7, 7)` feature map) to verify the fine-tuned model attends to the true object/lesion rather than spurious hospital watermarks or borders.
+
+**Predict before you slide:** Predict the spatial output shape of ResNet's `layer4` feature map when an input image is `224×224` vs. `448×448` (total stride `32`). Test your prediction in the interactive lab:
+
+<!-- play: nn-conv-shape-lab -->
+
+---
+
+## The mathematics behind it
 
 > [!model]
 > Think of a pretrained vision backbone like **a seasoned photographer learning medical radiology**: they already know how to focus, detect edges, and parse lighting (`stem` and `stage1-2`), so you only need to retrain their high-level diagnostic vocabulary (`stage4` and `head`) without scrambling their eyesight.
@@ -287,7 +303,7 @@ sequenceDiagram
 
 ---
 
-### Production Implementation from Scratch
+## Build it step by step
 
 The following complete, runnable PyTorch implementation provides a production-grade system for backbone adaptation:
 1. Modular Residual Vision Backbone with distinct semantic stages.
@@ -570,7 +586,7 @@ if __name__ == "__main__":
 
 ---
 
-### Failure Modes, Edge Cases & Antipatterns
+## Common mistakes and debugging
 
 > [!pitfall]
 > Leaving `BatchNorm2d` in `.train()` mode during fine-tuning with small micro-batches ($B \le 8$) replaces ImageNet's 1.28M-image running statistics with noisy batch estimates, causing sudden validation collapse.
@@ -643,7 +659,7 @@ Result:               All activations clipped at 0 by ReLU -> Downstream signal 
 
 ---
 
-### Senior Technical Interview Questions & Model Answers
+## Interview practice
 
 #### Question 1: Mathematical Foundations of Visual Domain Adaptation
 **Interviewer**: *"You are tasked with adapting an ImageNet-pretrained vision backbone to high-resolution satellite imagery (RGB + Near-Infrared). You only have 500 labeled satellite images. How do you formulate your transfer learning strategy? Discuss parameter dynamics, learning rates, and normalization behavior."*
@@ -791,6 +807,8 @@ Because the head is pre-aligned, initial gradients remain well-conditioned, prev
 
 ---
 
+## Check your understanding
+
 ### Try It Live (Browser Python)
 
 Run this pure-Python Layer-Wise Learning Rate Decay (LLRD) scheduler and two-stage LP-FT parameter group generator:
@@ -820,7 +838,7 @@ for phase_name, p in [("Stage 1: Linear Probe (LP)", "lp"), ("Stage 2: Fine-Tune
 
 ---
 
-## Interview questions
+### Quick Interview Checks
 
 > [!interview]
 > **Why does full fine-tuning with a randomly initialized classification head often perform worse out-of-distribution (OOD) than a simple linear probe?**  

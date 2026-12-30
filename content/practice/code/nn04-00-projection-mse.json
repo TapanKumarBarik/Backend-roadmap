@@ -1,0 +1,20 @@
+{
+  "title": "Linear Subspace Projection & Reconstruction MSE",
+  "topic": "ml",
+  "difficulty": "beginner",
+  "module": "neural-networks/04-autoencoders-vaes-gans-and-diffusion/00-representation-learning-and-latent-spaces/README.md",
+  "description": "Project a vector onto an orthonormal basis and measure its reconstruction mean squared error.",
+  "statement": "Implement `projection_mse(x, basis)`:\n\n- `x`: list of `D` floats.\n- `basis`: list of `K` orthonormal basis vectors, each of length `D` (`K <= D`).\n- Encode `z[k] = sum(basis[k][j] * x[j] for j in range(D))`.\n- Reconstruct `x_hat[j] = sum(z[k] * basis[k][j] for k in range(K))`.\n- Return `(x_hat, mse)` where `mse = sum((xj - xhj)**2 for xj, xhj in zip(x, x_hat)) / D`.\n\n**Example**\n\n```python\nprojection_mse([3.0, 4.0], [[1.0, 0.0]])   # ([3.0, 0.0], 8.0)\n```",
+  "starter": "def projection_mse(x, basis):\n    ...\n",
+  "tests": [
+    "x_hat, mse = projection_mse([3.0, 4.0], [[1.0, 0.0]])\nassert x_hat == [3.0, 0.0] and abs(mse - 8.0) < 1e-12",
+    "x_hat2, mse2 = projection_mse([3.0, 4.0], [[1.0, 0.0], [0.0, 1.0]])\nassert x_hat2 == [3.0, 4.0] and abs(mse2) < 1e-12",
+    "x_hat3, mse3 = projection_mse([1.0, 1.0], [[2 ** -0.5, 2 ** -0.5]])\nassert abs(mse3) < 1e-12 and abs(x_hat3[0] - 1.0) < 1e-12"
+  ],
+  "hints": [
+    "An undercomplete linear autoencoder with tied orthonormal weights `W` computes `x_hat = W^T (W x)`.",
+    "Divide the squared L2 residual by `len(x)` to get MSE."
+  ],
+  "solution": "def projection_mse(x, basis):\n    d = len(x)\n    z = [sum(bj * xj for bj, xj in zip(b, x)) for b in basis]\n    x_hat = [sum(zk * basis[k][j] for k, zk in enumerate(z)) for j in range(d)]\n    mse = sum((xj - xhj) ** 2 for xj, xhj in zip(x, x_hat)) / d\n    return x_hat, mse\n",
+  "explanation": "A linear autoencoder with MSE loss spans the same subspace as Principal Component Analysis (PCA); reconstruction error equals the energy discarded in orthogonal directions."
+}

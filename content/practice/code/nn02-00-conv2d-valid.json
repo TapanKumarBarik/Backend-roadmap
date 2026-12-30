@@ -1,0 +1,21 @@
+{
+  "title": "2D Valid Cross-Correlation / Convolution",
+  "topic": "ml",
+  "difficulty": "beginner",
+  "module": "neural-networks/02-convolutional-neural-networks-and-vision/00-images-as-tensors-convolutions-and-kernels/README.md",
+  "description": "Slide a 2D kernel over a 2D grayscale image (valid padding, stride 1) and return the feature map.",
+  "statement": "Implement `conv2d_valid(image, kernel)`:\n\n- `image`: 2D list of shape `[H, W]`.\n- `kernel`: 2D list of shape `[KH, KW]` with `KH <= H` and `KW <= W` (otherwise raise `ValueError`).\n- Compute the valid 2D cross-correlation (PyTorch `Conv2d` convention, no kernel flip) with stride 1 and no padding, returning a `[H - KH + 1, W - KW + 1]` list of lists of floats.\n\n**Example**\n\n```python\nimg = [[1, 2, 3], [4, 5, 6], [7, 8, 9]]\nker = [[1, 0], [0, -1]]\nconv2d_valid(img, ker)   # [[-4.0, -4.0], [-4.0, -4.0]]\n```",
+  "starter": "def conv2d_valid(image, kernel):\n    ...\n",
+  "tests": [
+    "img = [[1, 2, 3], [4, 5, 6], [7, 8, 9]]\nker = [[1, 0], [0, -1]]\nassert conv2d_valid(img, ker) == [[-4.0, -4.0], [-4.0, -4.0]]",
+    "assert conv2d_valid([[2, 3], [4, 5]], [[1, 1], [1, 1]]) == [[14.0]]",
+    "assert conv2d_valid([[1, 2, 3]], [[2, -1]]) == [[0.0, 1.0]]",
+    "try:\n    conv2d_valid([[1]], [[1, 2]])\n    assert False\nexcept ValueError:\n    pass"
+  ],
+  "hints": [
+    "Output height is `len(image) - len(kernel) + 1` and output width is `len(image[0]) - len(kernel[0]) + 1`.",
+    "At `(i, j)`, sum `image[i + ki][j + kj] * kernel[ki][kj]` over all kernel offsets."
+  ],
+  "solution": "def conv2d_valid(image, kernel):\n    h, w = len(image), len(image[0])\n    kh, kw = len(kernel), len(kernel[0])\n    if kh > h or kw > w:\n        raise ValueError(\"kernel cannot be larger than image\")\n    out = []\n    for i in range(h - kh + 1):\n        row = []\n        for j in range(w - kw + 1):\n            val = sum(\n                float(image[i + ki][j + kj]) * float(kernel[ki][kj])\n                for ki in range(kh)\n                for kj in range(kw)\n            )\n            row.append(val)\n        out.append(row)\n    return out\n",
+  "explanation": "Deep learning frameworks implement `Conv2d` as sliding-window dot products (cross-correlation) over spatial patches, shrinking each dimension by `kernel_size - 1` when no padding is applied."
+}

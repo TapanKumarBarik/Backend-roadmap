@@ -1,0 +1,20 @@
+{
+  "title": "1-Hop Mean Message Passing Layer",
+  "topic": "ml",
+  "difficulty": "beginner",
+  "module": "neural-networks/05-graph-neural-networks-and-vision-transformers/01-message-passing-neural-networks-mpnn/README.md",
+  "description": "Aggregate 1-hop neighbor features by mean and combine with self-features.",
+  "statement": "Implement `mean_message_passing(adj, features, include_self=False)`:\n\n- `adj`: `N x N` binary adjacency matrix.\n- `features`: `N x F` node feature matrix.\n- For each node `i`, collect neighbors `j` where `adj[i][j] != 0` (plus `i` itself if `include_self=True` and `adj[i][i] == 0`).\n- If node `i` has neighbors, its aggregated vector is the elementwise mean of its neighbors' feature vectors; if isolated (0 neighbors), it is `[0.0] * F`.\n- Return the `N x F` aggregated matrix.\n\n**Example**\n\n```python\nmean_message_passing([[0, 1, 1], [1, 0, 0], [1, 0, 0]], [[2.0], [4.0], [6.0]])\n# [[5.0], [2.0], [2.0]]\n```",
+  "starter": "def mean_message_passing(adj, features, include_self=False):\n    ...\n",
+  "tests": [
+    "assert mean_message_passing([[0, 1, 1], [1, 0, 0], [1, 0, 0]], [[2.0], [4.0], [6.0]]) == [[5.0], [2.0], [2.0]]",
+    "assert mean_message_passing([[0, 1], [1, 0]], [[2.0], [4.0]], include_self=True) == [[3.0], [3.0]]",
+    "assert mean_message_passing([[0, 0], [0, 0]], [[1.0, 2.0], [3.0, 4.0]]) == [[0.0, 0.0], [0.0, 0.0]]"
+  ],
+  "hints": [
+    "Find `nbrs = [j for j in range(n) if adj[i][j] != 0 or (include_self and j == i)]`.",
+    "Average `features[j][f]` over `j in nbrs` for each feature `f`."
+  ],
+  "solution": "def mean_message_passing(adj, features, include_self=False):\n    n = len(adj)\n    f_dim = len(features[0])\n    out = []\n    for i in range(n):\n        nbrs = [j for j in range(n) if adj[i][j] != 0 or (include_self and j == i)]\n        if not nbrs:\n            out.append([0.0] * f_dim)\n        else:\n            k = len(nbrs)\n            out.append([sum(float(features[j][f]) for j in nbrs) / k for f in range(f_dim)])\n    return out\n",
+  "explanation": "Mean aggregation is permutation-invariant over a node's neighborhood, letting GNNs handle graphs with arbitrary node degrees."
+}

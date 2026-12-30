@@ -10,7 +10,7 @@
 > 4. **Inverted Residuals invert ResNet's bottleneck.** MobileNetV2 expands narrow channels ($C \to tC$) for the depthwise $3 \times 3$ conv, then projects back to $C$ with skip connections linking the *thin* bottlenecks.
 > 5. **ConvNeXt modernizes ResNet using ViT macro-design.** $7 \times 7$ depthwise kernels, `LayerNorm`, `GELU`, fewer activations, and a `4x` inverted bottleneck match Vision Transformers using pure convolutions.
 
-> **Estimated Reading Time:** 45-55 minutes  
+> **Estimated Time:** 35–40 min reading · 20 min hands-on · **Compute:** CPU-first (MobileNet/ConvNeXt blocks and FLOPs/MACs profilers run on CPU)  
 > **Target Audience:** Edge AI systems engineers, mobile perception architects, and deep learning researchers designing hardware-efficient computer vision models for resource-constrained environments.
 
 This module is part of [Track 02: Convolutional Neural Networks & Vision](../README.md).
@@ -28,11 +28,9 @@ After this lecture you will be able to:
 > [!key]
 > Depthwise separable convolutions and inverted linear bottlenecks slash parameters and FLOPs by ~8–9x, while ConvNeXt proves that modernizing CNN blocks with $7 \times 7$ depthwise kernels, `LayerNorm`, and `GELU` matches Vision Transformers.
 
-<!-- play: nn-conv-shape-lab -->
-
 ---
 
-## Executive Overview & Industry Context
+## Why this matters
 
 For the first decade of the deep learning boom, vision model development prioritized a single metric: **Top-1 accuracy on ImageNet**. This pursuit spawned massive architectures—VGG-19 ($143\text{M}$ parameters), ResNet-152 ($60\text{M}$ parameters, $11.5\text{ GFLOPs}$), and AmoebaNet ($550\text{M}$ parameters)—designed for multi-GPU cloud datacenters with unrestricted kilowatt power budgets.
 
@@ -58,6 +56,24 @@ flowchart TD
 Critically, systems engineers quickly discovered that **FLOP count is a poor proxy for real-world latency**. A model with $50\%$ fewer FLOPs can run *slower* on a smartphone GPU than a standard ResNet if its architecture is memory-bandwidth bound or generates excessive memory allocations.
 
 This module explores the modern science of convolutional network efficiency. We analyze the Roofline model and Memory Access Cost (MAC), derive the exact mathematical FLOP reductions of Depthwise Separable Convolutions, examine the manifold preservation theory of Linear Bottlenecks, trace the modernization of CNNs into ConvNeXt, and build production-grade modules from first principles in PyTorch.
+
+---
+
+## How it works
+
+Compare a standard `3×3` convolution (`32 -> 64` channels) against a **Depthwise Separable** block on a `1×32×16×16` tensor:
+
+1. **Standard `Conv2d(32, 64, 3, padding=1)`:**
+   - Output `shape (1, 64, 16, 16)`.
+   - Weights: `3 × 3 × 32 × 64 = 18,432` parameters.
+2. **Depthwise Separable (`Depthwise 3×3` + `Pointwise 1×1`):**
+   - **Depthwise (`groups=32`):** Each of the 32 channels gets its own `3×3` filter (`shape (1, 32, 16, 16) -> (1, 32, 16, 16)`), costing `3 × 3 × 32 = 288` weights.
+   - **Pointwise (`1×1`):** Mixes the 32 channels into 64 (`shape (1, 32, 16, 16) -> (1, 64, 16, 16)`), costing `1 × 1 × 32 × 64 = 2,048` weights.
+   - **Total:** `288 + 2,048 = 2,336` weights (**7.9× fewer parameters & FLOPs**; ratio $\frac{1}{64} + \frac{1}{9} = 0.1267$).
+
+**Predict before you slide:** Predict how stacking `3×3` depthwise layers with `2×2` pooling expands the receptive field while keeping parameters low. Test your prediction in the interactive lab:
+
+<!-- play: nn-pooling-receptive-lab -->
 
 ---
 
@@ -286,7 +302,7 @@ flowchart TD
 
 ---
 
-## 5. From-Scratch Production Implementation
+## Build it step by step
 
 Below is a complete, production-grade PyTorch implementation containing:
 1. `DepthwiseSeparableConv2d` (MobileNetV1 building block).
@@ -630,7 +646,7 @@ SoC power draw dropped from $6.8\text{ W}$ to **$1.9\text{ W}$**, eliminating th
 
 ---
 
-## 7. Failure Modes, Edge Cases & Antipatterns
+## Common mistakes and debugging
 
 > [!pitfall]
 > Placing `ReLU` after the narrow $1 \times 1$ compression projection in an Inverted Residual block collapses the low-dimensional feature manifold; always keep the bottleneck projection linear.
@@ -665,7 +681,7 @@ Standard `nn.LayerNorm` in PyTorch assumes the normalization axis is the final d
 
 ---
 
-## 8. Senior Technical Interview Questions & Model Answers
+## Interview practice
 
 ### Question 1: Algorithmic Efficiency & Factorization
 **Interviewer:** *"Derive the exact theoretical FLOP reduction ratio achieved by replacing a standard $5 \times 5$ convolution with a depthwise separable $5 \times 5$ convolution. For an input and output channel depth of $C = 128$, what is the percentage reduction in FLOPs?"*
@@ -781,6 +797,8 @@ $$\text{Total} = 6,528 + 2,112 + 12,416 = \mathbf{21,056\text{ parameters}}$$
 
 ---
 
+## Check your understanding
+
 ### Try It Live (Browser Python)
 
 Run this pure-Python efficiency calculator comparing **Standard $3 \times 3$ Conv**, **Depthwise Separable Conv**, and **MobileNetV2 Inverted Residual** MACs and parameters:
@@ -810,7 +828,7 @@ compare_conv_blocks(56, 56, 64, 128, k=3, expand=6)
 
 ---
 
-## Interview questions
+### Quick Interview Checks
 
 > [!interview]
 > **Why can a Depthwise Separable Convolution with 8x fewer FLOPs still run slower than a standard $3 \times 3$ convolution on a GPU?**  

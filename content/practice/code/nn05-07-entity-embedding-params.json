@@ -1,0 +1,19 @@
+{
+  "title": "Tabular Entity Embedding Parameter Counter",
+  "topic": "ml",
+  "difficulty": "beginner",
+  "module": "neural-networks/05-graph-neural-networks-and-vision-transformers/07-tabular-deep-learning-entity-embeddings-and-ft-transformer/README.md",
+  "description": "Compute embedding dimensions and total parameter count for categorical tabular features.",
+  "statement": "Implement `entity_embedding_params(cardinalities, max_dim=50)`:\n\n- `cardinalities`: list of positive integers (number of categories per categorical column).\n- Using the standard heuristic `dim_i = min(max_dim, (c_i + 1) // 2)`, each column needs `c_i * dim_i` parameters.\n- Return `(dims_list, total_params)`.\n\n**Example**\n\n```python\nentity_embedding_params([7, 200], max_dim=50)   # ([4, 50], 10028)\n```",
+  "starter": "def entity_embedding_params(cardinalities, max_dim=50):\n    ...\n",
+  "tests": [
+    "assert entity_embedding_params([7, 200], max_dim=50) == ([4, 50], 10028)",
+    "assert entity_embedding_params([2, 3], max_dim=50) == ([1, 2], 8)",
+    "assert entity_embedding_params([], max_dim=50) == ([], 0)"
+  ],
+  "hints": [
+    "Compute `d = min(max_dim, (c + 1) // 2)` for each cardinality `c`."
+  ],
+  "solution": "def entity_embedding_params(cardinalities, max_dim=50):\n    dims = [min(max_dim, (c + 1) // 2) for c in cardinalities]\n    total = sum(c * d for c, d in zip(cardinalities, dims))\n    return dims, total\n",
+  "explanation": "Entity embeddings map high-cardinality categorical columns into compact dense vectors, capturing semantic similarity far more efficiently than sparse one-hot encodings."
+}

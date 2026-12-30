@@ -1,0 +1,20 @@
+{
+  "title": "Vision Transformer (ViT) Patchify Dimensions",
+  "topic": "ml",
+  "difficulty": "beginner",
+  "module": "neural-networks/05-graph-neural-networks-and-vision-transformers/05-vision-transformers-vit-patch-embeddings/README.md",
+  "description": "Compute patch count, sequence length (with optional [CLS] token), and flattened patch dimension.",
+  "statement": "Implement `vit_sequence_stats(image_h, image_w, patch_size, channels=3, include_cls=True)`:\n\n- `image_h`, `image_w`, `patch_size`, `channels`: positive integers.\n- Raise `ValueError` if `image_h % patch_size != 0` or `image_w % patch_size != 0`, or if any dimension is `<= 0`.\n- `num_patches = (image_h // patch_size) * (image_w // patch_size)`.\n- `seq_len = num_patches + (1 if include_cls else 0)`.\n- `patch_dim = channels * patch_size * patch_size`.\n- Return `(num_patches, seq_len, patch_dim)`.\n\n**Example**\n\n```python\nvit_sequence_stats(224, 224, 16, channels=3, include_cls=True)   # (196, 197, 768)\n```",
+  "starter": "def vit_sequence_stats(image_h, image_w, patch_size, channels=3, include_cls=True):\n    ...\n",
+  "tests": [
+    "assert vit_sequence_stats(224, 224, 16, channels=3, include_cls=True) == (196, 197, 768)",
+    "assert vit_sequence_stats(224, 224, 16, channels=3, include_cls=False) == (196, 196, 768)",
+    "assert vit_sequence_stats(32, 64, 8, channels=1, include_cls=True) == (32, 33, 64)",
+    "try:\n    vit_sequence_stats(224, 224, 15)\n    assert False\nexcept ValueError:\n    pass"
+  ],
+  "hints": [
+    "Check `image_h % patch_size == 0` and `image_w % patch_size == 0`."
+  ],
+  "solution": "def vit_sequence_stats(image_h, image_w, patch_size, channels=3, include_cls=True):\n    if min(image_h, image_w, patch_size, channels) <= 0:\n        raise ValueError(\"all dimensions must be positive\")\n    if image_h % patch_size != 0 or image_w % patch_size != 0:\n        raise ValueError(\"image dimensions must be divisible by patch_size\")\n    num_patches = (image_h // patch_size) * (image_w // patch_size)\n    seq_len = num_patches + (1 if include_cls else 0)\n    patch_dim = channels * patch_size * patch_size\n    return num_patches, seq_len, patch_dim\n",
+  "explanation": "ViT turns a 2D image into a 1D sequence of `P^2 * C` flattened patches, prepending a learnable `[CLS]` token for classification—giving ViT-B/16 its classic 197-token sequence at 224x224."
+}

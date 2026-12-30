@@ -11,6 +11,7 @@
 > 5. **Linear vs. square-root batch scaling.** When scaling batch size by $k$, SGD typically scales $\eta$ linearly ($k \cdot \eta$), whereas AdamW scales closer to $\sqrt{k} \cdot \eta$ with mandatory warmup.
 
 > **Prerequisites:** Multivariable calculus, optimization theory (loss landscapes, local vs. global minima, saddle points), and familiarity with first-order gradient optimizers (SGD, AdamW).  
+> **Estimated Time:** 25–30 min reading · 20 min hands-on · **Compute:** CPU-only (all examples run on a standard CPU; no GPU required)  
 > **Target Audience:** Senior ML infrastructure engineers, deep learning researchers, and performance architects scaling distributed training runs across large GPU clusters.
 
 ## Roadmap
@@ -26,11 +27,9 @@ After this lecture you will be able to:
 > [!key]
 > Specify warmup in absolute optimization steps to calibrate early gradient statistics, decay smoothly with Cosine Annealing to a non-zero $\eta_{\min}$, and pair `SequentialLR` with step-level updates.
 
-<!-- play: nn-init-gradient-lab -->
-
 ---
 
-## Executive Overview & Industry Context
+## Why this matters
 
 The learning rate $\eta$ is universally acknowledged as the single most consequential hyperparameter in deep learning optimization. It controls the magnitude of the displacement vector $\Delta \theta = -\eta \mathbf{u}_t$ in parameter space.
 
@@ -59,7 +58,22 @@ Over the past decade, empirical and theoretical advances have transformed learni
 
 ---
 
-## Mathematical Formulations & Theoretical Foundations
+## How it works
+
+Trace a 1,000-step training run with peak learning rate $\eta_{\max} = 10^{-3}$, minimum $\eta_{\min} = 10^{-5}$, and a `100`-step linear warmup:
+
+1. **Warmup phase (`step = 0..100`):** Learning rate ramps linearly: $\eta_t = \eta_{\max} \cdot \frac{t}{100}$. At `step = 1`, $\eta_1 = 10^{-5}$ (tiny, safe while Adam's $v_t$ stabilizes); at `step = 50`, $\eta_{50} = 5 \times 10^{-4}$; at `step = 100`, $\eta_{100} = 10^{-3}$.
+2. **Cosine decay phase (`step = 100..1000`, $T_{\text{decay}} = 900$):** Progress $p = (t - 100)/900 \in [0, 1]$:
+   - At `step = 550` ($p = 0.5$): $\eta = 10^{-5} + \frac{1}{2}(10^{-3} - 10^{-5})(1 + \cos(\pi \cdot 0.5)) = 5.05 \times 10^{-4}$.
+   - At `step = 1000` ($p = 1.0$): $\eta = 10^{-5} + 0 = 10^{-5}$ (never hits zero, so final steps can still refine weights).
+
+**Predict before you slide:** Predict whether a high constant learning rate or a decayed/adaptive schedule reaches a lower loss on a narrow ravine without oscillating. Test your prediction in the interactive optimizer lab:
+
+<!-- play: nn-optimizer-race-lab -->
+
+---
+
+## The mathematics behind it
 
 ### 1. Landscape Exploration, Noise Scale, and Flat vs. Sharp Minima
 
@@ -279,7 +293,7 @@ $$\Delta \theta \approx -\frac{\eta}{1 - \beta} g_t$$
 
 ---
 
-## Production Implementation from Scratch
+## Build it step by step
 
 Below is a complete, publication-grade implementation featuring:
 1. `ProductionLRScheduler`: A unified NumPy scheduler implementing Linear Warmup, Cosine Annealing, Step Decay, and the 1Cycle Policy with inverted momentum tracking.
@@ -460,7 +474,7 @@ if __name__ == "__main__":
 
 ---
 
-## Failure Modes, Edge Cases & Antipatterns
+## Common mistakes and debugging
 
 ### 1. Scaling Distributed Batch Size Without Adjusting Warmup Duration
 When scaling batch size from $B_1 = 512$ to $B_2 = 32,768$ (a $64\times$ increase), practitioners frequently scale the peak learning rate by $\sqrt{64} = 8\times$ or $64\times$, but **leave the warmup period unchanged in epochs**.
@@ -563,7 +577,7 @@ flowchart TD
 
 ---
 
-## Senior Technical Interview Questions & Model Answers
+## Interview practice
 
 ### Question 1: Mathematical Proof of the Linear Scaling Rule
 **Interviewer:** *"Derive Goyal et al.'s Linear Scaling Rule for large-batch training. Under what exact mathematical assumptions does the linear rule hold, and why does it break down for extreme batch sizes ($B > 64k$)?"*
@@ -714,6 +728,8 @@ The $\eta_t$ term cancels out in the ratio. If one were to keep weight decay con
 > - [ ] Call `scheduler.step()` per optimizer step (not per epoch) for Warmup/Cosine/1Cycle
 > - [ ] Save and restore `scheduler.state_dict()` in every training checkpoint
 
+## Check your understanding
+
 ### Try It Live (Browser Python)
 
 Run this pure-Python implementation of Linear Warmup + Cosine Annealing (with $\eta_{\min} = 0.05 \eta_{\max}$) and inspect the learning rate curve across key training milestones:
@@ -740,7 +756,7 @@ for s in [1, 250, 500, 1000, 2500, 5000, 7500, 9000, 10000]:
 
 ---
 
-## Interview questions
+### Quick Interview Checks
 
 > [!interview]
 > **Why does omitting learning rate warmup at large batch sizes (e.g., 32,768) cause immediate divergence in Transformers?**  

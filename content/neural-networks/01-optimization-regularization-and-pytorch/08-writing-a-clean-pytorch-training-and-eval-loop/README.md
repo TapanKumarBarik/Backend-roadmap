@@ -11,7 +11,7 @@
 > 5. **Atomic checkpointing prevents preemption corruption.** Write state (`model`, `optimizer`, `scheduler`, `scaler`, `step`) to a `.tmp` file, `fsync`, and `os.replace()` atomically.
 
 > **Prerequisites:** [Module 07: PyTorch nn.Module Architecture, Custom Datasets, High-Throughput DataLoaders, and Worker Multiprocessing](../07-nn-module-datasets-dataloaders-and-transforms/README.md)  
-> **Estimated Reading Time:** 45-55 minutes  
+> **Estimated Time:** 35–40 min reading · 25 min hands-on · **Compute:** CPU-first (runs end-to-end on CPU; AMP/GradScaler paths activate automatically when a CUDA GPU is available)  
 > **Target Audience:** Senior ML Infrastructure Engineers, Distributed Training Architects, and Staff MLOps Engineers.
 
 ## Roadmap
@@ -27,11 +27,9 @@ After this lecture you will be able to:
 > [!key]
 > A production training loop enforces strict step ordering—`loss / K` accumulation, `scaler.unscale_` before gradient clipping, overflow-guarded `scheduler.step()`, `inference_mode()` evaluation, and atomic checkpointing.
 
-<!-- play: nn-init-gradient-lab -->
-
 ---
 
-## Executive Overview & Industry Context
+## Why this matters
 
 In academic tutorials, a PyTorch training loop is often reduced to five lines of code:
 ```python
@@ -50,6 +48,28 @@ In production, running this naive loop on high-end accelerator clusters (e.g., N
 5. **Fault-Tolerant Atomic Checkpointing:** Surviving node preemptions and hardware failures without corrupting checkpoint files.
 
 A single flaw in any of these components can silently destroy weeks of compute. This module presents the mathematical theory, architectural patterns, and a complete, publication-grade `ProductionTrainer` implementation designed for high-availability enterprise environments.
+
+> [!NOTE]
+> **Digit Recognition Flagship Project (Stages 4–6 of 8):** This module continues the flagship project started in [Track 00, Module 09 (`00/09`)](../../00-perceptrons-mlps-and-backpropagation/09-capstone-mlp-from-scratch-in-numpy/README.md) (Stages 1–3 in NumPy). Here you port the `load_digits` classifier into a clean PyTorch `ProductionTrainer` with **Stage 4** (CPU-first/GPU device & deterministic seeding), **Stage 5** (atomic checkpoint save/resume), and **Stage 6** (train/validation learning-curve plotting and diagnostics). You will upgrade it to a spatial CNN in [Track 02, Module 02](../../02-convolutional-neural-networks-and-vision/02-classic-cnns-lenet-alexnet-vgg/README.md) (Stages 7–8).
+
+---
+
+## How it works
+
+Trace one gradient-accumulated update (`K = 2` microbatches of `batch_size = 4`, global batch `8`) with deterministic seeding and CPU-first execution:
+
+1. **CPU-first vs. GPU & deterministic seeds:**
+   - `device = torch.device("cuda" if torch.cuda.is_available() else "cpu")`; enable `torch.amp.autocast("cuda")` only when `device.type == "cuda"` (CPU runs cleanly in `float32`).
+   - Fix `torch.manual_seed(42)`, `np.random.seed(42)`, and `torch.backends.cudnn.deterministic = True` so loss curves are reproducible across runs.
+2. **Microbatch accumulation (`shape (4, 64) -> (4, 10)` logits):**
+   - Microbatch 1: `loss_1 = 2.30`, call `(loss_1 / 2).backward()` -> accumulates `0.5 * grad_1`.
+   - Microbatch 2: `loss_2 = 2.10`, call `(loss_2 / 2).backward()` -> accumulates `0.5 * (grad_1 + grad_2)`, matching a single `batch_size = 8` step!
+   - Then `scaler.unscale_(opt)` -> `clip_grad_norm_(model.parameters(), 1.0)` -> `scaler.step(opt)` -> `scaler.update()` -> `scheduler.step()` (only if `scale_after >= scale_before`).
+3. **Checkpointing & learning curves:** Save `{model, optimizer, scheduler, scaler, epoch, rng_state}` atomically via `.tmp` + `os.replace()` so preempted runs resume cleanly, and plot `train_loss` vs. `val_loss` per epoch to spot underfitting (both high), overfitting (train falls while val rises), or LR bounce (spiking curves).
+
+**Predict before you slide:** Predict how gradient norm and activation stability behave across depth before clipping or normalization kicks in. Test your prediction in the interactive lab:
+
+<!-- play: nn-init-gradient-lab -->
 
 ---
 
@@ -272,7 +292,7 @@ sequenceDiagram
 
 ---
 
-## 4. Production Implementation: Enterprise `ProductionTrainer`
+## Build it step by step: Enterprise `ProductionTrainer`
 
 Below is an industrial-strength, publication-grade `ProductionTrainer` implementation supporting:
 - Automatic Mixed Precision (`autocast` + `GradScaler`).
@@ -540,7 +560,7 @@ if __name__ == "__main__":
 
 ---
 
-## 5. Failure Modes, Edge Cases & Antipatterns
+## Common mistakes and debugging
 
 ### 1. Stepping the Scheduler on Skipped Optimizer Steps
 
@@ -674,7 +694,7 @@ However, because `scheduler.step()` was invoked unconditionally:
 
 ---
 
-## 7. Senior Technical Interview Questions & Model Answers
+## Interview practice
 
 ### Question 1: Explain why `optimizer.zero_grad(set_to_none=True)` improves performance and lowers peak VRAM usage compared to `zero_grad()`.
 
@@ -822,6 +842,8 @@ If you fail to divide by $K$, the accumulated gradient will be $K$ times larger 
 > - [ ] Save `model`, `optimizer`, `scheduler`, `scaler`, `epoch/step`, and RNG states atomically via temp file + `os.replace()`
 > - [ ] Use `bfloat16` on Ampere/Hopper GPUs when supported to eliminate FP16 `GradScaler` overhead
 
+## Check your understanding
+
 ### Try It Live (Browser Python)
 
 Run this pure-Python state machine simulating $K$-step gradient accumulation, dynamic `GradScaler` overflow detection, and overflow-guarded LR scheduler stepping:
@@ -869,7 +891,7 @@ for idx, raw_loss in enumerate(micro_losses, 1):
 
 ---
 
-## Interview questions
+### Quick Interview Checks
 
 > [!interview]
 > **Why is `optimizer.zero_grad(set_to_none=True)` faster and more memory-efficient than `optimizer.zero_grad()`?**  

@@ -12,6 +12,8 @@
 
 > **Prerequisites:** [Module 00](../00-sequence-modeling-many-to-one-and-seq2seq/README.md) through [Module 07](../07-self-attention-bridge-to-transformers/README.md), [Track 00](../../00-perceptrons-mlps-and-backpropagation/README.md), [Track 01](../../01-optimization-regularization-and-pytorch/README.md).  
 > **Estimated Reading Time:** 55-65 minutes  
+> **Hands-On Time:** 60-90 minutes  
+> **Compute Requirements:** CPU-only for small Char-LM/CRF smoke tests; single GPU recommended for full-corpus training  
 > **Target Audience:** Principal AI Systems Engineers, Senior ML Infrastructure Engineers, and Production NLP Architects synthesizing the entire sequence modeling track into end-to-end generative and discriminative production systems.
 
 This module is the capstone of [Track 03: Recurrent Networks & Sequence Models](../README.md).
@@ -29,11 +31,31 @@ After this lecture you will be able to:
 > [!key]
 > Generative sequence modeling controls uncertainty at decoding time via temperature and Top-$p$ nucleus sampling, while discriminative sequence tagging enforces structural grammar via a BiLSTM-CRF transition matrix and Viterbi dynamic programming.
 
-<!-- play: nn-rnn-gate-lab -->
+---
+
+## How it works
+
+This capstone pairs two sequence pipelines: an autoregressive Char-LM `(B, T) -> (B, T, |V|)` trained with Teacher Forcing, and a BiLSTM-CRF tagger `(B, T, D) -> emissions (B, T, K) + transitions (K, K)` decoded with Viterbi.
+
+```text
+System 1 (Char-LM):  Char IDs (B, T) ──▶ LSTM (B, T, H) ──▶ Logits (B, T, |V|) ──▶ Greedy / Beam / Top-p
+System 2 (BiLSTM-CRF): Tokens (B, T) ──▶ BiLSTM (B, T, 2H) ──▶ Emissions (B, T, K) + A (K, K) ──▶ Viterbi Path
+```
+
+### Numerical Walkthrough: Greedy vs. Beam vs. Top-$p$ Nucleus & Exposure Bias
+
+Suppose at step $t$, our Char-LM outputs sorted next-token probabilities `[("e", 0.50), ("a", 0.30), ("o", 0.15), ("z", 0.05)]`:
+1. **Greedy Decoding:** Always picks `"e"` (`0.50`). Deterministic, but if `"e"` leads to a dead end at $t+2$, it cannot backtrack; under **exposure bias** (trained with Teacher Forcing on ground-truth $y_{<t}^*$), one greedy mistake compounds into repetitive loops.
+2. **Beam Search ($k=2$):** Keeps both `"e"` (`log 0.50 = -0.693`) and `"a"` (`log 0.30 = -1.204`). If `"a"` + `"t"` (`0.80`) scores `-0.693 + log(0.10) = -2.996` vs. `-1.204 + log(0.80) = -1.427`, Beam Search recovers the globally higher-probability `"at"` sequence.
+3. **Top-$p$ (Nucleus, $p = 0.85$):** Cumulative sum reaches `0.50 + 0.30 + 0.15 = 0.95 >= 0.85` at `"o"`, truncating `"z"` (`0.05`) and renormalizing `[0.50/0.95, 0.30/0.95, 0.15/0.95] = [0.526, 0.316, 0.158]` for diverse, coherent sampling.
+
+**Predict before you slide:** Before opening the interactive lab below, predict how gating + attention shorten the effective credit-assignment path across a 60-character sequence compared to an ungated RNN.
+
+<!-- play: nn-lstm-attention-lab -->
 
 ---
 
-## Executive Overview & Architectural Scope
+## Why this matters
 
 This capstone module synthesizes all the architectural, mathematical, and algorithmic principles mastered across Track 03 into two production-grade, end-to-end sequential systems implemented from first principles in PyTorch:
 
@@ -62,7 +84,7 @@ flowchart TD
 
 ---
 
-## 1. Deep Mathematical Mental Model & Theoretical Foundations
+## The mathematics behind it
 
 ### 1.1 Autoregressive Character Language Modeling
 
@@ -302,7 +324,7 @@ flowchart TD
 
 ---
 
-## 4. Production-Grade PyTorch Implementation
+## Build it step by step
 
 ### Try It Live (Browser Python)
 
@@ -663,7 +685,7 @@ if __name__ == "__main__":
 
 ---
 
-## 5. Senior Technical Interview Questions & Model Answers
+## Interview practice
 
 ### Question 1: How does Temperature Scaling $\tau$ alter the entropy of the Softmax distribution? Derive the limits as $\tau \to 0$ and $\tau \to \infty$.
 <details>
@@ -800,11 +822,31 @@ Character-level models are preferred in domains with noisy inputs, spelling erro
 
 ---
 
-## 6. Practical Exercises & Self-Assessment Drills
+## Check your understanding
 
 1. **Perplexity Benchmark:** Train `CharAutoregressiveLM` on a sample of English prose (e.g., Shakespeare or Wikipedia). Evaluate perplexity after epoch 1 versus epoch 10. Verify that test perplexity drops below $4.0$.
 2. **CRF Loss Backward Pass:** Implement the forward algorithm to compute the log partition function $\log Z(\mathbf{X}) = \log \sum_{\mathbf{y}'} \exp(\text{Score}(\mathbf{X}, \mathbf{y}'))$ in PyTorch. Train the BiLSTM-CRF using exact negative log-likelihood loss $\mathcal{L} = \log Z(\mathbf{X}) - \text{Score}(\mathbf{X}, \mathbf{y}^*)$.
 3. **Nucleus vs Temperature Ablation:** Generate 100 text samples with `temperature=1.2, top_p=1.0` (high temp, no nucleus) versus `temperature=1.2, top_p=0.85` (high temp with nucleus). Measure the percentage of out-of-vocabulary or unparseable words generated under each regime.
+
+### Deliverables, Baseline & 7-Part Evaluation Rubric
+
+**Required Deliverables:**
+1. `char_lm.py` — Trained `CharAutoregressiveLM` with Truncated BPTT (`.detach()` + `clip_grad_norm_`) and greedy, beam, and Top-$p$ nucleus decoders.
+2. `bilstm_crf.py` — `BiLSTMCRF` with log-space forward partition loss and $\mathcal{O}(T \cdot K^2)$ Viterbi decoder.
+3. `eval_report.md` — Perplexity curves, decoding ablation table (greedy vs. beam vs. Top-$p$), and NER span-level F1 + illegal-BIO-transition count (`0` required for CRF).
+
+**Reference Baseline:**
+- Char-LM test Perplexity `< 4.0` on held-out prose; BiLSTM-CRF illegal BIO transitions `0%` (vs. `> 0%` on unconstrained Softmax baseline).
+
+| Criterion | Weight | What Passing Looks Like |
+|---|---|---|
+| **1. Problem Framing & Data Pipeline** | **15%** | Clean character vocab / BIO tagger tokenization, padding masks, and zero train/val leakage |
+| **2. Core Model Architecture** | **25%** | Correct `CharAutoregressiveLM` + `BiLSTMCRF` tensor shapes and emission/transition separation |
+| **3. Training Loop & Stability** | **20%** | `.detach()` in Truncated BPTT, `clip_grad_norm_`, and numerically stable `logsumexp` CRF loss |
+| **4. Decoding & Inference Logic** | **15%** | Working greedy, beam/Top-$p$ sampling, and $\mathcal{O}(T \cdot K^2)$ Viterbi backtracking |
+| **5. Quantitative Evaluation & Baselines** | **10%** | Perplexity $< 4.0$ and CRF F1 + `0` illegal BIO transitions vs. unconstrained Softmax |
+| **6. Ablation & Error Analysis** | **10%** | Measured temperature/Top-$p$ diversity vs. coherence trade-off and exposure-bias examples |
+| **7. Code Quality & Reproducibility** | **5%** | Fixed random seeds, deterministic eval mode, and runnable smoke tests |
 
 ---
 
@@ -828,7 +870,7 @@ Character-level models are preferred in domains with noisy inputs, spelling erro
 
 ---
 
-## Interview questions
+### Quick-Fire Interview Checks
 
 > [!interview]
 > How do Temperature, Top-$k$, and Top-$p$ (Nucleus) sampling differ, and why is Top-$p$ usually preferred over fixed Top-$k$?

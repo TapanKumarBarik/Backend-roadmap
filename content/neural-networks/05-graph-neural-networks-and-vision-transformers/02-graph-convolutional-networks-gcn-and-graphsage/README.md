@@ -1,7 +1,7 @@
 # Graph Convolutional Networks (GCN) and GraphSAGE
 
 <!-- hero: hld -->
-**Track 05: Graph Neural Networks & Vision Transformers · Lesson 3 of 9** · Prerequisites: Module 00 (Graphs as ML Data), Module 01 (MPNN), and Track 02 (CNNs & Vision)
+**Track 05 · Part A (Graph Neural Networks) · Lesson 3 of 9** · Prerequisites: Module 00 (Graphs as ML Data), Module 01 (MPNN), and Track 02 (CNNs & Vision)
 
 > [!sixty]
 > 1. **Kipf-Welling GCN is a 1st-order spectral approximation.** Truncating Chebyshev polynomials at $K=1$ collapses $\mathcal{O}(N^3)$ spectral eigendecomposition into localized $\mathcal{O}(M)$ message passing.
@@ -10,7 +10,7 @@
 > 4. **GraphSAGE enables inductive mini-batching.** Sampling a fixed fanout $S_l$ per hop bounds compute to $\mathcal{O}(B \prod S_l)$ and generalizes to unseen nodes via learned aggregators.
 > 5. **Concatenation acts as a learned skip connection.** Combining $[\mathbf{h}_v^{(l-1)} \parallel \mathbf{h}_{\mathcal{N}(v)}^{(l)}]$ lets GraphSAGE separate self-identity from neighbor context.
 > **Prerequisites:** [Module 00: Graphs as ML Data](../00-graphs-as-ml-data-molecules-social-and-fraud-nets/README.md), [Module 01: Message Passing Neural Networks](../01-message-passing-neural-networks-mpnn/README.md), [Track 02: Convolutional Neural Networks & Vision](../../02-convolutional-neural-networks-and-vision/README.md).  
-> **Estimated Reading Time:** 50-60 minutes  
+> **Estimated Time:** 30–35 min reading · 20 min hands-on | **Hardware:** CPU-only for small-graph PyTorch tests; CUDA GPU recommended for large-graph NeighborLoader benchmarks  
 > **Target Audience:** Principal AI Engineers, Large-Scale Recommender Systems Architects, and Graph Systems Developers scaling deep learning across billion-scale topologies.
 
 This module is part of [Track 05: Graph Neural Networks & Vision Transformers](../README.md).
@@ -30,9 +30,7 @@ After this lecture you will be able to:
 > [!key]
 > GCN trades spectral generality for $\mathcal{O}(M)$ localized efficiency via $\tilde{\mathbf{D}}^{-1/2}\tilde{\mathbf{A}}\tilde{\mathbf{D}}^{-1/2}$, while GraphSAGE trades exact full-neighborhood aggregation for bounded-memory inductive mini-batching.
 
-<!-- play: nn-gnn-vit-lab -->
-
-## Executive Overview & Industry Context
+## Why this matters
 
 > [!model]
 > Think of **GCN vs. GraphSAGE** like **a full-company all-hands vs. stratified random polling**: GCN polls every single connection of every employee simultaneously (exact, but impossible at 100M users), while GraphSAGE polls a fixed sample of $S_l$ neighbors per hop so you can estimate any node's embedding—even a brand-new user—in constant batch memory.
@@ -73,6 +71,23 @@ flowchart TD
 ```
 
 This module unrolls the complete mathematical derivation of spectral convolutions from the Graph Fourier Transform down to Kipf-Welling's first-order approximation, contrasts transductive vs. inductive graph learning, analyzes neighborhood sampling dynamics, and constructs both models from scratch in production-grade PyTorch.
+
+## How it works
+
+Trace one Kipf-Welling GCN layer on a 3-node triangle graph ($N=3$, $F_{\text{in}}=4 \to F_{\text{out}}=2$):
+
+```text
+H^(0): (3, 4) ──[ Linear W: (4, 2) ]──▶ HW: (3, 2) ──[ A_hat = D~^{-1/2} A~ D~^{-1/2}: (3, 3) ]──▶ H^(1): (3, 2)
+```
+
+With self-loops added, every node in the triangle has $\tilde{d}_i = 3$, so every entry of $\hat{\mathbf{A}}$ is $\frac{1}{\sqrt{3 \cdot 3}} = \frac{1}{3}$:
+1. **Linear projection:** $\mathbf{H}^{(0)}\mathbf{W}$ projects `(3, 4)` $\to$ `(3, 2)`.
+2. **Symmetric propagation:** Multiplying by $\hat{\mathbf{A}}$ averages each node with its 2 neighbors and itself: $\mathbf{h}_0^{(1)} = \operatorname{ReLU}(\frac{1}{3}(\mathbf{z}_0 + \mathbf{z}_1 + \mathbf{z}_2))$.
+3. **GraphSAGE contrast:** Instead of multiplying the full `(N, N)` matrix, GraphSAGE samples $S_l$ neighbors (e.g., $B=512$, fanout $[25, 10]$ $\implies$ at most $128{,}000$ support nodes) and concatenates $[\mathbf{h}_v \parallel \mathbf{h}_{\mathcal{N}(v)}]$ (`(B, 2D) -> (B, D)`).
+
+**Predict before you slide:** In the lab below, predict how node features converge as you stack more GCN layers without residual connections.
+
+<!-- play: nn-gnn-vit-lab -->
 
 ---
 
@@ -335,7 +350,7 @@ sequenceDiagram
 
 ---
 
-## 5. Mathematical Mental Model & High-Performance Implementation
+## Build it step by step
 
 Below is a complete, production-grade PyTorch implementation of:
 1. **Kipf-Welling GCN Layer** utilizing sparse matrix multiplication (`torch.sparse.mm`).
@@ -645,7 +660,7 @@ if __name__ == "__main__":
 
 ---
 
-## 6. Failure Modes, Edge Cases & Antipatterns
+## Common mistakes and debugging
 
 > [!pitfall]
 > **Running multi-layer mini-batch GNNs without neighbor fanout caps triggers neighborhood explosion.** With average degree $d = 50$ and $L = 4$ layers, a single seed node expands to $50^4 = 6.25\text{ million}$ receptive-field nodes, pulling the entire graph into GPU memory and causing immediate OOM.
@@ -667,67 +682,9 @@ if __name__ == "__main__":
 
 ---
 
-## 7. Senior Technical Interview Drills
+## Check your understanding
 
-### Question 1: GCN vs. GraphSAGE Structural Differences
-**Interviewer:** *"Explain the mathematical difference between how Kipf-Welling GCN and GraphSAGE combine a node's own representation with its neighborhood representations. Why does this difference matter in graphs with heterophily?"*
-
-**Candidate Model Answer:**
-"**1. GCN Smoothing Combination:**  
-In GCN, self-representation is incorporated by adding self-loops to the adjacency matrix prior to normalization:
-$$\mathbf{h}_v^{(l+1)} = \sigma\left( \frac{1}{\tilde{d}_v} \mathbf{h}_v^{(l)} \mathbf{W} + \sum_{u \in \mathcal{N}(v)} \frac{1}{\sqrt{\tilde{d}_v \tilde{d}_u}} \mathbf{h}_u^{(l)} \mathbf{W} \right)$$
-Notice that the node's own features and its neighbors' features are projected through the **exact same weight matrix $\mathbf{W}$** and summed together before non-linearity. The node's self-features are weighted by $\frac{1}{d_v + 1}$. If $d_v = 100$, the node's own feature contributes only $1\%$ to the combined signal; $99\%$ comes from neighbors.
-
-**2. GraphSAGE Decoupled Concatenation:**  
-GraphSAGE explicitly separates self-information from neighborhood context via vector concatenation:
-$$\mathbf{h}_v^{(l+1)} = \sigma\left( \mathbf{W} \cdot \left[ \mathbf{h}_v^{(l)} \,\|\, \mathbf{h}_{\mathcal{N}(v)}^{(l+1)} \right] \right) = \sigma\left( \mathbf{W}_{\text{self}} \mathbf{h}_v^{(l)} + \mathbf{W}_{\text{neigh}} \mathbf{h}_{\mathcal{N}(v)}^{(l+1)} \right)$$
-Here, the model learns **two independent parameter matrices**: $\mathbf{W}_{\text{self}}$ and $\mathbf{W}_{\text{neigh}}$.
-
-**Why this matters in Heterophilic Graphs:**  
-In heterophilic graphs (where connected nodes frequently belong to different classes, such as fraudsters interacting with legitimate users), neighbor features act as noise or adversarial distractors. 
-- GCN is forced to average the node with its dissimilar neighbors using shared weights, causing catastrophic feature dilution.
-- GraphSAGE can set $\mathbf{W}_{\text{neigh}} \approx \mathbf{0}$ while scaling $\mathbf{W}_{\text{self}}$, allowing the network to retain individual identity even when immersed in a hostile neighborhood."
-
----
-
-### Question 2: Graph Fourier Bases & Scalability
-**Interviewer:** *"Why can't we use standard Fast Fourier Transform (FFT) algorithms to accelerate Graph Fourier Transforms to $\mathcal{O}(N \log N)$ time?"*
-
-**Candidate Model Answer:**
-"The classical 1D Fast Fourier Transform (Cooley-Tukey algorithm) achieves $\mathcal{O}(N \log N)$ complexity by exploiting the rigid algebraic symmetries of the **discrete translation operator** on a regular 1D Euclidean grid. On a regular lattice:
-1. The adjacency matrix is a **circulant matrix**.
-2. All circulant matrices are simultaneously diagonalized by the exact same discrete Fourier transform matrix $\mathbf{F}$, whose entries are the $N$-th roots of unity: $F_{jk} = \frac{1}{\sqrt{N}} e^{-2\pi i j k / N}$.
-3. This rigid algebraic structure allows recursive divide-and-conquer factorizations into sub-problems of size $N/2$.
-
-On an arbitrary non-Euclidean graph:
-1. The adjacency and Laplacian matrices possess arbitrary irregular sparsity patterns with zero shift-invariance or circulant symmetry.
-2. The eigenvectors $\mathbf{U}$ of the Graph Laplacian do not have closed-form roots-of-unity expressions; they are unstructured orthogonal matrices that depend entirely on the specific topology $\mathcal{E}$.
-3. Because $\mathbf{U}$ has no shift symmetry, multiplying an arbitrary graph signal $\mathbf{x}$ by $\mathbf{U}^T$ requires a general dense matrix-vector product, which is fundamentally bounded by $\mathcal{O}(N^2)$ unless polynomial approximations (such as ChebNet or GCN) are utilized."
-
----
-
-### Question 3: Neighbor Explosion in Multi-Hop SAGE
-**Interviewer:** *"If a graph has an average degree of $\bar{d} = 40$ and you train a 3-layer GraphSAGE network with sampling budgets $[S_1 = 20, S_2 = 20, S_3 = 20]$, calculate the number of node representations that must be computed for a batch of 1,024 root nodes. What happens if sampling is removed?"*
-
-**Candidate Model Answer:**
-"**With Neighborhood Sampling:**  
-At each layer, every node samples at most $S_k$ neighbors:
-- Seed batch size (Layer 3 targets): $B = 1,024$ nodes.
-- Layer 2 nodes sampled: $1,024 \times S_3 = 1,024 \times 20 = 20,480$ nodes.
-- Layer 1 nodes sampled: $20,480 \times S_2 = 20,480 \times 20 = 409,600$ nodes.
-- Layer 0 (Input feature nodes): $409,600 \times S_1 = 409,600 \times 20 = 8,192,000$ nodes (worst-case without deduplication; typically $\sim 1.5\text{M}$ to $2\text{M}$ with node deduplication in dense graphs).
-The memory requirement is strictly deterministic and bounded by the budget.
-
-**Without Neighborhood Sampling:**  
-With average degree $\bar{d} = 40$:
-- Layer 2 nodes: $1,024 \times 40 = 40,960$ nodes.
-- Layer 1 nodes: $40,960 \times 40 = 1,638,400$ nodes.
-- Layer 0 nodes: $1,638,400 \times 40 = 65,536,000$ nodes.
-However, in real-world scale-free graphs, degree distributions follow power laws ($P(k) \sim k^{-\gamma}$). A single hub node with degree $d = 200,000$ in the 2-hop neighborhood expands the computation to hundreds of millions of vertices, overflowing GPU VRAM instantly. Neighborhood sampling replaces this exponential catastrophe with a fixed, predictable memory ceiling."
-
----
-
-## 8. Practical Exercises & Self-Assessment Drills
+### Practical Exercises & Self-Assessment Drills
 
 ### Drill 1: Manual Calculation of Kipf-Welling Renormalized Adjacency
 Consider an unweighted undirected triangle graph ($K_3$) with 3 nodes:
@@ -794,7 +751,69 @@ print(f"GraphSAGE node 0 (sampled {sampled}): {sage_0:.4f}")
 
 ---
 
-## Interview questions
+## Interview practice
+
+### Scenario Drills
+
+#### Question 1: GCN vs. GraphSAGE Structural Differences
+**Interviewer:** *"Explain the mathematical difference between how Kipf-Welling GCN and GraphSAGE combine a node's own representation with its neighborhood representations. Why does this difference matter in graphs with heterophily?"*
+
+**Candidate Model Answer:**
+"**1. GCN Smoothing Combination:**  
+In GCN, self-representation is incorporated by adding self-loops to the adjacency matrix prior to normalization:
+$$\mathbf{h}_v^{(l+1)} = \sigma\left( \frac{1}{\tilde{d}_v} \mathbf{h}_v^{(l)} \mathbf{W} + \sum_{u \in \mathcal{N}(v)} \frac{1}{\sqrt{\tilde{d}_v \tilde{d}_u}} \mathbf{h}_u^{(l)} \mathbf{W} \right)$$
+Notice that the node's own features and its neighbors' features are projected through the **exact same weight matrix $\mathbf{W}$** and summed together before non-linearity. The node's self-features are weighted by $\frac{1}{d_v + 1}$. If $d_v = 100$, the node's own feature contributes only $1\%$ to the combined signal; $99\%$ comes from neighbors.
+
+**2. GraphSAGE Decoupled Concatenation:**  
+GraphSAGE explicitly separates self-information from neighborhood context via vector concatenation:
+$$\mathbf{h}_v^{(l+1)} = \sigma\left( \mathbf{W} \cdot \left[ \mathbf{h}_v^{(l)} \,\|\, \mathbf{h}_{\mathcal{N}(v)}^{(l+1)} \right] \right) = \sigma\left( \mathbf{W}_{\text{self}} \mathbf{h}_v^{(l)} + \mathbf{W}_{\text{neigh}} \mathbf{h}_{\mathcal{N}(v)}^{(l+1)} \right)$$
+Here, the model learns **two independent parameter matrices**: $\mathbf{W}_{\text{self}}$ and $\mathbf{W}_{\text{neigh}}$.
+
+**Why this matters in Heterophilic Graphs:**  
+In heterophilic graphs (where connected nodes frequently belong to different classes, such as fraudsters interacting with legitimate users), neighbor features act as noise or adversarial distractors. 
+- GCN is forced to average the node with its dissimilar neighbors using shared weights, causing catastrophic feature dilution.
+- GraphSAGE can set $\mathbf{W}_{\text{neigh}} \approx \mathbf{0}$ while scaling $\mathbf{W}_{\text{self}}$, allowing the network to retain individual identity even when immersed in a hostile neighborhood."
+
+---
+
+#### Question 2: Graph Fourier Bases & Scalability
+**Interviewer:** *"Why can't we use standard Fast Fourier Transform (FFT) algorithms to accelerate Graph Fourier Transforms to $\mathcal{O}(N \log N)$ time?"*
+
+**Candidate Model Answer:**
+"The classical 1D Fast Fourier Transform (Cooley-Tukey algorithm) achieves $\mathcal{O}(N \log N)$ complexity by exploiting the rigid algebraic symmetries of the **discrete translation operator** on a regular 1D Euclidean grid. On a regular lattice:
+1. The adjacency matrix is a **circulant matrix**.
+2. All circulant matrices are simultaneously diagonalized by the exact same discrete Fourier transform matrix $\mathbf{F}$, whose entries are the $N$-th roots of unity: $F_{jk} = \frac{1}{\sqrt{N}} e^{-2\pi i j k / N}$.
+3. This rigid algebraic structure allows recursive divide-and-conquer factorizations into sub-problems of size $N/2$.
+
+On an arbitrary non-Euclidean graph:
+1. The adjacency and Laplacian matrices possess arbitrary irregular sparsity patterns with zero shift-invariance or circulant symmetry.
+2. The eigenvectors $\mathbf{U}$ of the Graph Laplacian do not have closed-form roots-of-unity expressions; they are unstructured orthogonal matrices that depend entirely on the specific topology $\mathcal{E}$.
+3. Because $\mathbf{U}$ has no shift symmetry, multiplying an arbitrary graph signal $\mathbf{x}$ by $\mathbf{U}^T$ requires a general dense matrix-vector product, which is fundamentally bounded by $\mathcal{O}(N^2)$ unless polynomial approximations (such as ChebNet or GCN) are utilized."
+
+---
+
+#### Question 3: Neighbor Explosion in Multi-Hop SAGE
+**Interviewer:** *"If a graph has an average degree of $\bar{d} = 40$ and you train a 3-layer GraphSAGE network with sampling budgets $[S_1 = 20, S_2 = 20, S_3 = 20]$, calculate the number of node representations that must be computed for a batch of 1,024 root nodes. What happens if sampling is removed?"*
+
+**Candidate Model Answer:**
+"**With Neighborhood Sampling:**  
+At each layer, every node samples at most $S_k$ neighbors:
+- Seed batch size (Layer 3 targets): $B = 1,024$ nodes.
+- Layer 2 nodes sampled: $1,024 \times S_3 = 1,024 \times 20 = 20,480$ nodes.
+- Layer 1 nodes sampled: $20,480 \times S_2 = 20,480 \times 20 = 409,600$ nodes.
+- Layer 0 (Input feature nodes): $409,600 \times S_1 = 409,600 \times 20 = 8,192,000$ nodes (worst-case without deduplication; typically $\sim 1.5\text{M}$ to $2\text{M}$ with node deduplication in dense graphs).
+The memory requirement is strictly deterministic and bounded by the budget.
+
+**Without Neighborhood Sampling:**  
+With average degree $\bar{d} = 40$:
+- Layer 2 nodes: $1,024 \times 40 = 40,960$ nodes.
+- Layer 1 nodes: $40,960 \times 40 = 1,638,400$ nodes.
+- Layer 0 nodes: $1,638,400 \times 40 = 65,536,000$ nodes.
+However, in real-world scale-free graphs, degree distributions follow power laws ($P(k) \sim k^{-\gamma}$). A single hub node with degree $d = 200,000$ in the 2-hop neighborhood expands the computation to hundreds of millions of vertices, overflowing GPU VRAM instantly. Neighborhood sampling replaces this exponential catastrophe with a fixed, predictable memory ceiling."
+
+---
+
+### Quick-Fire Interview Questions
 
 > [!interview]
 > **Why did Kipf & Welling introduce the renormalization trick $\tilde{\mathbf{A}} = \mathbf{A} + \mathbf{I}_N$?**  

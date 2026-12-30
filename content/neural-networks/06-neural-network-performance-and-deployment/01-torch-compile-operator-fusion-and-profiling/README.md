@@ -11,7 +11,7 @@
 > 5. **Profile before optimizing.** Use `torch.profiler` to distinguish CPU launch starvation, HBM bandwidth bottlenecks, and host-device `.item()` synchronization bubbles.
 
 > **Prerequisites:** [Track 06 Overview](../README.md), [Module 00: Mixed Precision Training](../00-mixed-precision-amp-fp16-bf16-and-grad-scaling/README.md), and familiarity with GPU micro-architectures (SRAM, DRAM, SM scheduling, CUDA streams).  
-> **Estimated Reading Time:** 45-55 minutes  
+> **Estimated Time:** 30–35 min reading · 15–20 min hands-on | **Hardware:** CPU-only for TorchDynamo graph-break checks; NVIDIA GPU required for Triton/TorchInductor kernel fusion speedups
 > **Target Audience:** Senior ML Systems Engineers, Performance Architects, and Low-Latency Infrastructure Specialists targeting sub-millisecond execution and peak accelerator saturation.
 >
 > [!TIP]
@@ -30,11 +30,7 @@ After this lecture you will be able to:
 > [!key]
 > `torch.compile` wins by eliminating CPU launch overhead and fusing memory-bound operators into single-pass SRAM kernels—provided you eliminate graph breaks and dynamic-shape guard misses.
 
-<!-- play: nn-quant-amp-lab -->
-
----
-
-## Why This Matters
+## Why this matters
 
 Historically, PyTorch earned universal developer adoption through **eager mode execution**: every line of Python code immediately dispatches a corresponding C++/CUDA kernel to the GPU stream. While eager mode delivers unparalleled debuggability, it imposes devastating efficiency penalties at production scale:
 
@@ -48,6 +44,23 @@ The **PyTorch 2.x compilation stack** (`torch.compile`) fundamentally resolves t
 - **TorchInductor:** A high-performance deep learning compiler backend that generates optimized OpenMP/C++ code for CPUs and custom **Triton kernels** for GPUs, fusing memory-bound operators into unified hardware sweeps.
 
 Understanding how to profile these kernels, diagnose graph breaks, and orchestrate operator fusion is the hallmark of modern high-performance machine learning engineering.
+
+## How it works
+
+Trace an elementwise chain `y = torch.relu(x * 2.0 + 1.0)` on an input tensor `x` of shape `(1024, 1024)` in FP32 ($4\text{ MB}$):
+
+```text
+Unfused Eager:  x (4MB) ──▶ [mul] ──▶ tmp1 (4MB DRAM) ──▶ [add] ──▶ tmp2 (4MB DRAM) ──▶ [relu] ──▶ y (4MB DRAM)
+Fused Inductor: x (4MB) ──▶ [single Triton kernel in SRAM registers: relu(2*x + 1)] ──▶ y (4MB DRAM)
+```
+
+1. **DRAM traffic saved:** Eager mode performs 3 reads + 3 writes = $24\text{ MB}$ of HBM/DRAM traffic. Fused Triton performs 1 read + 1 write = $8\text{ MB}$ ($3\times$ less memory bandwidth).
+2. **Kernel launch overhead:** 3 separate CUDA kernel launches ($\sim 5\,\mu\text{s}$ each = $15\,\mu\text{s}$) collapse into 1 launch ($5\,\mu\text{s}$).
+3. **Graph break hazard:** Inserting `print(x.shape)` or `if x.sum() > 0:` splits the graph into two compiled regions separated by eager Python fallback.
+
+**Predict before you slide:** In the lab below, increase batch size from 1 to 64 and predict when kernel-launch overhead stops dominating and hardware compute/bandwidth takes over.
+
+<!-- play: nn-quant-batch-lab -->
 
 ---
 
@@ -124,7 +137,7 @@ sequenceDiagram
 
 ---
 
-## Deep Mathematical Mental Model & Theoretical Foundations
+## The mathematics behind it
 
 > [!model]
 > Think of **eager execution vs. operator fusion like a chef cooking a 5-step sauce**: eager mode walks back and forth to the warehouse freezer (HBM/DRAM) after every single ingredient; a fused Triton kernel brings the ingredients onto the prep counter (SM registers/SRAM) once, finishes all 5 steps in place, and puts only the final dish back.
@@ -349,7 +362,7 @@ GPU:     +->[ Fused Kernel (K1+K2+K3 in Registers) ]--------->
 
 ---
 
-## Production-Grade Implementation: Profiling, Trace Analysis, and Compilation Harness
+## Build it step by step
 
 The following self-contained module implements a complete profiling and compilation diagnostic harness. It runs eager vs. compiled benchmarks, verifies numerical parity, extracts hardware trace statistics, and instruments CUDA event timers with zero external dependencies.
 
@@ -600,9 +613,63 @@ if __name__ == "__main__":
 
 ---
 
-## Senior Technical Interview Questions & Drill Scenarios
+## Check your understanding
 
-### Question 1: Dissecting TorchDynamo Graph Breaks and Mitigation Strategies
+- [ ] **Zero Graph Breaks:** Run `torch._dynamo.explain(model, sample_input)` and verify that `graph_count == 1` and `break_reasons == []`.
+- [ ] **Dynamic Shapes Flag:** If serving variable sequence lengths or variable batch sizes, explicitly pass `dynamic=True` to `torch.compile` to prevent JIT re-compilation storms.
+- [ ] **Profiler Instrumentation:** Capture traces with `profile_memory=True` and verify that intermediate elementwise tensors are fused directly into Triton kernels rather than allocated in DRAM.
+- [ ] **Numerical Parity Audit:** Compare eager and compiled outputs with `torch.allclose(atol=1e-4, rtol=1e-3)` across edge-case values (zeros, extreme negatives, very large positives).
+- [ ] **CUDA Streams & Synchronization Cleanliness:** Ensure zero calls to `.item()`, `.tolist()`, or `print(tensor)` reside within the hot forward/backward path.
+
+---
+
+> [!cheatsheet] PyTorch 2.x Compilation & Profiling — Master Cheat Sheet
+> ### 1. The 3-Stage Compiler Pipeline
+> - **TorchDynamo:** PEP 523 frame evaluation hook captures Python bytecode into FX graphs with runtime guards.
+> - **AOTAutograd:** Traces joint forward + backward graphs ahead of time and applies Min-Cut partitioning to minimize saved activations.
+> - **TorchInductor:** Lowers FX graphs to fused Triton GPU kernels or OpenMP C++ CPU loops.
+>
+> ### 2. Memory Wall & Fusion Math
+> - **Arithmetic Intensity:** $I = \frac{\text{FLOPs}}{\text{Bytes Transferred}}$. Elementwise ops have $I \ll I_{\text{crit}}$ (memory-bound).
+> - **Fusion Benefit:** $k$ chained ops drop from $O(kN)$ HBM reads/writes to $1$ read + $1$ write in SRAM registers.
+>
+> ### 3. Profiling & Guard Hygiene Checklist
+> - [ ] Run `torch._dynamo.explain(model, x)` and confirm `graph_count == 1`
+> - [ ] Pass `dynamic=True` (or `torch._dynamo.mark_dynamic`) for variable batch/sequence dimensions
+> - [ ] Use `mode="reduce-overhead"` (CUDA Graphs) only for static-shape workloads
+> - [ ] Remove `.item()`, `.cpu()`, and `print(tensor)` from hot loops to avoid host-device sync stalls
+
+### Try It Live (Browser Python)
+
+Run this pure-Python Roofline/fusion calculator comparing eager kernel launches vs. a fused Triton kernel on a 3-op elementwise chain (`mul -> add -> relu`):
+
+```python
+N = 1_000_000       # tensor elements
+bytes_per_elem = 4  # FP32
+hbm_bw_gb_s = 2000.0
+
+# Eager: 3 separate kernels each read inputs and write outputs to HBM
+eager_elems = (2 * N + N) + (2 * N + N) + (N + N)  # 8N element transfers
+# Fused Triton kernel: read x once, apply mul+add+relu in registers, write y once
+fused_elems = 2 * N
+flops = 3 * N
+
+for name, elems in [("Eager (3 kernels)", eager_elems), ("Fused (1 Triton kernel)", fused_elems)]:
+    mb = (elems * bytes_per_elem) / 1e6
+    ai = flops / (elems * bytes_per_elem)
+    mem_time_ms = ((elems * bytes_per_elem) / 1e9 / hbm_bw_gb_s) * 1000
+    print(f"{name:24s} | HBM={mb:5.2f} MB | AI={ai:5.3f} FLOP/B | MemTime={mem_time_ms:.4f} ms")
+
+print(f"DRAM traffic reduction: {eager_elems / fused_elems:.1f}x")
+```
+
+---
+
+## Interview practice
+
+### Scenario Drills
+
+#### Question 1: Dissecting TorchDynamo Graph Breaks and Mitigation Strategies
 **Scenario:** A transformer vision model achieves a $1.9\times$ speedup under `torch.compile` during synthetic unit tests. However, in production, latency increases by $15\%$, and memory consumption doubles. You suspect catastrophic graph breaks. How do you programmatically detect, locate, and eliminate graph breaks in complex neural networks?
 
 <details>
@@ -748,59 +815,7 @@ GPU: [ Forward Ops ] =======================================> [ Backward Ops ]
 
 ---
 
-## Architectural Verification & Diagnostics Checklist
-
-- [ ] **Zero Graph Breaks:** Run `torch._dynamo.explain(model, sample_input)` and verify that `graph_count == 1` and `break_reasons == []`.
-- [ ] **Dynamic Shapes Flag:** If serving variable sequence lengths or variable batch sizes, explicitly pass `dynamic=True` to `torch.compile` to prevent JIT re-compilation storms.
-- [ ] **Profiler Instrumentation:** Capture traces with `profile_memory=True` and verify that intermediate elementwise tensors are fused directly into Triton kernels rather than allocated in DRAM.
-- [ ] **Numerical Parity Audit:** Compare eager and compiled outputs with `torch.allclose(atol=1e-4, rtol=1e-3)` across edge-case values (zeros, extreme negatives, very large positives).
-- [ ] **CUDA Streams & Synchronization Cleanliness:** Ensure zero calls to `.item()`, `.tolist()`, or `print(tensor)` reside within the hot forward/backward path.
-
----
-
-> [!cheatsheet] PyTorch 2.x Compilation & Profiling — Master Cheat Sheet
-> ### 1. The 3-Stage Compiler Pipeline
-> - **TorchDynamo:** PEP 523 frame evaluation hook captures Python bytecode into FX graphs with runtime guards.
-> - **AOTAutograd:** Traces joint forward + backward graphs ahead of time and applies Min-Cut partitioning to minimize saved activations.
-> - **TorchInductor:** Lowers FX graphs to fused Triton GPU kernels or OpenMP C++ CPU loops.
->
-> ### 2. Memory Wall & Fusion Math
-> - **Arithmetic Intensity:** $I = \frac{\text{FLOPs}}{\text{Bytes Transferred}}$. Elementwise ops have $I \ll I_{\text{crit}}$ (memory-bound).
-> - **Fusion Benefit:** $k$ chained ops drop from $O(kN)$ HBM reads/writes to $1$ read + $1$ write in SRAM registers.
->
-> ### 3. Profiling & Guard Hygiene Checklist
-> - [ ] Run `torch._dynamo.explain(model, x)` and confirm `graph_count == 1`
-> - [ ] Pass `dynamic=True` (or `torch._dynamo.mark_dynamic`) for variable batch/sequence dimensions
-> - [ ] Use `mode="reduce-overhead"` (CUDA Graphs) only for static-shape workloads
-> - [ ] Remove `.item()`, `.cpu()`, and `print(tensor)` from hot loops to avoid host-device sync stalls
-
-### Try It Live (Browser Python)
-
-Run this pure-Python Roofline/fusion calculator comparing eager kernel launches vs. a fused Triton kernel on a 3-op elementwise chain (`mul -> add -> relu`):
-
-```python
-N = 1_000_000       # tensor elements
-bytes_per_elem = 4  # FP32
-hbm_bw_gb_s = 2000.0
-
-# Eager: 3 separate kernels each read inputs and write outputs to HBM
-eager_elems = (2 * N + N) + (2 * N + N) + (N + N)  # 8N element transfers
-# Fused Triton kernel: read x once, apply mul+add+relu in registers, write y once
-fused_elems = 2 * N
-flops = 3 * N
-
-for name, elems in [("Eager (3 kernels)", eager_elems), ("Fused (1 Triton kernel)", fused_elems)]:
-    mb = (elems * bytes_per_elem) / 1e6
-    ai = flops / (elems * bytes_per_elem)
-    mem_time_ms = ((elems * bytes_per_elem) / 1e9 / hbm_bw_gb_s) * 1000
-    print(f"{name:24s} | HBM={mb:5.2f} MB | AI={ai:5.3f} FLOP/B | MemTime={mem_time_ms:.4f} ms")
-
-print(f"DRAM traffic reduction: {eager_elems / fused_elems:.1f}x")
-```
-
----
-
-## Interview questions
+### Quick-Fire Interview Questions
 
 > [!interview]
 > **How does `torch.compile` eliminate Python overhead and DRAM bottlenecks without requiring users to rewrite models in C++?**  

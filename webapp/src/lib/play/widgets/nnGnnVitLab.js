@@ -2,82 +2,105 @@ import { h, s } from '../dom.js';
 
 export const SHEET = 'ml';
 
-/** Interactive GNN over-smoothing & ViT patch-token cost explorer. */
+const EDGES = [[0, 1], [0, 2], [1, 2], [1, 3], [2, 4], [3, 4]];
+const ADJ = [[0, 1, 2], [0, 1, 2, 3], [0, 1, 2, 4], [1, 3, 4], [2, 3, 4]];
+const INIT_FEATS = [1.0, 0.2, 0.8, 0.0, 0.5];
+const POS = [
+  [52, 50],
+  [125, 42],
+  [92, 118],
+  [195, 50],
+  [175, 126]
+];
+
+function propagateGnn(hops) {
+  let feats = [...INIT_FEATS];
+  for (let k = 0; k < hops; k++) {
+    feats = feats.map((_, i) => {
+      const nbrs = ADJ[i];
+      return nbrs.reduce((sum, j) => sum + feats[j], 0) / nbrs.length;
+    });
+  }
+  const mean = feats.reduce((a, b) => a + b, 0) / feats.length;
+  const std = Math.sqrt(feats.reduce((a, b) => a + (b - mean) ** 2, 0) / feats.length);
+  return { feats, std };
+}
+
+/** Interactive 5-node GNN message-passing (1-3 hops) & ViT patch-token scaling explorer. */
 export function mount(body) {
-  const state = { mode: 'gnn', layers: 4, patch: 16 };
+  const state = { hops: 1, img: 224, patch: 16 };
 
-  const btnGnn = h('button', { class: 'ui-btn ui-btn--sm', type: 'button', onClick: () => { state.mode = 'gnn'; render(); } }, 'GNN Over-Smoothing');
-  const btnVit = h('button', { class: 'ui-btn ui-btn--sm', type: 'button', onClick: () => { state.mode = 'vit'; render(); } }, 'ViT Patch Tokens');
+  const hopBtns = [1, 2, 3].map((k) => ({
+    k,
+    el: h('button', { class: 'ui-btn ui-btn--sm', type: 'button', onClick: () => { state.hops = k; render(); } }, `${k} Hop${k > 1 ? 's' : ''}`)
+  }));
 
-  const lVal = h('b');
-  const pVal = h('b');
-  const lInput = h('input', { type: 'range', min: 1, max: 12, step: 1, value: '4', 'aria-label': 'GNN message passing layers', onInput: () => { state.layers = +lInput.value; render(); } });
-  const pInput = h('input', { type: 'range', min: 8, max: 32, step: 8, value: '16', 'aria-label': 'ViT patch size', onInput: () => { state.patch = +pInput.value; render(); } });
+  const img224 = h('button', { class: 'ui-btn ui-btn--sm', type: 'button', onClick: () => { state.img = 224; render(); } }, '224×224');
+  const img384 = h('button', { class: 'ui-btn ui-btn--sm', type: 'button', onClick: () => { state.img = 384; render(); } }, '384×384');
+  const p16 = h('button', { class: 'ui-btn ui-btn--sm', type: 'button', onClick: () => { state.patch = 16; render(); } }, 'P=16');
+  const p32 = h('button', { class: 'ui-btn ui-btn--sm', type: 'button', onClick: () => { state.patch = 32; render(); } }, 'P=32');
 
   const controls = h('div', { class: 'lec-controls' },
-    h('div', { class: 'lec-field' }, h('span', {}, 'Explorer'), h('div', { class: 'lec-seg', role: 'group', 'aria-label': 'Explorer mode' }, btnGnn, btnVit)),
-    h('div', { class: 'mlgd__eta' }, h('label', {}, h('span', {}, 'GNN Layers ', lVal), lInput)),
-    h('div', { class: 'mlgd__eta' }, h('label', {}, h('span', {}, 'ViT Patch ', pVal), pInput))
+    h('div', { class: 'lec-field' }, h('span', {}, 'GNN Hops'), h('div', { class: 'lec-seg', role: 'group', 'aria-label': 'GNN message passing hops' }, ...hopBtns.map((b) => b.el))),
+    h('div', { class: 'lec-field' }, h('span', {}, 'ViT Image'), h('div', { class: 'lec-seg', role: 'group', 'aria-label': 'ViT image resolution' }, img224, img384)),
+    h('div', { class: 'lec-field' }, h('span', {}, 'Patch Size'), h('div', { class: 'lec-seg', role: 'group', 'aria-label': 'ViT patch size' }, p16, p32))
   );
 
-  const svg = s('svg', { viewBox: '0 0 520 165', class: 'mlfit__svg', role: 'img' });
-  const cells = ['Metric A', 'Metric B', 'Cost / Diversity', 'Status'].map((n) => ({ span: h('span', {}, n), value: h('b') }));
+  const svg = s('svg', { viewBox: '0 0 520 175', class: 'mlfit__svg', role: 'img' });
+  const cells = ['GNN Hops', 'Node Feature Std', 'ViT Tokens N', 'Attention O(N²)'].map((n) => ({ span: h('span', {}, n), value: h('b') }));
   const grid = h('div', { class: 'mlfit__grid4' }, ...cells.map((c) => h('div', { class: 'mlfit__cell' }, c.span, c.value)));
   const status = h('p', { class: 'lec-step__caption', role: 'status', 'aria-atomic': 'true' });
 
   body.replaceChildren(controls, h('div', { class: 'mlfit__stage' }, svg), grid, status);
 
   function render() {
-    btnGnn.setAttribute('aria-pressed', String(state.mode === 'gnn'));
-    btnVit.setAttribute('aria-pressed', String(state.mode === 'vit'));
-    lVal.textContent = `L = ${state.layers}`;
-    pVal.textContent = `${state.patch}×${state.patch}`;
+    for (const b of hopBtns) b.el.setAttribute('aria-pressed', String(b.k === state.hops));
+    img224.setAttribute('aria-pressed', String(state.img === 224));
+    img384.setAttribute('aria-pressed', String(state.img === 384));
+    p16.setAttribute('aria-pressed', String(state.patch === 16));
+    p32.setAttribute('aria-pressed', String(state.patch === 32));
 
-    if (state.mode === 'gnn') {
-      const cosSim = 1 - 0.72 * (0.68 ** (state.layers - 1));
-      const distinct = Math.max(0.02, 1 - cosSim);
-      cells[0].span.textContent = 'Depth L';
-      cells[0].value.textContent = String(state.layers);
-      cells[1].span.textContent = 'Node Cos Sim';
-      cells[1].value.textContent = cosSim.toFixed(3);
-      cells[2].span.textContent = 'Feature Diversity';
-      cells[2].value.textContent = `${(distinct * 100).toFixed(1)}%`;
-      cells[3].span.textContent = 'Regime';
-      cells[3].value.textContent = cosSim > 0.90 ? 'Over-Smoothed' : 'Discriminative';
-      status.textContent = `At ${state.layers} GCN layers without residual connections, repeated neighborhood averaging pushes node cosine similarity to ${cosSim.toFixed(3)}.`;
+    const { feats, std } = propagateGnn(state.hops);
+    const gridN = state.img / state.patch;
+    const tokens = gridN * gridN + 1;
+    const attnPairs = tokens * tokens;
 
-      const barW = cosSim * 300;
-      svg.replaceChildren(
-        s('text', { x: 18, y: 55, 'font-size': '12', fill: 'currentColor' }, 'Node Cosine Sim'),
-        s('rect', { x: 145, y: 39, width: barW, height: 22, rx: 4, fill: cosSim > 0.90 ? '#ef4444' : '#3b82f6' }),
-        s('text', { x: 153 + barW, y: 55, 'font-size': '11', fill: 'currentColor' }, cosSim.toFixed(3)),
-        s('text', { x: 18, y: 110, 'font-size': '12', fill: 'currentColor' }, 'Signal Retained'),
-        s('rect', { x: 145, y: 94, width: Math.max(4, distinct * 300), height: 22, rx: 4, fill: '#10b981' })
-      );
-    } else {
-      const gridN = 224 / state.patch;
-      const tokens = Math.round(gridN * gridN) + 1;
-      const attnOps = tokens * tokens;
-      cells[0].span.textContent = 'Patch Grid';
-      cells[0].value.textContent = `${gridN.toFixed(0)}×${gridN.toFixed(0)}`;
-      cells[1].span.textContent = 'Seq Tokens N';
-      cells[1].value.textContent = String(tokens);
-      cells[2].span.textContent = 'Attention N²';
-      cells[2].value.textContent = `${(attnOps / 1000).toFixed(1)}K`;
-      cells[3].span.textContent = 'Granularity';
-      cells[3].value.textContent = state.patch === 8 ? 'Dense / Costly' : state.patch === 16 ? 'ViT-B/16 Standard' : 'Fast / Coarse';
-      status.textContent = `On a 224×224 image, patch size ${state.patch} produces ${tokens} tokens (+[CLS]) and ${attnOps.toLocaleString()} self-attention pairs per head.`;
+    cells[0].value.textContent = `${state.hops} hop${state.hops > 1 ? 's' : ''}`;
+    cells[1].value.textContent = std.toFixed(3);
+    cells[2].value.textContent = `${tokens} (${gridN}×${gridN}+1)`;
+    cells[3].value.textContent = `${(attnPairs / 1000).toFixed(1)}K`;
+    status.textContent = `GNN after ${state.hops} hop(s): 5-node feature std drops to ${std.toFixed(3)} (over-smoothing). ViT ${state.img}×${state.img} with P=${state.patch} yields N=${tokens} tokens (${attnPairs.toLocaleString()} O(N²) pairs).`;
 
-      const wT = Math.min(310, (tokens / 800) * 310);
-      svg.replaceChildren(
-        s('text', { x: 18, y: 55, 'font-size': '12', fill: 'currentColor' }, 'Sequence Tokens'),
-        s('rect', { x: 145, y: 39, width: wT, height: 22, rx: 4, fill: '#3b82f6' }),
-        s('text', { x: 153 + wT, y: 55, 'font-size': '11', fill: 'currentColor' }, `${tokens} tokens`),
-        s('text', { x: 18, y: 110, 'font-size': '12', fill: 'currentColor' }, 'O(N²) Attention'),
-        s('rect', { x: 145, y: 94, width: Math.min(310, (attnOps / 620000) * 310), height: 22, rx: 4, fill: '#f59e0b' }),
-        s('text', { x: 153 + Math.min(310, (attnOps / 620000) * 310), y: 110, 'font-size': '11', fill: 'currentColor' }, `${(attnOps / 1000).toFixed(1)}K pairs`)
-      );
+    const nodes = [
+      s('text', { x: 18, y: 18, 'font-size': '11', fill: 'currentColor' }, `5-Node GNN (${state.hops}-Hop Mean Agg)`),
+      s('text', { x: 270, y: 18, 'font-size': '11', fill: 'currentColor' }, `ViT ${state.img}px / P=${state.patch} (${gridN}×${gridN} grid)`)
+    ];
+
+    for (const [u, v] of EDGES) {
+      nodes.push(s('line', { x1: POS[u][0], y1: POS[u][1], x2: POS[v][0], y2: POS[v][1], stroke: 'currentColor', 'stroke-opacity': '0.3', 'stroke-width': '1.6' }));
     }
+
+    feats.forEach((val, idx) => {
+      const [cx, cy] = POS[idx];
+      const fill = val > 0.65 ? '#10b981' : val < 0.35 ? '#3b82f6' : '#f59e0b';
+      nodes.push(
+        s('circle', { cx, cy, r: 16, fill, 'fill-opacity': '0.25', stroke: fill, 'stroke-width': '1.8' }),
+        s('text', { x: cx, y: cy + 4, 'text-anchor': 'middle', 'font-size': '11', 'font-weight': '600', fill: 'currentColor' }, val.toFixed(2))
+      );
+    });
+
+    const wT = Math.min(200, (tokens / 580) * 200);
+    const wA = Math.min(200, (attnPairs / 335000) * 200);
+    nodes.push(
+      s('text', { x: 270, y: 55, 'font-size': '11', fill: 'currentColor' }, 'Tokens N'),
+      s('rect', { x: 270, y: 62, width: Math.max(8, wT), height: 20, rx: 3, fill: '#3b82f6' }),
+      s('text', { x: 278 + Math.max(8, wT), y: 76, 'font-size': '11', fill: 'currentColor' }, String(tokens)),
+      s('text', { x: 270, y: 112, 'font-size': '11', fill: 'currentColor' }, 'Attention O(N²)'),
+      s('rect', { x: 270, y: 119, width: Math.max(8, wA), height: 20, rx: 3, fill: '#f59e0b' }),
+      s('text', { x: 278 + Math.max(8, wA), y: 133, 'font-size': '11', fill: 'currentColor' }, `${(attnPairs / 1000).toFixed(1)}K`)
+    );
+
+    svg.replaceChildren(...nodes);
   }
 
   render();

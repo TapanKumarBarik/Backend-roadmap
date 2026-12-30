@@ -1,0 +1,21 @@
+{
+  "title": "Binary Segmentation Defect Mask IoU & Dice",
+  "topic": "ml",
+  "difficulty": "beginner",
+  "module": "neural-networks/02-convolutional-neural-networks-and-vision/09-capstone-transfer-learned-defect-detector/README.md",
+  "description": "Compute pixel-level IoU and Dice coefficient for binary defect segmentation masks.",
+  "statement": "Implement `mask_metrics(pred_mask, true_mask)`:\n\n- `pred_mask`, `true_mask`: 2D binary lists of shape `[H, W]` with `0` or `1` entries.\n- `intersection`: count of pixels where both are `1`.\n- `union`: count of pixels where either is `1`.\n- `iou = intersection / union` (`1.0` if `union == 0`).\n- `dice = 2 * intersection / (sum_pred + sum_true)` (`1.0` if `sum_pred + sum_true == 0`).\n- Return `(iou, dice)` as floats.\n\n**Example**\n\n```python\nmask_metrics([[1, 0], [1, 0]], [[1, 1], [0, 0]])   # (1/3, 0.5)\n```",
+  "starter": "def mask_metrics(pred_mask, true_mask):\n    ...\n",
+  "tests": [
+    "iou, dice = mask_metrics([[1, 0], [1, 0]], [[1, 1], [0, 0]])\nassert abs(iou - 1/3) < 1e-12 and abs(dice - 0.5) < 1e-12",
+    "assert mask_metrics([[0, 0], [0, 0]], [[0, 0], [0, 0]]) == (1.0, 1.0)",
+    "assert mask_metrics([[1, 0], [0, 0]], [[0, 1], [0, 0]]) == (0.0, 0.0)",
+    "assert mask_metrics([[1, 1], [0, 1]], [[1, 1], [0, 1]]) == (1.0, 1.0)"
+  ],
+  "hints": [
+    "Flatten both 2D masks or loop over `(p_row, t_row)` and `(p, t)` pairs.",
+    "When both masks are completely empty (no defect predicted and no defect present), both IoU and Dice are `1.0`."
+  ],
+  "solution": "def mask_metrics(pred_mask, true_mask):\n    inter = 0\n    union = 0\n    sum_p = 0\n    sum_t = 0\n    for pr, tr in zip(pred_mask, true_mask):\n        for p, t in zip(pr, tr):\n            pb = 1 if p else 0\n            tb = 1 if t else 0\n            inter += pb & tb\n            union += pb | tb\n            sum_p += pb\n            sum_t += tb\n    iou = inter / union if union > 0 else 1.0\n    denom = sum_p + sum_t\n    dice = (2.0 * inter / denom) if denom > 0 else 1.0\n    return float(iou), float(dice)\n",
+  "explanation": "In industrial defect segmentation, defects often cover <1% of pixels, so pixel accuracy is misleading; IoU and Dice measure overlap directly on the foreground class."
+}

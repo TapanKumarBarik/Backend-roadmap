@@ -1,0 +1,19 @@
+{
+  "title": "Inference Latency Percentiles (P50/P95/P99) & Throughput",
+  "topic": "ml",
+  "difficulty": "beginner",
+  "module": "neural-networks/06-neural-network-performance-and-deployment/08-capstone-profiled-distilled-and-quantized-onnx-service/README.md",
+  "description": "Compute P50, P95, P99 tail latencies and mean throughput (requests/sec) from benchmark timings.",
+  "statement": "Implement `latency_stats(latencies_ms)`:\n\n- `latencies_ms`: non-empty list of positive latency measurements in milliseconds (raise `ValueError` if empty or any `<= 0`).\n- Sort a copy of `latencies_ms` (`s`). For percentile `q` in `{50, 95, 99}`, use nearest-rank index `max(0, math.ceil(q / 100 * N) - 1)`.\n- Compute `throughput_rps = 1000.0 * N / sum(s)` (sequential requests per second).\n- Return `{\"p50\": float, \"p95\": float, \"p99\": float, \"throughput_rps\": float}`.\n\n**Example**\n\n```python\nlatency_stats([10.0] * 100)   # {\"p50\": 10.0, \"p95\": 10.0, \"p99\": 10.0, \"throughput_rps\": 100.0}\n```",
+  "starter": "import math\n\n\ndef latency_stats(latencies_ms):\n    ...\n",
+  "tests": [
+    "st = latency_stats([10.0] * 100)\nassert st == {\"p50\": 10.0, \"p95\": 10.0, \"p99\": 10.0, \"throughput_rps\": 100.0}",
+    "st2 = latency_stats(list(range(1, 101)))\nassert st2[\"p50\"] == 50.0 and st2[\"p95\"] == 95.0 and st2[\"p99\"] == 99.0",
+    "try:\n    latency_stats([])\n    assert False\nexcept ValueError:\n    pass"
+  ],
+  "hints": [
+    "Nearest-rank index for `1..100` at P95 is `ceil(0.95 * 100) - 1 = 94`, which holds `95.0`."
+  ],
+  "solution": "import math\n\n\ndef latency_stats(latencies_ms):\n    if not latencies_ms or any(v <= 0 for v in latencies_ms):\n        raise ValueError(\"latencies_ms must be non-empty and positive\")\n    s = sorted(float(v) for v in latencies_ms)\n    n = len(s)\n    def pct(q):\n        idx = max(0, math.ceil(q / 100.0 * n) - 1)\n        return s[idx]\n    return {\n        \"p50\": pct(50),\n        \"p95\": pct(95),\n        \"p99\": pct(99),\n        \"throughput_rps\": 1000.0 * n / sum(s),\n    }\n",
+  "explanation": "Production ML SLAs track tail latencies (P95/P99) alongside throughput because GC pauses, batch queueing, or cold caches can leave median latency fast while degrading user experience."
+}

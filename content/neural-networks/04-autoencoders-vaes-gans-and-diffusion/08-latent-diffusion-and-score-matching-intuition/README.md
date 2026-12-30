@@ -12,6 +12,8 @@
 
 > **Prerequisites:** [Module 00: Representation Learning & Latent Spaces](../00-representation-learning-and-latent-spaces/README.md), [Module 02: Variational Autoencoders & ELBO](../02-variational-autoencoders-elbo-and-reparameterization/README.md), [Module 06: Diffusion Models: Forward Noise Schedules](../06-diffusion-models-forward-noise-and-reverse-denoising/README.md), and [Module 07: DDPM, Fast DDIM, and CFG](../07-ddpm-ddim-and-classifier-free-guidance/README.md).  
 > **Estimated Reading Time:** 50 minutes  
+> **Hands-On Time:** 30-40 minutes  
+> **Compute Requirements:** CPU-only for latent scaling & cross-attention shape walkthroughs; GPU required for full 512×512 Stable Diffusion inference  
 > **Target Audience:** Principal Systems Engineers, Generative AI Platform Architects, and Deep Learning Infrastructure Leaders deploying industrial high-resolution image and video generation pipelines (Stable Diffusion, SDXL, Flux).
 >
 > [!IMPORTANT]
@@ -32,11 +34,33 @@ After this lecture you will be able to:
 > [!key]
 > Latent Diffusion runs DDIM/CFG inside a unit-variance compressed VAE manifold guided by Spatial Cross-Attention, while Score Matching reveals that predicting noise $\epsilon_\theta$ is identical to estimating $-\sqrt{1-\bar{\alpha}_t}\,\nabla_{x_t}\log p(x_t)$.
 
-<!-- play: nn-vae-elbo-lab -->
+---
+
+## How it works
+
+A frozen VAE encoder compresses an RGB image `(B, 3, 512, 512)` by $f = 8$ into a latent `(B, 4, 64, 64)`, scales it by $c_{\text{scale}} = 0.18215$ so $\text{Var}(z) \approx 1$, runs a cross-attention U-Net conditioned on text tokens `(B, L, d_txt)`, and decodes back to `(B, 3, 512, 512)`.
+
+```text
+Image (B, 3, 512, 512) ──▶ VAE Enc × 0.18215 ──▶ z_0 (B, 4, 64, 64) ──▶ U-Net + Text (B, 77, 768) ──▶ VAE Dec / 0.18215
+                                                         ▲
+                                              64× fewer spatial tokens
+```
+
+### Numerical Walkthrough: Latent Compression, Scaling & Score Equivalence
+
+1. **Spatial compression:** $512 \times 512 \times 3 = 786,432$ floats $\to 64 \times 64 \times 4 = 16,384$ floats ($48\times$ fewer elements; $64\times$ fewer spatial attention positions).
+2. **Latent variance scaling:** If raw VAE latents have $\text{Std}(z_{\text{raw}}) \approx 5.49$, multiplying by $c_{\text{scale}} = 0.18215$ yields $\text{Std}(z) = 5.49 \times 0.18215 \approx 1.00$, matching the unit-variance $\mathcal{N}(0, I)$ diffusion prior.
+3. **Score-matching equivalence** (at $\bar{\alpha}_t = 0.64$, $\epsilon_\theta = -0.95$):
+   $$s_\theta(x_t, t) = -\frac{\epsilon_\theta(x_t, t)}{\sqrt{1 - \bar{\alpha}_t}} = -\frac{-0.95}{\sqrt{0.36}} = +1.583$$
+   The negative predicted noise points directly up the log-density gradient toward clean data.
+
+**Predict before you slide:** Before opening the interactive lab below, predict how diffusion noise scheduling interacts with latent variance when the input latent is unscaled ($\text{Std} \approx 5.5$) vs. scaled ($\text{Std} = 1.0$).
+
+<!-- play: nn-diffusion-gan-lab -->
 
 ---
 
-## Executive Overview & Industry Context
+## Why this matters
 
 Pixel-space diffusion models (such as original DDPM or Google's Imagen) demonstrated extraordinary visual fidelity, but their computational complexity prevented widespread enterprise adoption. A standard $512 \times 512 \times 3$ RGB image contains 786,432 scalar values. Running 50 steps of forward-backward passes through a deep convolutional U-Net with attention layers on 786k-dimensional vectors requires tens of teraflops per image.
 
@@ -81,7 +105,7 @@ By shifting the diffusion process from raw pixel space to a perceptually compres
 
 ---
 
-## 2. Mathematical Formulations & Theoretical Foundations
+## The mathematics behind it
 
 ### 2.1 The Two-Stage Perceptual Compression Formulation
 
@@ -386,7 +410,7 @@ By compressing to the latent manifold, cross-attention memory drops by $64\times
 
 ---
 
-## 5. From-Scratch Production Implementation
+## Build it step by step
 
 ### Try It Live (Browser Python)
 
@@ -580,7 +604,7 @@ if __name__ == "__main__":
 
 ---
 
-## 6. Failure Modes, Edge Cases & Antipatterns
+## Common mistakes and debugging
 
 > [!pitfall]
 > Forgetting to multiply encoded VAE latents by $c_{\text{scale}} \approx 0.18215$ before diffusion—or forgetting to divide by $c_{\text{scale}}$ before decoding—causes a $\sim 30\times$ variance mismatch that collapses generated outputs into high-frequency noise or blown-out colors.
@@ -615,7 +639,7 @@ x_rec = vae.decode(z_diff / 0.18215)
 
 ---
 
-## 7. Senior Technical Interview Questions & Model Answers
+## Interview practice
 
 ### Question 1: Latent vs. Pixel Diffusion Computational Complexity
 **Interviewer:** *"Mathematically demonstrate the computational and memory speedup achieved by moving a diffusion model from pixel space ($512 \times 512$) to a latent space with downsampling factor $f = 8$."*
@@ -712,7 +736,7 @@ Let the image resolution be $H \times W$ with $C = 3$ channels.
 
 ---
 
-## 8. Practical Exercises & Verification Drills
+## Check your understanding
 
 ### Drill 1: Manual Calculation of Latent Downsampling Dimensions
 Given an input batch of images with dimensions $B = 8$, $H = 768$, $W = 1024$, and $C = 3$:
@@ -791,7 +815,7 @@ verify_gaussian_score()
 
 ---
 
-## Interview questions
+### Quick-Fire Interview Checks
 
 > [!interview]
 > Why do Latent Diffusion Models compress images with a VAE before running diffusion, and what is the role of the $0.18215$ scaling factor?

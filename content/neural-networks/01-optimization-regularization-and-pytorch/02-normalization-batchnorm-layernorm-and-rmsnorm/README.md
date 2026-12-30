@@ -11,6 +11,7 @@
 > 5. **RMSNorm drops mean centering for 7–15% faster LLM inference.** Scaling solely by root-mean-square $\sqrt{\frac{1}{D}\sum x_i^2 + \epsilon}$ eliminates one full HBM reduction pass while matching LayerNorm stability.
 
 > **Prerequisites:** Multivariable calculus (partial differentiation, chain rule for tensor reductions), linear algebra, and basic probability theory (mean, sample variance, Bessel's correction).  
+> **Estimated Time:** 30–35 min reading · 20 min hands-on · **Compute:** CPU-only (all examples run on a standard CPU; no GPU required)  
 > **Target Audience:** Deep learning engineers, systems architects, and infrastructure specialists optimizing training stability, memory bandwidth, and inference latency across computer vision and foundation language models.
 
 ## Roadmap
@@ -26,11 +27,9 @@ After this lecture you will be able to:
 > [!key]
 > Normalization layers stabilize deep optimization by smoothing loss-landscape curvature; match the reduction axis to your workload—BatchNorm for large-batch CNNs, GroupNorm for small-batch vision, and Pre-LN RMSNorm for Transformers.
 
-<!-- play: nn-init-gradient-lab -->
-
 ---
 
-## Executive Overview & Industry Context
+## Why this matters
 
 Training deep architectures requires passing representations through long cascades of parameterized non-linear transformations. As early layers update during optimization, the distribution of inputs to subsequent layers shifts continuously—a phenomenon originally termed **internal covariate shift** by Ioffe and Szegedy (2015). Although modern research demonstrates that normalization primarily functions by smoothing the loss landscape and ensuring well-conditioned Hessian spectra (Santurkar et al., 2018), normalization layers remain an essential structural primitive in deep learning.
 
@@ -66,7 +65,29 @@ Modern Large Language Models (LLMs)—including LLaMA 1/2/3, Mistral, and Gemma�
 
 ---
 
-## Mathematical Formulations & Tensor Geometries
+## How it works
+
+Take a tiny `2×3` batch (`shape (N=2, D=3)`) of two samples with 3 features each:
+
+$$X = \begin{bmatrix} 2.0 & 4.0 & 6.0 \\ 10.0 & 20.0 & 30.0 \end{bmatrix} \quad \text{shape } (2, 3)$$
+
+1. **BatchNorm1d (reduces across `N=2`, per feature column `D` -> output `shape (2, 3)`):**
+   - Column 0 values `[2.0, 10.0]`: mean $\mu_0 = 6.0$, std $\sigma_0 = 4.0$, normalized `[-1.0, +1.0]`. Every column becomes `[-1.0, +1.0]^T`.
+   - Notice: sample 0's output depends on sample 1! At `N = 1` during training, $\sigma_0 = 0$ and BatchNorm breaks.
+2. **LayerNorm (reduces across `D=3`, per sample row `N` -> output `shape (2, 3)`):**
+   - Row 0 `[2.0, 4.0, 6.0]`: mean $\mu = 4.0$, std $\sigma \approx 1.633$, normalized `[-1.225, 0.0, +1.225]`.
+   - Row 1 `[10.0, 20.0, 30.0]`: mean $\mu = 20.0$, std $\sigma \approx 8.165$, normalized `[-1.225, 0.0, +1.225]`.
+   - Notice: each row is normalized independently of every other row (`eval()` behaves identically to training).
+3. **RMSNorm (scales each row by $\operatorname{RMS} = \sqrt{\frac{1}{D}\sum x_i^2}$ without subtracting the mean -> `shape (2, 3)`):**
+   - Row 0 `[2.0, 4.0, 6.0]`: $\operatorname{RMS} = \sqrt{(4+16+36)/3} \approx 4.320$, scaled `[0.463, 0.926, 1.389]`. One fewer pass over HBM!
+
+**Predict before you slide:** Predict what happens to BatchNorm vs. LayerNorm stability when batch size drops to `1` or `2`. Test your prediction in the interactive lab:
+
+<!-- play: nn-norm-dropout-lab -->
+
+---
+
+## The mathematics behind it
 
 ### 1. Comparative Geometric Reductions
 
@@ -298,7 +319,7 @@ $$\bar{x}_i = \frac{x_i}{\operatorname{RMS}(x)}, \quad y_i = \gamma_i \bar{x}_i$
 
 ---
 
-## Production Implementation from Scratch
+## Build it step by step
 
 Below is a self-contained, numerically validated implementation in pure Python/NumPy featuring:
 1. `CustomBatchNorm1d`: Full forward and analytical backward pass with running mean/variance tracking and train/eval toggling.
@@ -536,7 +557,7 @@ if __name__ == "__main__":
 
 ---
 
-## Failure Modes, Edge Cases & Antipatterns
+## Common mistakes and debugging
 
 > [!pitfall]
 > **Exporting or serving a BatchNorm model without `model.eval()` destroys single-sample inference.** When `N = 1` in training mode, `BatchNorm2d` normalizes against the single image's spatial statistics (or collapses to `0` when `H = W = 1`), wiping out learned feature magnitudes and causing severe accuracy drops in production.
@@ -679,7 +700,7 @@ When single-image inference ($N=1$) ran on Triton:
 
 ---
 
-## Senior Technical Interview Questions & Model Answers
+## Interview practice
 
 ### Question 1: Mathematical Sensitivity of BatchNorm to Small Batches
 **Interviewer:** *"Why does Batch Normalization fail when mini-batch sizes are small ($N \le 4$), and what makes GroupNorm immune to this failure? Derive the error in the variance estimator as a function of batch size $m$."*
@@ -872,6 +893,8 @@ Ghost Batch Normalization decouples the **optimization batch size** from the **n
 > - [ ] Use `SyncBatchNorm` for multi-GPU vision when per-GPU batch size $< 16$, or switch to `GroupNorm`
 > - [ ] Prefer `RMSNorm` with Pre-LN placement in decoder-only LLMs to cut memory-bandwidth overhead
 
+## Check your understanding
+
 ### Try It Live (Browser Python)
 
 Run this pure-Python implementation comparing BatchNorm (per-feature across batch), LayerNorm (per-sample across features), and RMSNorm (per-sample without mean centering) on a 2D batch:
@@ -920,7 +943,7 @@ for name, fn in [("BatchNorm", batch_norm), ("LayerNorm", layer_norm), ("RMSNorm
 
 ---
 
-## Interview questions
+### Quick Interview Checks
 
 > [!interview]
 > **Why do Transformers use LayerNorm or RMSNorm instead of BatchNorm?**  

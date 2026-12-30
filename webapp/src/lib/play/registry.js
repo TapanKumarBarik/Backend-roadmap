@@ -901,6 +901,12 @@ export const PLAYS = {
   'nn-vae-elbo-lab': { kind: 'Playground', title: 'VAE ELBO and beta-VAE: reconstruction loss vs KL divergence' },
   'nn-gnn-vit-lab': { kind: 'Playground', title: 'GNN over-smoothing across depth vs ViT patch token scaling' },
   'nn-quant-amp-lab': { kind: 'Playground', title: 'Model precision and quantization: FP32 vs BF16 vs INT8 vs INT4 VRAM and speed' },
+  'nn-optimizer-race-lab': { kind: 'Playground', title: 'Optimizer race on an anisotropic bowl: SGD, Momentum, RMSprop, and Adam' },
+  'nn-norm-dropout-lab': { kind: 'Playground', title: 'BatchNorm vs LayerNorm vs RMSNorm and inverted dropout scaling' },
+  'nn-pooling-receptive-lab': { kind: 'Playground', title: '2x2 Max vs Average pooling and ResNet skip gradient survival' },
+  'nn-lstm-attention-lab': { kind: 'Playground', title: 'LSTM gate memory retention and scaled vs unscaled self-attention' },
+  'nn-diffusion-gan-lab': { kind: 'Playground', title: 'Diffusion Linear vs Cosine noise schedule and GAN generator gradient magnitude' },
+  'nn-quant-batch-lab': { kind: 'Playground', title: 'Weight quantization (FP32/FP16/INT8) and dynamic batching throughput vs latency' },
   'learn-chmod-lab': { kind: 'Playground', title: 'Linux permissions: interactive chmod octal, symbolic, and umask calculator' },
   'learn-docker-layer-lab': { kind: 'Playground', title: 'Docker layer cache and multi-stage image size explorer' },
   'learn-k8s-rollout-lab': { kind: 'Playground', title: 'Kubernetes RollingUpdate maxSurge/maxUnavailable and HPA replica calculator' },
@@ -921,7 +927,11 @@ export const PLAYS = {
   'learn-load-tail-lab': { kind: 'Playground', title: 'Performance fan-out tail latency: probability of slow leaf calls across N services' },
   'lld-solid-coupling-lab': { kind: 'Playground', title: 'SOLID & Dependency Inversion: concrete coupling vs injected interface' },
   'lld-pattern-selector-lab': { kind: 'Playground', title: 'Design patterns: match design symptoms to GoF patterns and misuse traps' },
-  'lld-concurrency-lock-lab': { kind: 'Playground', title: 'LLD concurrency: check-then-act race vs optimistic CAS vs pessimistic hold' }
+  'lld-concurrency-lock-lab': { kind: 'Playground', title: 'LLD concurrency: check-then-act race vs optimistic CAS vs pessimistic hold' },
+  'tree-builder-lab': {
+    kind: 'Playground',
+    title: 'Grow a decision tree one cut at a time: Gini of the two groups and the drop'
+  }
 };
 
 /** Whether `name` is one of the pieces (not an inherited property of the object). */

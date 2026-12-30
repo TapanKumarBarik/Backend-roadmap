@@ -1,0 +1,19 @@
+{
+  "title": "Vanilla RNN Hidden State Step",
+  "topic": "ml",
+  "difficulty": "beginner",
+  "module": "neural-networks/03-recurrent-networks-and-sequence-models/01-recurrent-neural-networks-and-bptt/README.md",
+  "description": "Compute one Elman RNN step: h_t = tanh(W_xh x_t + W_hh h_{t-1} + b_h).",
+  "statement": "Implement `rnn_step(x, h_prev, w_xh, w_hh, b_h)`:\n\n- `x`: input vector of length `D_in`.\n- `h_prev`: previous hidden state of length `D_h`.\n- `w_xh`: `[D_h, D_in]` matrix; `w_hh`: `[D_h, D_h]` matrix; `b_h`: length-`D_h` bias list.\n- Compute `h_t[i] = math.tanh(sum(w_xh[i][j]*x[j]) + sum(w_hh[i][k]*h_prev[k]) + b_h[i])` and return the new list.\n\n**Example**\n\n```python\nrnn_step([1.0], [0.0], [[1.0]], [[0.5]], [0.0])   # [0.7615941559557649]\n```",
+  "starter": "import math\n\n\ndef rnn_step(x, h_prev, w_xh, w_hh, b_h):\n    ...\n",
+  "tests": [
+    "res = rnn_step([1.0], [0.0], [[1.0]], [[0.5]], [0.0])\nassert abs(res[0] - 0.7615941559557649) < 1e-12",
+    "res2 = rnn_step([1.0, -1.0], [0.5, 0.5], [[1.0, 0.0], [0.0, 1.0]], [[0.2, 0.0], [0.0, 0.2]], [0.1, -0.1])\nimport math\nassert abs(res2[0] - math.tanh(1.2)) < 1e-12 and abs(res2[1] - math.tanh(-1.0)) < 1e-12",
+    "assert rnn_step([0.0], [0.0], [[2.0]], [[3.0]], [0.0]) == [0.0]"
+  ],
+  "hints": [
+    "For each hidden unit `i`, compute two dot products: `w_xh[i] . x` and `w_hh[i] . h_prev`, add `b_h[i]`, then apply `math.tanh`."
+  ],
+  "solution": "import math\n\n\ndef rnn_step(x, h_prev, w_xh, w_hh, b_h):\n    out = []\n    for wx, wh, b in zip(w_xh, w_hh, b_h):\n        pre = sum(a * b_ for a, b_ in zip(wx, x)) + sum(a * b_ for a, b_ in zip(wh, h_prev)) + b\n        out.append(math.tanh(pre))\n    return out\n",
+  "explanation": "Repeatedly multiplying by `w_hh` and `tanh'(z)` across many time steps causes gradients to vanish when `||w_hh|| < 1` or explode when `||w_hh|| > 1`, motivating gated cells like LSTM and GRU."
+}

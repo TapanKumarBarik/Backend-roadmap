@@ -12,6 +12,8 @@
 
 > **Prerequisites:** [Module 00: Sequence Modeling Patterns](../00-sequence-modeling-many-to-one-and-seq2seq/README.md), [Track 00: Forward Pass as Matrix Multiplication](../../00-perceptrons-mlps-and-backpropagation/03-forward-pass-as-matrix-multiplication/README.md), [Track 01: Optimizers & SGD](../../01-optimization-regularization-and-pytorch/03-optimizers-sgd-momentum-rmsprop-adam-adamw/README.md).  
 > **Estimated Reading Time:** 50-60 minutes  
+> **Hands-On Time:** 25-35 minutes  
+> **Compute Requirements:** CPU-only (NumPy/PyTorch SGNS walkthroughs run in < 5 seconds)  
 > **Target Audience:** Information retrieval engineers, NLP infrastructure architects, search/recommendation systems engineers, and ML researchers requiring deep mathematical foundations of distributed semantic spaces.
 
 This module is part of [Track 03: Recurrent Networks & Sequence Models](../README.md).
@@ -29,11 +31,33 @@ After this lecture you will be able to:
 > [!key]
 > Word2Vec (local predictive windows), GloVe (global co-occurrence factorization), and FastText (subword character $n$-grams) turn discrete symbols into continuous geometry—with subword representations essential to survive real-world OOV traffic.
 
+---
+
+## How it works
+
+An embedding layer maps integer token IDs `(B, T)` to dense vectors `(B, T, D)` via an $O(1)$-FLOP row lookup into matrix $\mathbf{E} \in \mathbb{R}^{|\mathcal{V}| \times D}$, then Skip-Gram with Negative Sampling (SGNS) scores `(center, context)` pairs with a dot product and sigmoid.
+
+```text
+Token IDs (B, T) ──▶ Row Gather E[idx] ──▶ Embeddings (B, T, D) ──▶ Dot Product u_c · v_w ──▶ σ(score) ∈ (0, 1)
+```
+
+### Numerical Walkthrough: SGNS Positive vs. Negative Pair
+
+Suppose $D = 3$, center word `"bank"` has embedding $\mathbf{v}_{\text{bank}} = [0.8, 0.4, -0.2]$ `(3,)`, positive context `"loan"` has $\mathbf{u}_{\text{loan}} = [0.9, 0.5, 0.1]$, and negative sample `"banana"` has $\mathbf{u}_{\text{banana}} = [-0.6, 0.2, 0.5]$:
+
+1. **Positive score:** $s_+ = \mathbf{u}_{\text{loan}}^T \mathbf{v}_{\text{bank}} = (0.9)(0.8) + (0.5)(0.4) + (0.1)(-0.2) = 0.72 + 0.20 - 0.02 = 0.90$
+   - Probability: $\sigma(0.90) \approx 0.7109 \implies$ loss $-\log(0.7109) \approx 0.341$
+2. **Negative score:** $s_- = \mathbf{u}_{\text{banana}}^T \mathbf{v}_{\text{bank}} = (-0.6)(0.8) + (0.2)(0.4) + (0.5)(-0.2) = -0.48 + 0.08 - 0.10 = -0.50$
+   - Probability of being noise: $\sigma(-(-0.50)) = \sigma(0.50) \approx 0.6225 \implies$ loss $-\log(0.6225) \approx 0.474$
+3. **Total SGNS step loss:** $0.341 + 0.474 = 0.815$ (evaluated in $\mathcal{O}(k D)$ instead of $\mathcal{O}(|\mathcal{V}| D)$).
+
+**Predict before you slide:** Before using the interactive lab below, predict how sequence length `T` affects gradient survival when feeding `(B, T, D)` embeddings into a vanilla recurrent layer versus a gated layer.
+
 <!-- play: nn-rnn-gate-lab -->
 
 ---
 
-## Executive Overview & The Vectorization of Semantics
+## Why this matters
 
 Before neural networks can process human language, discrete lexical tokens must be mapped into continuous metric spaces $\mathbb{R}^d$. 
 
@@ -66,7 +90,7 @@ Between 2013 and 2017, the deep learning community engineered three fundamental 
 
 ---
 
-## 1. Deep Mathematical Mental Model: Word2Vec (Skip-Gram & CBOW)
+## The mathematics behind it
 
 ### 1.1 Skip-Gram Objective & The Softmax Bottleneck
 
@@ -327,7 +351,7 @@ During Black Friday:
 
 ---
 
-## 5. Production Implementation: Skip-Gram with Negative Sampling from Scratch
+## Build it step by step
 
 ### Try It Live (Browser Python)
 
@@ -589,7 +613,7 @@ if __name__ == "__main__":
 
 ---
 
-## 6. Senior Technical Interview Questions & Model Answers
+## Interview practice
 
 ### Question 1: What is the exact mathematical justification for raising the unigram frequency distribution to the $0.75$ power in Word2Vec Negative Sampling?
 <details>
@@ -696,7 +720,7 @@ CUDA threads execute an asynchronous parallel memory copy (`cudaMemcpyAsync` or 
 
 ---
 
-## 7. Practical Exercises & Self-Assessment Drills
+## Check your understanding
 
 1. **Vector Analogy Evaluator:** Write a function that takes three word vectors $(\mathbf{a}, \mathbf{b}, \mathbf{c})$ and finds $\mathbf{d}^* = \text{argmax}_{\mathbf{w} \notin \{a,b,c\}} \cos(\mathbf{w}, \mathbf{b} - \mathbf{a} + \mathbf{c})$. Test on classical syntactic analogies (e.g., *"walk"* $\to$ *"walked"*, *"swim"* $\to$ ?).
 2. **Subword N-Gram Extractor:** Implement FastText's subword extraction algorithm in pure Python. Given an input string, pad with boundary tokens `<` and `>`, extract all substrings of length $3 \le n \le 6$, and map them to bucket indices using Python's `hash()` modulo $2,000,000$.
@@ -724,7 +748,7 @@ CUDA threads execute an asynchronous parallel memory copy (`cudaMemcpyAsync` or 
 
 ---
 
-## Interview questions
+### Quick-Fire Interview Checks
 
 > [!interview]
 > Why does Word2Vec use Negative Sampling (SGNS) instead of the exact Softmax over the vocabulary?

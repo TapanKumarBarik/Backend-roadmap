@@ -1,0 +1,21 @@
+{
+  "title": "1D Causal Dilated Convolution (TCN Layer)",
+  "topic": "ml",
+  "difficulty": "intermediate",
+  "module": "neural-networks/03-recurrent-networks-and-sequence-models/05-1d-convolutions-and-tcn-for-sequences/README.md",
+  "description": "Compute a 1D causal dilated convolution where output[t] depends only on inputs at <= t.",
+  "statement": "Implement `causal_dilated_conv1d(signal, kernel, dilation=1)`:\n\n- `signal`: list of `T` floats.\n- `kernel`: list of `K` floats (`kernel[0]` is oldest tap, `kernel[K-1]` is current tap `t`).\n- `dilation`: positive integer `d >= 1`.\n- Left-pad `signal` with `(K - 1) * dilation` zeros so output has length `T` and `out[t] = sum(kernel[k] * x_padded[t + k * dilation])`, meaning `out[t]` only sees `signal[t - (K - 1 - k) * dilation]` for `<= t`.\n\n**Example**\n\n```python\ncausal_dilated_conv1d([1, 2, 3, 4], [1, 2], dilation=2)\n# t=0: 1*0 + 2*1 = 2.0\n# t=1: 1*0 + 2*2 = 4.0\n# t=2: 1*1 + 2*3 = 7.0\n# t=3: 1*2 + 2*4 = 10.0\n```",
+  "starter": "def causal_dilated_conv1d(signal, kernel, dilation=1):\n    ...\n",
+  "tests": [
+    "assert causal_dilated_conv1d([1, 2, 3, 4], [1, 2], dilation=2) == [2.0, 4.0, 7.0, 10.0]",
+    "assert causal_dilated_conv1d([1, 2, 3], [1, 1], dilation=1) == [1.0, 3.0, 5.0]",
+    "assert causal_dilated_conv1d([5, 6], [2], dilation=4) == [10.0, 12.0]",
+    "try:\n    causal_dilated_conv1d([1, 2], [1], dilation=0)\n    assert False\nexcept ValueError:\n    pass"
+  ],
+  "hints": [
+    "Pad `signal` on the left with `(len(kernel) - 1) * dilation` zeros.",
+    "For each `t` in `range(len(signal))`, index `padded[t + k * dilation]` for `k` in `range(len(kernel))`."
+  ],
+  "solution": "def causal_dilated_conv1d(signal, kernel, dilation=1):\n    if dilation < 1 or not kernel:\n        raise ValueError(\"dilation must be >= 1 and kernel non-empty\")\n    pad = (len(kernel) - 1) * dilation\n    padded = [0.0] * pad + [float(v) for v in signal]\n    out = []\n    for t in range(len(signal)):\n        val = sum(float(kernel[k]) * padded[t + k * dilation] for k in range(len(kernel)))\n        out.append(val)\n    return out\n",
+  "explanation": "Left-padding by `(K - 1) * dilation` guarantees zero future leakage (`out[t]` only sees `<= t`) while exponentially expanding the receptive field across layers with `dilation = 1, 2, 4, ...`."
+}

@@ -1,7 +1,7 @@
 # Message Passing Neural Networks (MPNN)
 
 <!-- hero: hld -->
-**Track 05: Graph Neural Networks & Vision Transformers · Lesson 2 of 9** · Prerequisites: Module 00 (Graphs as ML Data) and Track 00 (Perceptrons, MLPs & Backpropagation)
+**Track 05 · Part A (Graph Neural Networks) · Lesson 2 of 9** · Prerequisites: Module 00 (Graphs as ML Data) and Track 00 (Perceptrons, MLPs & Backpropagation)
 
 > [!sixty]
 > 1. **MPNNs unify spatial GNNs into three steps.** Every layer executes directional **Message** generation ($M_t$), permutation-invariant **Aggregation** ($\bigoplus$), and node **Update** ($U_t$), followed by global **Readout** ($R$).
@@ -10,7 +10,7 @@
 > 4. **Full edge-conditioned $D \times D$ weight matrices cause OOM.** Generating a $D \times D$ matrix per edge scales memory as $\mathcal{O}(M \cdot D^2)$; use concatenation MLPs or low-rank gating instead.
 > 5. **Sparse scatter-add runs in $\mathcal{O}(M \cdot D)$.** Gathering source nodes via `edge_index[0]` and scatter-adding onto `edge_index[1]` scales linearly with edge count.
 > **Prerequisites:** [Module 00: Graphs as ML Data: Representations, Laplacians, and Symmetries](../00-graphs-as-ml-data-molecules-social-and-fraud-nets/README.md), [Track 00: Perceptrons, MLPs & Backpropagation](../../00-perceptrons-mlps-and-backpropagation/README.md).  
-> **Estimated Reading Time:** 45-55 minutes  
+> **Estimated Time:** 30–35 min reading · 15–20 min hands-on | **Hardware:** CPU-only (PyTorch scatter operations on small graphs run in milliseconds)  
 > **Target Audience:** Principal Machine Learning Engineers, Drug Discovery Platform Architects, and Graph Systems Engineers designing scalable message passing backbones.
 
 This module is part of [Track 05: Graph Neural Networks & Vision Transformers](../README.md).
@@ -30,9 +30,7 @@ After this lecture you will be able to:
 > [!key]
 > An MPNN layer is a differentiable, permutation-equivariant multiset processor: edges compute directional messages, `scatter_add` pools them invariantly, and each node updates its state across $T$ hops.
 
-<!-- play: nn-gnn-vit-lab -->
-
-## Executive Overview & Industry Context
+## Why this matters
 
 > [!model]
 > Think of an MPNN like **a distributed gossip protocol across routers**: in each round, every router sends a custom packet $M_t$ along each cable (weighted by link metadata $\mathbf{e}_{uv}$), merges all incoming packets into one summary $\bigoplus$ without caring about arrival order, and updates its local routing table via $U_t$.
@@ -68,6 +66,26 @@ flowchart TD
 ```
 
 Today, the MPNN formulation forms the underlying engine of modern molecular property prediction at pharmaceutical giants (e.g., DeepMind's AlphaFold, Schrödinger's active learning pipelines), quantum chemical property simulation, real-time risk scoring across banking graphs, and chip design routing at leading semiconductor fabs.
+
+## How it works
+
+Trace one message-passing step on a 3-node directed graph $v_0 \to v_1 \leftarrow v_2$ with $D=2$ node features and $F_e=1$ edge weights:
+
+```text
+Nodes H: (3, 2) ──[ Gather src/dst on M=2 edges ]──▶ (2, 2*2 + 1) ──[ Edge MLP ]──▶ M_edge: (2, 2)
+                                                                                          │
+H_new: (3, 2) ◀──[ Update U(H, M_node) ]── M_node: (3, 2) ◀──[ scatter_add on dst ]────────┘
+```
+
+With scalar example $h = [1.0, 0.0, 3.0]$ and edge weights $e_{0\to 1}=2.0$, $e_{2\to 1}=0.5$:
+1. **Message ($M$):** $m_{01} = 1.0 \times 2.0 = 2.0$, $m_{21} = 3.0 \times 0.5 = 1.5$.
+2. **Aggregate ($\bigoplus$):** Target node $v_1$ sums incoming messages: $m_1 = 2.0 + 1.5 = 3.5$ (while $v_0, v_2$ receive $0.0$).
+3. **Update ($U$):** $h_1^{\text{new}} = \tanh(h_1 + m_1) = \tanh(3.5) \approx 0.9982$.
+4. **Readout ($R$):** Sum readout across all 3 nodes yields a single graph scalar regardless of node order.
+
+**Predict before you slide:** In the lab below, predict how increasing the number of message-passing layers affects node-level separability vs. hub smoothing before you drag the depth slider.
+
+<!-- play: nn-gnn-vit-lab -->
 
 ---
 
@@ -305,7 +323,7 @@ messages = torch.bmm(W_e, h_src.unsqueeze(-1))
 
 ---
 
-## 5. Mathematical Mental Model & High-Performance Implementation
+## Build it step by step
 
 Below is a complete, production-grade implementation of the generalized MPNN framework from scratch in PyTorch. It features low-rank edge-conditioned message generation, vectorized neighborhood aggregation via `index_add_`, a Gated Recurrent Unit (GRU) node update phase, and a global Set2Set-style readout block.
 
@@ -614,7 +632,7 @@ if __name__ == "__main__":
 
 ---
 
-## 6. Failure Modes, Edge Cases & Antipatterns
+## Common mistakes and debugging
 
 > [!pitfall]
 > **Materializing per-edge $D \times D$ weight matrices or using unnormalized `sum` on power-law hubs destabilizes training.** On $M = 10^6$ edges with $D = 256$, per-edge $D \times D$ matrices consume $>260\text{ GB}$; meanwhile, unnormalized `sum` on degree-$100{,}000$ hubs causes massive activation spikes unless stabilized with LayerNorm or residual scaling.
@@ -637,64 +655,9 @@ if __name__ == "__main__":
 
 ---
 
-## 7. Senior Technical Interview Drills
+## Check your understanding
 
-### Question 1: Expressive Power & The 1-WL Limit
-**Interviewer:** *"Can an MPNN with arbitrary depth and arbitrarily wide MLPs distinguish between a 6-node cycle graph ($C_6$) and two disjoint 3-node cycle graphs ($2 C_3$)? Prove your answer mathematically."*
-
-**Candidate Model Answer:**
-"No. An MPNN cannot distinguish between a single 6-node cycle ($C_6$) and two disjoint 3-node triangles ($2 C_3$), assuming identical initial node features.
-
-**Proof via 1-Weisfeiler-Lehman (1-WL) Equivalence:**
-1. Morris et al. (2019) and Xu et al. (2019) proved that the expressive capacity of any spatial MPNN is upper-bounded by the 1-WL graph isomorphism test.
-2. In $C_6$, every node has degree $d = 2$. If all nodes share an identical initial feature vector $\mathbf{h}^{(0)} = \mathbf{c}$, every node's incoming neighborhood multiset is $\{\mathbf{c}, \mathbf{c}\}$.
-3. In $2 C_3$, every node also has degree $d = 2$ and identical neighborhood multiset $\{\mathbf{c}, \mathbf{c}\}$.
-4. For any message function $\mathcal{M}$ and any aggregation operator $\bigoplus$:
-   $$\mathbf{m}_v^{(1)} = \bigoplus_{u \in \mathcal{N}(v)} \mathcal{M}(\mathbf{c}, \mathbf{c}) = \mathcal{M}'(\mathbf{c})$$
-   Every node in both $C_6$ and $2 C_3$ updates to the exact same state $\mathbf{h}^{(1)}$.
-5. By induction, at any iteration $t$, all nodes in both graphs maintain identical embeddings $\mathbf{h}_v^{(t)} = \mathbf{h}^{(t)}$.
-6. Upon global readout:
-   - For mean-readout: $\mathbf{h}_{C_6} = \frac{1}{6} \sum_{i=1}^6 \mathbf{h}^{(T)} = \mathbf{h}^{(T)}$, and $\mathbf{h}_{2C_3} = \frac{1}{6} \sum_{i=1}^6 \mathbf{h}^{(T)} = \mathbf{h}^{(T)}$.
-   - Even with sum-readout, where $\mathbf{h}_{C_6} = 6 \mathbf{h}^{(T)}$ and $\mathbf{h}_{2C_3} = 6 \mathbf{h}^{(T)}$, the outputs are identical.
-Because 1-WL assigns identical color histograms to $C_6$ and $2 C_3$, no standard MPNN can distinguish them. Distinguishing them requires higher-order GNNs ($k$-WL with $k \ge 3$) or sub-graph / persistent homology augmentations."
-
----
-
-### Question 2: Memory Optimization in Message Passing
-**Interviewer:** *"Given an edge index tensor of shape $(2, M)$ and node embeddings of shape $(N, D)$, compare the memory allocation and GPU kernel execution of `scatter_add` vs. explicit sparse-matrix multiplication $\mathbf{A} \mathbf{H}$."*
-
-**Candidate Model Answer:**
-"**1. Explicit Sparse-Dense Matrix Multiplication ($\text{SpMM}: \mathbf{A} \mathbf{H}$):**
-- **Representation:** Adjacency is stored in Compressed Sparse Row (CSR) format or Coordinate format (COO).
-- **Execution:** Uses vendor-optimized libraries (e.g., cuSPARSE `cusparseSpMM`). Each row of the output $\mathbf{Y}_i = \sum_{j \in \mathcal{N}(i)} A_{ij} \mathbf{H}_j$ is computed by assigning a warp of GPU threads to row $i$.
-- **Memory Footprint:** Highly compact: stores row pointers $(N+1)$ and column indices $(M)$. Zero intermediate message memory is allocated.
-- **Limitation:** Can only perform linear scalar weighting of neighbor nodes: $A_{ij} \mathbf{h}_j$. It cannot accommodate non-linear edge-conditioned message functions $\mathcal{M}(\mathbf{h}_u, \mathbf{h}_v, \mathbf{e}_{uv})$.
-
-**2. Scatter Aggregation (`scatter_add` / `index_add_`):**
-- **Execution:** First evaluates messages $\mathbf{M} \in \mathbb{R}^{M \times D_m}$, then executes atomic additions in GPU global memory targeting indices in $\mathbf{E}_{\text{dst}}$.
-- **Memory Footprint:** Demands $M \times D_m \times 4\text{ bytes}$ of DRAM for intermediate message buffers. In large graphs where $M \gg N$, this causes high memory traffic and potential OOM.
-- **Throughput:** Highly expressive, but suffers from atomic write contention when hub nodes have thousands of incoming edges writing to the same memory addresses simultaneously.
-- **Architectural Tradeoff:** For simple scalar convolutions (GCN, GraphSAGE), SpMM is significantly faster and uses $O(N)$ memory; for rich multi-relational graphs with edge features (MPNN), scatter aggregation is required unless custom fused message-aggregation kernels are authored."
-
----
-
-### Question 3: Virtual Nodes & Graph Bottlenecks
-**Interviewer:** *"What is a 'Virtual Node' in an MPNN? What problem does it solve, and what is its operational downside?"*
-
-**Candidate Model Answer:**
-"A **Virtual Node** (or master node) is an artificial vertex $v_{\text{virt}}$ added to graph $\mathcal{G}$ that is bidirectionally connected to every actual node $u \in \mathcal{V}$ via dedicated virtual edge types: $(u \to v_{\text{virt}})$ and $(v_{\text{virt}} \to u)$.
-
-**Problems Solved:**
-1. **Long-Range Information Propagation:** In a graph with diameter $D = 20$, standard message passing requires 20 layers for opposite ends to communicate. With a virtual node, information from any node reaches the virtual node in step 1 and broadcasts to all other nodes in step 2 (effective graph diameter drops to 2).
-2. **Mitigating Over-Squashing:** Relieves the exponential topological bottleneck across graph bridges.
-
-**Operational Downsides:**
-1. **Topology Dilution:** By connecting to all nodes, the virtual node acts as a global average pool that dilutes fine-grained local topological community structure.
-2. **Computational Hub Hotspot:** The virtual node becomes an extreme hub with degree $N$, creating severe atomic contention during backward automatic differentiation and dominating message updates."
-
----
-
-## 8. Practical Exercises & Self-Assessment Drills
+### Practical Exercises & Self-Assessment Drills
 
 ### Drill 1: Manual Step-by-Step Message Passing Trace
 Consider a 3-node directed graph: $v_1 \to v_2 \leftarrow v_3$.
@@ -772,7 +735,66 @@ for v in range(4):
 
 ---
 
-## Interview questions
+## Interview practice
+
+### Scenario Drills
+
+#### Question 1: Expressive Power & The 1-WL Limit
+**Interviewer:** *"Can an MPNN with arbitrary depth and arbitrarily wide MLPs distinguish between a 6-node cycle graph ($C_6$) and two disjoint 3-node cycle graphs ($2 C_3$)? Prove your answer mathematically."*
+
+**Candidate Model Answer:**
+"No. An MPNN cannot distinguish between a single 6-node cycle ($C_6$) and two disjoint 3-node triangles ($2 C_3$), assuming identical initial node features.
+
+**Proof via 1-Weisfeiler-Lehman (1-WL) Equivalence:**
+1. Morris et al. (2019) and Xu et al. (2019) proved that the expressive capacity of any spatial MPNN is upper-bounded by the 1-WL graph isomorphism test.
+2. In $C_6$, every node has degree $d = 2$. If all nodes share an identical initial feature vector $\mathbf{h}^{(0)} = \mathbf{c}$, every node's incoming neighborhood multiset is $\{\mathbf{c}, \mathbf{c}\}$.
+3. In $2 C_3$, every node also has degree $d = 2$ and identical neighborhood multiset $\{\mathbf{c}, \mathbf{c}\}$.
+4. For any message function $\mathcal{M}$ and any aggregation operator $\bigoplus$:
+   $$\mathbf{m}_v^{(1)} = \bigoplus_{u \in \mathcal{N}(v)} \mathcal{M}(\mathbf{c}, \mathbf{c}) = \mathcal{M}'(\mathbf{c})$$
+   Every node in both $C_6$ and $2 C_3$ updates to the exact same state $\mathbf{h}^{(1)}$.
+5. By induction, at any iteration $t$, all nodes in both graphs maintain identical embeddings $\mathbf{h}_v^{(t)} = \mathbf{h}^{(t)}$.
+6. Upon global readout:
+   - For mean-readout: $\mathbf{h}_{C_6} = \frac{1}{6} \sum_{i=1}^6 \mathbf{h}^{(T)} = \mathbf{h}^{(T)}$, and $\mathbf{h}_{2C_3} = \frac{1}{6} \sum_{i=1}^6 \mathbf{h}^{(T)} = \mathbf{h}^{(T)}$.
+   - Even with sum-readout, where $\mathbf{h}_{C_6} = 6 \mathbf{h}^{(T)}$ and $\mathbf{h}_{2C_3} = 6 \mathbf{h}^{(T)}$, the outputs are identical.
+Because 1-WL assigns identical color histograms to $C_6$ and $2 C_3$, no standard MPNN can distinguish them. Distinguishing them requires higher-order GNNs ($k$-WL with $k \ge 3$) or sub-graph / persistent homology augmentations."
+
+---
+
+#### Question 2: Memory Optimization in Message Passing
+**Interviewer:** *"Given an edge index tensor of shape $(2, M)$ and node embeddings of shape $(N, D)$, compare the memory allocation and GPU kernel execution of `scatter_add` vs. explicit sparse-matrix multiplication $\mathbf{A} \mathbf{H}$."*
+
+**Candidate Model Answer:**
+"**1. Explicit Sparse-Dense Matrix Multiplication ($\text{SpMM}: \mathbf{A} \mathbf{H}$):**
+- **Representation:** Adjacency is stored in Compressed Sparse Row (CSR) format or Coordinate format (COO).
+- **Execution:** Uses vendor-optimized libraries (e.g., cuSPARSE `cusparseSpMM`). Each row of the output $\mathbf{Y}_i = \sum_{j \in \mathcal{N}(i)} A_{ij} \mathbf{H}_j$ is computed by assigning a warp of GPU threads to row $i$.
+- **Memory Footprint:** Highly compact: stores row pointers $(N+1)$ and column indices $(M)$. Zero intermediate message memory is allocated.
+- **Limitation:** Can only perform linear scalar weighting of neighbor nodes: $A_{ij} \mathbf{h}_j$. It cannot accommodate non-linear edge-conditioned message functions $\mathcal{M}(\mathbf{h}_u, \mathbf{h}_v, \mathbf{e}_{uv})$.
+
+**2. Scatter Aggregation (`scatter_add` / `index_add_`):**
+- **Execution:** First evaluates messages $\mathbf{M} \in \mathbb{R}^{M \times D_m}$, then executes atomic additions in GPU global memory targeting indices in $\mathbf{E}_{\text{dst}}$.
+- **Memory Footprint:** Demands $M \times D_m \times 4\text{ bytes}$ of DRAM for intermediate message buffers. In large graphs where $M \gg N$, this causes high memory traffic and potential OOM.
+- **Throughput:** Highly expressive, but suffers from atomic write contention when hub nodes have thousands of incoming edges writing to the same memory addresses simultaneously.
+- **Architectural Tradeoff:** For simple scalar convolutions (GCN, GraphSAGE), SpMM is significantly faster and uses $O(N)$ memory; for rich multi-relational graphs with edge features (MPNN), scatter aggregation is required unless custom fused message-aggregation kernels are authored."
+
+---
+
+#### Question 3: Virtual Nodes & Graph Bottlenecks
+**Interviewer:** *"What is a 'Virtual Node' in an MPNN? What problem does it solve, and what is its operational downside?"*
+
+**Candidate Model Answer:**
+"A **Virtual Node** (or master node) is an artificial vertex $v_{\text{virt}}$ added to graph $\mathcal{G}$ that is bidirectionally connected to every actual node $u \in \mathcal{V}$ via dedicated virtual edge types: $(u \to v_{\text{virt}})$ and $(v_{\text{virt}} \to u)$.
+
+**Problems Solved:**
+1. **Long-Range Information Propagation:** In a graph with diameter $D = 20$, standard message passing requires 20 layers for opposite ends to communicate. With a virtual node, information from any node reaches the virtual node in step 1 and broadcasts to all other nodes in step 2 (effective graph diameter drops to 2).
+2. **Mitigating Over-Squashing:** Relieves the exponential topological bottleneck across graph bridges.
+
+**Operational Downsides:**
+1. **Topology Dilution:** By connecting to all nodes, the virtual node acts as a global average pool that dilutes fine-grained local topological community structure.
+2. **Computational Hub Hotspot:** The virtual node becomes an extreme hub with degree $N$, creating severe atomic contention during backward automatic differentiation and dominating message updates."
+
+---
+
+### Quick-Fire Interview Questions
 
 > [!interview]
 > **Why is `sum` aggregation theoretically more expressive than `mean` or `max` in MPNNs?**  

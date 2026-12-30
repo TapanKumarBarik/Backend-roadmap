@@ -1,0 +1,20 @@
+{
+  "title": "VQ-VAE Nearest Codebook Vector Lookup",
+  "topic": "ml",
+  "difficulty": "beginner",
+  "module": "neural-networks/04-autoencoders-vaes-gans-and-diffusion/03-vq-vae-and-discrete-latent-codes/README.md",
+  "description": "Quantize a continuous latent vector by finding its nearest Euclidean neighbor in a codebook.",
+  "statement": "Implement `nearest_codebook_lookup(z, codebook)`:\n\n- `z`: continuous latent vector of length `D`.\n- `codebook`: non-empty list of `K` embedding vectors, each of length `D`.\n- Find the index `k` minimizing squared Euclidean distance `sum((zi - ei)**2)`. Break ties by smallest index.\n- Return `(best_index, list(codebook[best_index]), min_sq_dist)`.\n\n**Example**\n\n```python\nnearest_codebook_lookup([0.9, 0.1], [[0.0, 0.0], [1.0, 0.0]])   # (1, [1.0, 0.0], 0.02)\n```",
+  "starter": "def nearest_codebook_lookup(z, codebook):\n    ...\n",
+  "tests": [
+    "idx, vec, dist = nearest_codebook_lookup([0.9, 0.1], [[0.0, 0.0], [1.0, 0.0]])\nassert idx == 1 and vec == [1.0, 0.0] and abs(dist - 0.02) < 1e-12",
+    "idx2, vec2, dist2 = nearest_codebook_lookup([0.5], [[0.0], [1.0]])\nassert idx2 == 0 and vec2 == [0.0] and abs(dist2 - 0.25) < 1e-12",
+    "assert nearest_codebook_lookup([2.0, 3.0], [[2.0, 3.0]]) == (0, [2.0, 3.0], 0.0)"
+  ],
+  "hints": [
+    "Compute `sq_dist = sum((a - b) ** 2 for a, b in zip(z, entry))` for each codebook entry.",
+    "Use strict `<` when updating the best distance so ties naturally keep the smaller index."
+  ],
+  "solution": "def nearest_codebook_lookup(z, codebook):\n    best_idx = 0\n    best_dist = float(\"inf\")\n    for idx, entry in enumerate(codebook):\n        d = sum((float(a) - float(b)) ** 2 for a, b in zip(z, entry))\n        if d < best_dist:\n            best_dist = d\n            best_idx = idx\n    return best_idx, [float(v) for v in codebook[best_idx]], best_dist\n",
+  "explanation": "VQ-VAE maps continuous encoder outputs to discrete codebook indices via nearest-neighbor lookup, using a straight-through estimator to copy gradients from the quantized vector back to the encoder."
+}

@@ -1,0 +1,24 @@
+{
+  "title": "Cosine Annealing Learning Rate with Linear Warmup",
+  "topic": "ml",
+  "difficulty": "beginner",
+  "module": "neural-networks/01-optimization-regularization-and-pytorch/04-learning-rate-schedules-warmup-cosine-onecycle/README.md",
+  "description": "Compute the learning rate at any step using linear warmup followed by cosine decay.",
+  "statement": "Implement `cosine_lr_with_warmup(step, warmup_steps, total_steps, max_lr, min_lr=0.0)`:\n\n- If `step < warmup_steps` (and `warmup_steps > 0`): return `max_lr * (step + 1) / warmup_steps`.\n- If `step >= total_steps`: return `float(min_lr)`.\n- Otherwise, let `progress = (step - warmup_steps) / max(1, total_steps - warmup_steps)` and return `min_lr + 0.5 * (max_lr - min_lr) * (1.0 + math.cos(math.pi * progress))`.\n\n**Example**\n\n```python\ncosine_lr_with_warmup(0, 2, 10, 0.1, 0.0)   # 0.05\ncosine_lr_with_warmup(2, 2, 10, 0.1, 0.0)   # 0.1\n```",
+  "starter": "import math\n\n\ndef cosine_lr_with_warmup(step, warmup_steps, total_steps, max_lr, min_lr=0.0):\n    ...\n",
+  "tests": [
+    "assert abs(cosine_lr_with_warmup(0, 4, 20, 0.1) - 0.025) < 1e-12",
+    "assert abs(cosine_lr_with_warmup(3, 4, 20, 0.1) - 0.1) < 1e-12",
+    "assert abs(cosine_lr_with_warmup(4, 4, 20, 0.1) - 0.1) < 1e-12",
+    "assert abs(cosine_lr_with_warmup(12, 4, 20, 0.1, 0.02) - 0.06) < 1e-12",
+    "assert abs(cosine_lr_with_warmup(20, 4, 20, 0.1, 0.01) - 0.01) < 1e-12",
+    "assert abs(cosine_lr_with_warmup(0, 0, 10, 0.2) - 0.2) < 1e-12"
+  ],
+  "hints": [
+    "During warmup, `(step + 1) / warmup_steps` ramps linearly from `max_lr / warmup_steps` up to `max_lr`.",
+    "At `step == warmup_steps`, `progress == 0.0`, so `cos(0) == 1.0` and the schedule starts at `max_lr`.",
+    "At the midpoint `progress == 0.5`, `cos(pi / 2) == 0.0`, giving `(max_lr + min_lr) / 2`."
+  ],
+  "solution": "import math\n\n\ndef cosine_lr_with_warmup(step, warmup_steps, total_steps, max_lr, min_lr=0.0):\n    if warmup_steps > 0 and step < warmup_steps:\n        return float(max_lr) * (step + 1) / warmup_steps\n    if step >= total_steps:\n        return float(min_lr)\n    decay_steps = max(1, total_steps - warmup_steps)\n    progress = (step - warmup_steps) / decay_steps\n    return float(min_lr) + 0.5 * (max_lr - min_lr) * (1.0 + math.cos(math.pi * progress))\n",
+  "explanation": "Linear warmup prevents large early gradient updates when Adam/BatchNorm statistics are still noisy, and cosine decay smoothly lowers the learning rate into a flat minimum."
+}

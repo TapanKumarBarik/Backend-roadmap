@@ -10,7 +10,7 @@
 > 4. **RandAugment collapses search space to two integers $(N, M)$.** Applying $N$ random transforms at magnitude $M$ achieves AutoAugment-level gains without expensive RL search.
 > 5. **Batch-level mixing belongs on GPU, never in CPU `Dataset.__getitem__`.** Vectorizing Mixup/CutMix after collation eliminates CPU IPC bottlenecks, and soft-target loss avoids hard-argmax label corruption.
 
-> **Estimated Reading Time:** 40-50 minutes  
+> **Estimated Time:** 30–35 min reading · 20 min hands-on · **Compute:** CPU-first (Mixup, CutMix, and soft-target loss demos run on CPU; GPU recommended for full ImageNet training)  
 > **Target Audience:** Vision engineers building high-throughput training pipelines, regularized classifiers, and calibrated detection/segmentation models.
 
 This module is part of [Track 02: Convolutional Neural Networks & Vision](../README.md).
@@ -28,11 +28,9 @@ After this lecture you will be able to:
 > [!key]
 > Mixup, CutMix, and RandAugment regularize deep vision models via Vicinal Risk Minimization—requiring soft-target cross-entropy, exact area-adjusted $\lambda$, and GPU-side batch execution strictly gated to `model.training`.
 
-<!-- play: nn-conv-shape-lab -->
-
 ---
 
-### Executive Overview & Industry Context
+## Why this matters
 
 Generalization error in deep vision architectures is governed by the geometry of the empirical data distribution. In visual classification, object detection, and spatial segmentation, collecting millions of densely labeled samples is rarely feasible. Models optimized purely via Empirical Risk Minimization (ERM) memorize high-frequency training idiosyncrasies, creating brittle decision boundaries, catastrophic vulnerability to covariate shift, and poor calibration.
 
@@ -65,7 +63,25 @@ In modern production systems, data augmentation is not an ad-hoc preprocessing h
 
 ---
 
-### Mathematical Formulations & Theoretical Foundations
+## How it works
+
+Trace a batch of two `3×32×32` images (`shape (2, 3, 32, 32)`) and 4-class one-hot labels (`shape (2, 4)`) with $\lambda = 0.75$:
+
+1. **Mixup (`shape (2, 3, 32, 32) -> (2, 3, 32, 32)`):**
+   - Image 0 (`cat`, `[1, 0, 0, 0]`) and Image 1 (`dog`, `[0, 1, 0, 0]`):
+   - $\tilde{x}_0 = 0.75 x_0 + 0.25 x_1$, soft target $\tilde{y}_0 = [0.75, 0.25, 0, 0]$.
+2. **CutMix (paste a `16×16` patch of $x_1$ onto `32×32` $x_0$):**
+   - Clipped patch area is $(16 \times 16) / (32 \times 32) = 256 / 1024 = 0.25$.
+   - Recomputed $\lambda_{\text{exact}} = 1 - 0.25 = 0.75$ -> soft target $\tilde{y}_0 = [0.75, 0.25, 0, 0]$ with crisp natural pixels instead of ghosted overlays.
+3. **Validation/Eval:** Mixup and CutMix are **disabled** (`model.eval()`), evaluating clean unmixed images against hard targets.
+
+**Predict before you slide:** Predict the output feature-map shape of a `32×32` augmented image after a `3×3` conv with `stride=2, padding=1`. Test your prediction in the interactive lab:
+
+<!-- play: nn-conv-shape-lab -->
+
+---
+
+## The mathematics behind it
 
 > [!model]
 > Think of Mixup and CutMix like **training a sommelier with blended tastings and partial swatches**: Mixup blends two samples smoothly ($\lambda x_A + (1-\lambda) x_B$) to teach linear interpolation between classes, while CutMix stitches a crisp patch of $B$ onto $A$ so the model must recognize objects even when their most obvious part is covered.
@@ -292,7 +308,7 @@ flowchart TD
 
 ---
 
-### Production Implementation from Scratch
+## Build it step by step
 
 The following complete PyTorch implementation provides a production-grade system for advanced vision augmentation:
 1. Functional tensor-based geometric and photometric transforms for RandAugment.
@@ -549,7 +565,7 @@ if __name__ == "__main__":
 
 ---
 
-### Failure Modes, Edge Cases & Antipatterns
+## Common mistakes and debugging
 
 > [!pitfall]
 > Casting Mixup/CutMix soft targets back to hard integers via `argmax`—or stacking aggressive Mixup ($\alpha=1.0$), CutMix ($\alpha=1.0$), and Label Smoothing ($\epsilon=0.2$) together—corrupts labels or collapses model confidence into near-uniform logits.
@@ -630,7 +646,7 @@ loss = lam * criterion(logits, y_a) + (1.0 - lam) * criterion(logits, y_b)
 
 ---
 
-### Senior Technical Interview Questions & Model Answers
+## Interview practice
 
 #### Question 1: CutMix vs. Mixup Representation Dynamics
 **Interviewer**: *"Why does CutMix typically outperform Mixup on fine-grained visual classification and downstream dense prediction tasks (object detection, semantic segmentation), whereas Mixup often performs better on audio spectrograms or tabular embeddings?"*
@@ -790,6 +806,8 @@ x_mixed[:, :, y1:y2, x1:x2] = x[rand_index, :, y1:y2, x1:x2]
 
 ---
 
+## Check your understanding
+
 ### Try It Live (Browser Python)
 
 Run this pure-Python CutMix bounding-box generator and soft-target cross-entropy verifier:
@@ -830,7 +848,7 @@ print(f"Box={box} | lam_raw={lam_raw:.4f} | lam_exact={lam_exact:.4f} | soft_CE=
 
 ---
 
-## Interview questions
+### Quick Interview Checks
 
 > [!interview]
 > **Why must CutMix recompute $\lambda$ from the clipped bounding-box coordinates instead of using the raw $\text{Beta}(\alpha, \alpha)$ sample?**  

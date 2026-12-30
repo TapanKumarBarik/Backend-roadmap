@@ -12,6 +12,8 @@
 
 > **Prerequisites:** [Module 00: Representation Learning & Latent Spaces](../00-representation-learning-and-latent-spaces/README.md), [Module 01: Vanilla, Sparse, and Denoising Autoencoders](../01-vanilla-sparse-and-denoising-autoencoders/README.md), [Track 00: Computation Graphs & Chain Rule](../../00-perceptrons-mlps-and-backpropagation/05-computation-graphs-and-chain-rule-by-hand/README.md), and [Probability & Statistics Foundations](../../../ml/02-math-for-machine-learning/06-probability-distributions-and-bayes-theorem/README.md).  
 > **Estimated Reading Time:** 50 minutes  
+> **Hands-On Time:** 35-45 minutes  
+> **Compute Requirements:** CPU-only for 2D/MNIST VAE training (~1–2 min); single GPU optional for $\beta$-VAE sweeps  
 > **Target Audience:** Senior ML Systems Engineers, Generative AI Architects, and Quantitative Modelers designing continuous probabilistic latent spaces, variational inference engines, and deep generative models.
 >
 > [!IMPORTANT]
@@ -32,11 +34,38 @@ After this lecture you will be able to:
 > [!key]
 > A VAE packs the latent space into a smooth, continuous Gaussian ball by optimizing the ELBO through the differentiable pathwise Reparameterization Trick.
 
+---
+
+## How it works
+
+Unlike a plain AE that maps $\mathbf{x}$ `(B, D)` to one isolated point $\mathbf{z}$ `(B, d)` (leaving unmapped voids where random sampling fails), a VAE maps $\mathbf{x}$ to distribution parameters $\boldsymbol{\mu}, \log \boldsymbol{\sigma}^2$ `(B, d)`, samples $\mathbf{z} = \boldsymbol{\mu} + \boldsymbol{\sigma} \odot \boldsymbol{\epsilon}$ using external noise $\boldsymbol{\epsilon} \sim \mathcal{N}(0, I)$, and decodes $\hat{\mathbf{x}}$ `(B, D)`.
+
+```text
+x (B, 784) ──▶ Encoder ──▶ μ (B, 2), log σ² (B, 2)
+                                │
+             ε ~ N(0, I) ───────┴──▶ z = μ + σ ⊙ ε (B, 2) ──▶ Decoder ──▶ x_hat (B, 784)
+```
+
+### Numerical Walkthrough: Reparameterization & Closed-Form KL ($d = 2$)
+
+Suppose for one sample (`B = 1`), the encoder outputs $\boldsymbol{\mu} = [1.2, -0.5]$ and $\log \boldsymbol{\sigma}^2 = [-0.693, 0.0]$ (so $\boldsymbol{\sigma}^2 = [0.5, 1.0]$ and $\boldsymbol{\sigma} = [0.707, 1.0]$), and we draw external noise $\boldsymbol{\epsilon} = [0.4, -1.1]$:
+
+1. **Reparameterization step** (`(1, 2)`):
+   $$z_0 = 1.2 + 0.707(0.4) = 1.483, \qquad z_1 = -0.5 + 1.0(-1.1) = -1.600$$
+   Because $\boldsymbol{\epsilon}$ is an external input, $\frac{\partial z_0}{\partial \mu_0} = 1$ and $\frac{\partial z_0}{\partial \sigma_0} = \epsilon_0 = 0.4$—gradients flow deterministically.
+2. **Closed-form KL divergence** against $\mathcal{N}(0, I)$:
+   $$D_{\text{KL}} = -\frac{1}{2}\sum_{j=0}^1 (1 + \log \sigma_j^2 - \mu_j^2 - \sigma_j^2)$$
+   - Dim 0: $1 + (-0.693) - 1.44 - 0.50 = -1.633$
+   - Dim 1: $1 + 0.0 - 0.25 - 1.00 = -0.250$
+   - Total $D_{\text{KL}} = -\frac{1}{2}(-1.633 - 0.250) = 0.9415$
+
+**Predict before you slide:** Before opening the interactive lab below, predict what happens to `KL` and reconstruction loss as you slide $\beta$ from `0.1` to `10.0` (posterior collapse regime).
+
 <!-- play: nn-vae-elbo-lab -->
 
 ---
 
-## Executive Overview & Industry Context
+## Why this matters
 
 Standard autoencoders fail as generative models because their latent spaces are unconstrained. If we randomly sample a vector $z \sim \mathcal{N}(0, I)$ and pass it through a deterministic decoder $g_\phi(z)$, the generated output is almost universally nonsensical noise. The decoder was only ever trained on the discrete, irregular manifold coordinates produced by the encoder, leaving the vast majority of latent space unmapped.
 
@@ -91,7 +120,7 @@ Variational inference solves this by introducing a parameterized surrogate distr
 
 ---
 
-## 2. Mathematical Formulations & Theoretical Foundations
+## The mathematics behind it
 
 ### 2.1 Complete Derivation of the Evidence Lower Bound (ELBO)
 
@@ -509,7 +538,7 @@ When $\beta > 1$:
 
 ---
 
-## 5. From-Scratch Production Implementation
+## Build it step by step
 
 ### Try It Live (Browser Python)
 
@@ -727,7 +756,7 @@ if __name__ == "__main__":
 
 ---
 
-## 6. Failure Modes, Edge Cases & Antipatterns
+## Common mistakes and debugging
 
 > [!pitfall]
 > Turning on full $\beta = 1.0$ KL weight at step 0 with an expressive autoregressive decoder causes **posterior collapse**: the encoder sets $\mu \to 0, \sigma \to 1$ so $D_{\text{KL}} = 0$, and the decoder ignores $z$ completely.
@@ -772,7 +801,7 @@ def loss_good_gaussian(x_hat: torch.Tensor, x_true: torch.Tensor, log_sigma: flo
 
 ---
 
-## 7. Senior Technical Interview Questions & Model Answers
+## Interview practice
 
 ### Question 1: Mathematical Foundations of the ELBO
 **Interviewer:** *"Derive the Evidence Lower Bound starting from the Kullback-Leibler divergence between the approximate posterior $q_\phi(z|x)$ and the true posterior $p_\theta(z|x)$."*
@@ -884,7 +913,10 @@ By choosing $\alpha = 0$, the model enforces that the aggregated latent code cov
 
 ---
 
-## 8. Practical Exercises & Verification Drills
+## Check your understanding
+
+### Mini-Project Deliverable: 2D Latent-Space $\beta$-VAE
+Build a standalone **VAE Mini-Project** (`vae_2d_latent.py`) that trains a 2D-latent $\beta$-VAE on MNIST/Fashion-MNIST with cyclical KL annealing, saves a $15 \times 15$ decoded grid across $[-2.5, 2.5]^2$ showing smooth class transitions (no empty voids unlike a plain 2D AE), and logs reconstruction vs. KL curves for $\beta \in \{0.5, 1.0, 4.0\}$.
 
 ### Drill 1: Manual Calculation of Gaussian KL Divergence
 Given a 2-dimensional latent code with predicted parameters:
@@ -981,7 +1013,7 @@ compare_gradient_variance()
 
 ---
 
-## Interview questions
+### Quick-Fire Interview Checks
 
 > [!interview]
 > Why can't we backpropagate directly through $z \sim \mathcal{N}(\mu_\phi(x), \sigma_\phi^2(x))$, and how does the Reparameterization Trick solve it?

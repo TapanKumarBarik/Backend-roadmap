@@ -1,0 +1,21 @@
+{
+  "title": "2D Non-Maximum Suppression (NMS)",
+  "topic": "ml",
+  "difficulty": "intermediate",
+  "module": "neural-networks/02-convolutional-neural-networks-and-vision/08-semantic-and-instance-segmentation-unet-sam/README.md",
+  "description": "Filter overlapping bounding boxes by confidence score and IoU threshold.",
+  "statement": "Implement `nms_2d(boxes, scores, iou_threshold)`:\n\n- `boxes`: list of `(x1, y1, x2, y2)` boxes.\n- `scores`: list of float confidence scores of the same length.\n- `iou_threshold`: float in `[0.0, 1.0]`.\n- Greedily select the highest-scoring remaining box index, keep it, and suppress any remaining box whose `IoU > iou_threshold` with the selected box.\n- Return the list of kept indices in selection order (descending score).\n\n**Example**\n\n```python\nboxes = [(0, 0, 2, 2), (0.2, 0.2, 2.2, 2.2), (5, 5, 7, 7)]\nnms_2d(boxes, [0.9, 0.8, 0.7], 0.5)   # [0, 2]\n```",
+  "starter": "def nms_2d(boxes, scores, iou_threshold):\n    ...\n",
+  "tests": [
+    "boxes = [(0, 0, 2, 2), (0.2, 0.2, 2.2, 2.2), (5, 5, 7, 7)]\nassert nms_2d(boxes, [0.9, 0.8, 0.7], 0.5) == [0, 2]",
+    "assert nms_2d([(0, 0, 2, 2), (10, 10, 12, 12)], [0.4, 0.95], 0.5) == [1, 0]",
+    "assert nms_2d([], [], 0.5) == []",
+    "assert nms_2d([(0, 0, 2, 2), (0, 0, 2, 2)], [0.5, 0.9], 0.99) == [1]"
+  ],
+  "hints": [
+    "Sort indices by `scores[i]` descending first.",
+    "Keep a `kept` list and remove any candidate whose IoU with the newly picked box is `> iou_threshold`."
+  ],
+  "solution": "def _iou(a, b):\n    iw = max(0.0, min(a[2], b[2]) - max(a[0], b[0]))\n    ih = max(0.0, min(a[3], b[3]) - max(a[1], b[1]))\n    inter = iw * ih\n    ua = max(0.0, a[2] - a[0]) * max(0.0, a[3] - a[1])\n    ub = max(0.0, b[2] - b[0]) * max(0.0, b[3] - b[1])\n    union = ua + ub - inter\n    return inter / union if union > 0 else 0.0\n\n\ndef nms_2d(boxes, scores, iou_threshold):\n    order = sorted(range(len(boxes)), key=lambda i: scores[i], reverse=True)\n    kept = []\n    while order:\n        curr = order.pop(0)\n        kept.append(curr)\n        order = [i for i in order if _iou(boxes[curr], boxes[i]) <= iou_threshold]\n    return kept\n",
+  "explanation": "NMS eliminates redundant overlapping proposals around the same object by greedily keeping the highest-confidence box and suppressing neighbors above the IoU threshold."
+}

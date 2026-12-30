@@ -10,7 +10,7 @@
 > 4. **Bottleneck (`1x1 -> 3x3 -> 1x1`) cuts compute in ResNet-50+.** Projecting 256 channels down to 64 before the $3 \times 3$ conv and back up to 256 keeps deep models tractable.
 > 5. **Pre-activation (`BN -> ReLU -> Conv`) keeps the identity path pure.** Moving ReLU off the main trunk ensures nothing gates or attenuates the skip signal across 1000+ layers.
 
-> **Estimated Reading Time:** 45-55 minutes  
+> **Estimated Time:** 35–40 min reading · 25 min hands-on · **Compute:** CPU-first (ResNet-18/50 shape & gradient-flow checks run on CPU; GPU recommended for full ImageNet training)  
 > **Target Audience:** Vision systems engineers, deep learning researchers, and ML infrastructure architects seeking an exact mathematical and systems-level mastery of residual learning, gradient highway dynamics, and production backbone engineering.
 
 This module is part of [Track 02: Convolutional Neural Networks & Vision](../README.md).
@@ -28,11 +28,9 @@ After this lecture you will be able to:
 > [!key]
 > Residual skip connections ($\mathbf{x}_{l+1} = \mathbf{x}_l + \mathcal{F}(\mathbf{x}_l)$) turn deep backpropagation into an additive sum containing an unattenuated identity term $\mathbf{I}$, eliminating vanishing gradients across 100+ layers.
 
-<!-- play: nn-conv-shape-lab -->
-
 ---
 
-## Executive Overview & Industry Context
+## Why this matters
 
 Prior to 2015, the prevailing consensus in deep learning was that increasing network depth was the primary engine of visual representation power. However, researchers encountered a seemingly insurmountable ceiling: stacking more than 20 to 30 convolutional layers caused training performance to collapse. 
 
@@ -51,6 +49,22 @@ Because deep networks are parameterized to contain shallow networks in their hyp
 Kaiming He, Xiangyu Zhang, Shaoqing Ren, and Jian Sun (Microsoft Research, 2015) shattered this barrier with the **Deep Residual Network (ResNet)**. By reformulating the layer objective from learning an unconstrained mapping $\mathcal{H}(\mathbf{x})$ to learning a residual perturbation $\mathcal{F}(\mathbf{x}) = \mathcal{H}(\mathbf{x}) - \mathbf{x}$ via identity shortcut connections, ResNet enabled the stable training of networks with 50, 101, and 152 layers—ultimately sweeping all categories of the ILSVRC 2015 and COCO challenges.
 
 This module provides the rigorous mathematical formulation of residual learning, derives the analytical proof of the residual gradient highway, compares BasicBlock versus Bottleneck architectures, dissects pre-activation residual mechanics, and implements ResNet-18 and ResNet-50 from first principles in PyTorch.
+
+---
+
+## How it works
+
+Trace a single `(1, 64, 16, 16)` tensor through a **BasicBlock** vs. a **Bottleneck** block:
+
+1. **BasicBlock (`64 -> 64`, `shape (1, 64, 16, 16)`):**
+   - Branch $\mathcal{F}(x)$: `Conv3x3(64->64)` -> `BN` -> `ReLU` -> `Conv3x3(64->64)` -> `BN`. Output `shape (1, 64, 16, 16)`.
+   - Skip addition: `out = ReLU(F(x) + x)`. Even if $\mathcal{F}'(x) \approx 0$, the backward gradient $\frac{\partial \text{out}}{\partial x} = I + \frac{\partial \mathcal{F}}{\partial x}$ passes `1.0×` of the gradient straight back!
+2. **Bottleneck (`256 -> 64 -> 64 -> 256`, `shape (1, 256, 16, 16)`):**
+   - `Conv1x1(256->64)` compresses channels (`(1, 64, 16, 16)`), `Conv3x3(64->64)` does spatial mixing cheaply, `Conv1x1(64->256)` restores `(1, 256, 16, 16)`—cutting parameters by `~9×` vs. two `3×3(256->256)` convs.
+
+**Predict before you slide:** Predict how receptive field and spatial resolution change across ResNet's `stride=2` downsampling stages. Test your prediction in the interactive lab:
+
+<!-- play: nn-pooling-receptive-lab -->
 
 ---
 
@@ -282,7 +296,7 @@ By rearranging operations into **BatchNorm $\to$ ReLU $\to$ Conv** (Pre-Activati
 
 ---
 
-## 5. Complete ResNet-18 & ResNet-50 from Scratch in PyTorch
+## Build it step by step: Complete ResNet-18 & ResNet-50 in PyTorch
 
 Below is a complete, production-grade PyTorch implementation of ResNet architectures from first principles. It includes:
 - Modular `BasicBlock` with flexible projection shortcut logic.
@@ -663,7 +677,7 @@ out = out + identity
 
 ---
 
-## 7. Failure Modes, Edge Cases & Antipatterns
+## Common mistakes and debugging
 
 > [!pitfall]
 > Multiplying the residual shortcut by any scalar $\alpha < 1$ (e.g. `0.9 * x + F(x)`) or placing a ReLU on the trunk breaks the pure identity highway—attenuating gradients exponentially by $\alpha^L$ across $L$ blocks.
@@ -706,7 +720,7 @@ This modification (known as **ResNet v1.5**) improves Top-1 ImageNet accuracy by
 
 ---
 
-## 8. Senior Technical Interview Questions & Model Answers
+## Interview practice
 
 ### Question 1: Mathematical Foundations of Residual Backpropagation
 **Interviewer:** *"Derive the gradient of the loss $\mathcal{E}$ with respect to layer $l$ in a deep ResNet where $\mathbf{x}_L = \mathbf{x}_l + \sum_{i=l}^{L-1} \mathcal{F}_i$. Explain why gradients do not explode even though the sum contains many terms."*
@@ -829,6 +843,8 @@ $$\text{Total} = 280,064 + 263,168 = \mathbf{543,232\text{ parameters}}$$
 
 ---
 
+## Check your understanding
+
 ### Try It Live (Browser Python)
 
 Run this pure-Python gradient-flow simulator comparing a 40-layer **plain** network against a 40-layer **residual** network:
@@ -853,7 +869,7 @@ simulate_gradient_flow(depth=40, jacobian_scale=0.85)
 
 ---
 
-## Interview questions
+### Quick Interview Checks
 
 > [!interview]
 > **Why did a 56-layer plain CNN have higher training error than a 20-layer plain CNN before ResNet?**  

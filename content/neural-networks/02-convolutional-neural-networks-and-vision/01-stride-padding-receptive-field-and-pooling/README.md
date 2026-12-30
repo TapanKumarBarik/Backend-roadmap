@@ -10,7 +10,7 @@
 > 4. **Naive power-of-2 dilations cause checkerboard gridding.** Cascading $d \in \{2, 4, 8\}$ leaves blind holes; Hybrid Dilated Convolution (HDC) with coprime rates like $\{1, 2, 5\}$ restores dense coverage.
 > 5. **Pooling trades spatial resolution for local invariance.** Max pooling routes gradients strictly through the winning argmax coordinate, while average pooling distributes gradients uniformly across the window.
 
-> **Estimated Reading Time:** 40-50 minutes  
+> **Estimated Time:** 30–35 min reading · 20 min hands-on · **Compute:** CPU-only (all spatial arithmetic and pooling demos run on CPU)  
 > **Target Audience:** Vision systems engineers, robotics perception architects, and deep learning practitioners requiring exact spatial dimension arithmetic, receptive field theory, and pooling routing mechanics.
 
 This module is part of [Track 02: Convolutional Neural Networks & Vision](../README.md).
@@ -28,11 +28,9 @@ After this lecture you will be able to:
 > [!key]
 > Every layer's spatial output size and receptive field follow deterministic recurrences—$W_{\text{out}} = \lfloor (W_{\text{in}} + 2P - K_{\text{eff}})/S \rfloor + 1$ and $RF_l = RF_{l-1} + (K_{\text{eff},l} - 1) J_{l-1}$—that govern both compute cost and spatial localization accuracy.
 
-<!-- play: nn-conv-shape-lab -->
-
 ---
 
-## Executive Overview & Industry Context
+## Why this matters
 
 In computer vision architectures, designing the spatial geometry of a neural network is a delicate balancing act between **computational tractability** and **receptive field coverage**. If an architecture maintains the full spatial resolution of a $1080\text{p}$ image across dozens of layers, activation memory footprints explode into tens of gigabytes, stalling GPU execution on memory bandwidth. Conversely, if an architecture downsamples feature maps too aggressively via large strides or excessive pooling, fine-grained spatial information, high-frequency textures, and sub-pixel localization boundaries are irreversibly destroyed.
 
@@ -55,6 +53,20 @@ flowchart TD
 Every spatial operation—convolutions, paddings, strided sub-samplings, dilated filters, and pooling aggregations—systematically transforms the geometric coordinate frame of the underlying data. Understanding the precise mathematical mechanics governing these transformations is not merely an academic exercise. In autonomous driving, robotic microsurgery, and satellite remote sensing, an uncompensated 1-pixel coordinate offset introduced by asymmetric padding can translate to a catastrophic real-world positioning error.
 
 This module establishes the rigorous mathematical foundation for spatial transformations in convolutional networks. We derive exact dimension arithmetic under arbitrary strides and dilations, analyze boundary dynamics across padding strategies, formulate the theoretical and effective receptive field (ERF) distributions, dissect max versus average pooling routing mechanics, and build an arbitrary CNN DAG receptive field calculator and custom autograd pooling engine from first principles.
+
+---
+
+## How it works
+
+Trace a single `8×8` feature map (`shape (1, 1, 8, 8)`) through a `3×3` conv (`stride=1, padding=1`) followed by a `2×2` max pool (`stride=2`):
+
+1. **Conv (`3×3, S=1, P=1`):** Output size is $\lfloor (8 + 2(1) - 3)/1 \rfloor + 1 = 8$ -> `shape (1, 1, 8, 8)`. Receptive field $RF_1 = 3$, jump $J_1 = 1$.
+2. **MaxPool (`2×2, S=2, P=0`):** Output size is $\lfloor (8 - 2)/2 \rfloor + 1 = 4$ -> `shape (1, 1, 4, 4)`. Receptive field $RF_2 = 3 + (2 - 1) \cdot 1 = 4$, jump $J_2 = 1 \cdot 2 = 2$.
+3. **Next Conv (`3×3, S=1, P=1`):** Output stays `shape (1, 1, 4, 4)`, while receptive field jumps by $J_2 = 2$ per step: $RF_3 = 4 + (3 - 1) \cdot 2 = 8$ (each output pixel now sees the entire `8×8` input!).
+
+**Predict before you slide:** Predict the receptive field size after stacking three `3×3` convolutions with `2×2` stride-2 pooling between them. Test your prediction in the interactive lab:
+
+<!-- play: nn-pooling-receptive-lab -->
 
 ---
 
@@ -368,7 +380,7 @@ Output tensor shape: $(C, 1, 1)$, flattened to a vector $\mathbf{z} \in \mathbb{
 
 ---
 
-## 6. From-Scratch Production Implementation
+## Build it step by step
 
 Below is a complete, production-grade Python script containing:
 1. An arbitrary CNN DAG Receptive Field, Jump, and Coordinate Center Calculator.
@@ -745,7 +757,7 @@ This $0.476\text{ mm}$ systematic bias breached the $0.05\text{ mm}$ surgical to
 
 ---
 
-## 8. Failure Modes, Edge Cases & Antipatterns
+## Common mistakes and debugging
 
 > [!pitfall]
 > Stacking powers-of-two dilations (`d = 2, 4, 8`) with $3 \times 3$ kernels creates periodic blind spots ("gridding artifacts") where adjacent output pixels sample completely disjoint input lattices.
@@ -776,7 +788,7 @@ In architectures with deep cascades of non-overlapping max-pooling layers, the b
 
 ---
 
-## 9. Senior Technical Interview Questions & Model Answers
+## Interview practice
 
 ### Question 1: Spatial Geometry Derivations
 **Interviewer:** *"Given an input of spatial dimensions $W \times H = 100 \times 100$, what is the output dimension after passing through a $5 \times 5$ convolution with dilation $d = 3$, stride $S = 2$, and padding $P = 4$? Show the complete arithmetic step by step."*
@@ -914,6 +926,8 @@ $$J_3 = J_2 \cdot S_3 = 4 \cdot 1 = 4$$
 
 ---
 
+## Check your understanding
+
 ### Try It Live (Browser Python)
 
 Run this pure-Python CNN spatial shape and Theoretical Receptive Field (TRF) calculator across a multi-layer stack:
@@ -946,7 +960,7 @@ analyze_cnn_stack(224, stack)
 
 ---
 
-## Interview questions
+### Quick Interview Checks
 
 > [!interview]
 > **Why is the Effective Receptive Field (ERF) much smaller than the Theoretical Receptive Field (TRF), and how does it scale?**  

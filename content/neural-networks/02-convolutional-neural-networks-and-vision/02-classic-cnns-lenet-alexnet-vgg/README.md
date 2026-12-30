@@ -10,7 +10,7 @@
 > 4. **Global Average Pooling (GAP) eliminated the dense bottleneck.** Averaging each $7 \times 7$ channel to $1 \times 1$ before a `512 -> 1000` head drops classifier weights from 123M to 513K and allows arbitrary input resolutions.
 > 5. **Activation memory, not weights, dominates training VRAM.** VGG-16's early $224 \times 224 \times 64$ feature maps consume far more GPU memory per batch than the deeper $512$-channel blocks.
 
-> **Estimated Reading Time:** 40-50 minutes  
+> **Estimated Time:** 30–35 min reading · 25 min hands-on · **Compute:** CPU-first (VGG/LeNet demos and `load_digits` CNN training run on CPU in seconds)  
 > **Target Audience:** Deep learning engineers, edge AI deployment architects, and vision researchers seeking a rigorous mathematical and systems-level understanding of classic convolutional backbones, kernel factorization, and parameter distribution pathologies.
 
 This module is part of [Track 02: Convolutional Neural Networks & Vision](../README.md).
@@ -28,11 +28,9 @@ After this lecture you will be able to:
 > [!key]
 > VGG's $3 \times 3$ kernel factorization established the universal spatial primitive of deep CNNs, while its 123M-parameter dense head exposed why modern backbones rely on Global Average Pooling instead of flattened fully connected layers.
 
-<!-- play: nn-conv-shape-lab -->
-
 ---
 
-## Executive Overview & Industry Context
+## Why this matters
 
 The modern era of deep learning was not ignited by abstract theoretical breakthroughs in optimization; it was forged through the convergence of **architectural design**, **massive datasets (ImageNet)**, and **GPU hardware acceleration**. The sixteen-year arc from Yann LeCun's LeNet-5 (1998) to Alex Krizhevsky's AlexNet (2012) and Simonyan & Zisserman's VGG (2014) established the foundational paradigms that govern deep convolutional networks to this day.
 
@@ -49,6 +47,26 @@ However, examining these foundational architectures reveals a severe architectur
 Simultaneously, VGG introduced the profound concept of **kernel factorization**: proving mathematically that a cascade of smaller $3 \times 3$ convolutional filters is strictly superior to larger $5 \times 5$ or $7 \times 7$ kernels in parameter efficiency, computational cost, and non-linear expressive capacity.
 
 This module details the historical evolution, mathematical mechanics, parameter budgets, and failure modes of classic vision architectures. We unpack the exact proofs of kernel factorization, analyze the parameter distribution pathology, and implement a modular VGG backbone from first principles in PyTorch.
+
+> [!NOTE]
+> **Digit Recognition Flagship Project (Stages 7–8 of 8):** This module completes the flagship project begun in [Track 00, Module 09 (`00/09`)](../../00-perceptrons-mlps-and-backpropagation/09-capstone-mlp-from-scratch-in-numpy/README.md) (Stages 1–3: NumPy MLP) and [Track 01, Module 08](../../01-optimization-regularization-and-pytorch/08-writing-a-clean-pytorch-training-and-eval-loop/README.md) (Stages 4–6: PyTorch loop, seeding, checkpointing, and learning curves). Here you execute **Stage 7** (replacing the flattened MLP with a `3×3` CNN + Global Average Pooling on `8×8` or `28×28` digits) and **Stage 8** (confusion-matrix error analysis, class-imbalance auditing, and feature-map / Grad-CAM interpretability).
+
+---
+
+## How it works
+
+Trace why two `3×3` convs beat one `5×5` conv on a `1×64×7×7` feature map (`C = 64`):
+
+1. **One `5×5` conv (`64 -> 64`):** `5 × 5 × 64 × 64 = 102,400` weights and `1` ReLU nonlinearity.
+2. **Two `3×3` convs (`64 -> 64 -> 64`):** `2 × (3 × 3 × 64 × 64) = 73,728` weights (**28% fewer parameters!**), the exact same `5×5` receptive field, and `2` ReLU nonlinearities.
+3. **Dense Flatten Head vs. Global Average Pooling (GAP) on `(1, 512, 7, 7)`:**
+   - **Flatten + `Linear(25088, 4096)`:** `102.7M` parameters (74% of VGG-16!).
+   - **GAP (`(1, 512, 7, 7) -> (1, 512)`) + `Linear(512, 1000)`:** `513K` parameters (`200×` smaller) and works on any input resolution.
+4. **Post-training error analysis (Stage 8):** After training your digit CNN, always inspect a **confusion matrix** (e.g., `3` vs. `8` or `4` vs. `9` confusions), check **per-class precision/recall** if classes are imbalanced (never rely on raw accuracy alone), and visualize **Grad-CAM / activation feature maps** (`(C, H, W)`) to confirm the CNN focuses on strokes rather than background borders.
+
+**Predict before you slide:** Predict how the receptive field grows across two stacked `3×3` layers vs. a single `5×5` layer with `2×2` pooling. Test your prediction in the interactive lab:
+
+<!-- play: nn-pooling-receptive-lab -->
 
 ---
 
@@ -285,7 +303,7 @@ A single weight matrix in the classification head consumes **$74.3\%$ of the ent
 
 ---
 
-## 4. Complete VGG Architecture from Scratch in PyTorch
+## Build it step by step: Complete VGG Architecture in PyTorch
 
 Below is a complete, modular, publication-grade implementation of the VGG family (VGG-11, VGG-13, VGG-16, VGG-19) implemented from first principles. It includes:
 - A dynamic configuration parser for convolutional blocks.
@@ -571,7 +589,7 @@ Inference latency on the Cortex-A72 CPU dropped from $1,840\text{ ms}$ to **$115
 
 ---
 
-## 6. Failure Modes, Edge Cases & Antipatterns
+## Common mistakes and debugging
 
 > [!pitfall]
 > Retaining flattened `7x7x512 -> 4096` dense heads in modern models locks the network to a fixed $224 \times 224$ input resolution, wastes $>85\%$ of parameter memory, and causes severe spatial overfitting on small datasets.
@@ -604,7 +622,7 @@ Across 16 layers, activations vanish to $0.0$, causing gradients to extinguish c
 
 ---
 
-## 7. Senior Technical Interview Questions & Model Answers
+## Interview practice
 
 ### Question 1: Architectural Design & Kernel Factorization
 **Interviewer:** *"Prove mathematically why two stacked $3 \times 3$ convolutional layers have a $5 \times 5$ receptive field, and compare the FLOP count of two stacked $3 \times 3$ convolutions against a single $5 \times 5$ convolution for an input and output feature map of shape $(C, H, W)$."*
@@ -723,6 +741,8 @@ Calculate the exact number of learnable parameters (weights + biases) for Layer 
 
 ---
 
+## Check your understanding
+
 ### Try It Live (Browser Python)
 
 Run this pure-Python VGG-16 vs. GAP-VGG parameter and FLOPs auditor to see exactly where parameters and compute concentrate:
@@ -760,7 +780,7 @@ print(f"GAP head:    {gap_params/1e6:.3f}M (saves {(fc_params-gap_params)/1e6:.2
 
 ---
 
-## Interview questions
+### Quick Interview Checks
 
 > [!interview]
 > **Why does VGG replace a single $7 \times 7$ convolution with three stacked $3 \times 3$ convolutions?**  

@@ -1,0 +1,23 @@
+{
+  "title": "Mini-Batch DataLoader Slicer",
+  "topic": "ml",
+  "difficulty": "beginner",
+  "module": "neural-networks/01-optimization-regularization-and-pytorch/07-nn-module-datasets-dataloaders-and-transforms/README.md",
+  "description": "Split a dataset sequence into mini-batches with optional drop_last behavior.",
+  "statement": "Implement `make_batches(dataset, batch_size, drop_last=False)`:\n\n- `dataset`: a sequence (list or tuple) of items.\n- `batch_size`: positive integer (`>= 1`). Raise `ValueError` if `type(batch_size) is not int` or `batch_size < 1`.\n- Returns a list of lists, slicing `dataset` into consecutive chunks of size `batch_size`.\n- If `drop_last` is `True`, omit the final chunk if its length is less than `batch_size`.\n\n**Example**\n\n```python\nmake_batches([1, 2, 3, 4, 5], 2, drop_last=False)   # [[1, 2], [3, 4], [5]]\nmake_batches([1, 2, 3, 4, 5], 2, drop_last=True)    # [[1, 2], [3, 4]]\n```",
+  "starter": "def make_batches(dataset, batch_size, drop_last=False):\n    ...\n",
+  "tests": [
+    "assert make_batches([1, 2, 3, 4, 5], 2, drop_last=False) == [[1, 2], [3, 4], [5]]",
+    "assert make_batches([1, 2, 3, 4, 5], 2, drop_last=True) == [[1, 2], [3, 4]]",
+    "assert make_batches([1, 2, 3, 4], 2, drop_last=True) == [[1, 2], [3, 4]]",
+    "assert make_batches([], 3) == []",
+    "assert make_batches([1, 2], 5, drop_last=True) == []",
+    "try:\n    make_batches([1, 2], 0)\n    assert False\nexcept ValueError:\n    pass"
+  ],
+  "hints": [
+    "Step through `range(0, len(dataset), batch_size)` and slice `list(dataset[i:i + batch_size])`.",
+    "When `drop_last` is `True`, stop at `len(dataset) - batch_size + 1` or filter `len(chunk) == batch_size`."
+  ],
+  "solution": "def make_batches(dataset, batch_size, drop_last=False):\n    if type(batch_size) is not int or batch_size < 1:\n        raise ValueError(\"batch_size must be a positive integer\")\n    batches = []\n    for i in range(0, len(dataset), batch_size):\n        chunk = list(dataset[i:i + batch_size])\n        if drop_last and len(chunk) < batch_size:\n            continue\n        batches.append(chunk)\n    return batches\n",
+  "explanation": "`drop_last=True` is commonly used during training with BatchNorm so a 1-sample tail batch does not produce zero variance or noisy batch statistics."
+}

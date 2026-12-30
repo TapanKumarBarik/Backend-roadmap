@@ -1,0 +1,21 @@
+{
+  "title": "ResNet Residual Skip Connection",
+  "topic": "ml",
+  "difficulty": "beginner",
+  "module": "neural-networks/02-convolutional-neural-networks-and-vision/03-resnet-skip-connections-and-highway-gradients/README.md",
+  "description": "Compute the output of a post-activation residual block with optional linear projection.",
+  "statement": "Implement `residual_block(x, f_x, proj_matrix=None)`:\n\n- `x`: list of `D_in` floats (block input).\n- `f_x`: list of `D_out` floats (residual branch output `F(x)`).\n- If `proj_matrix` is `None`, `D_in` must equal `D_out` (else raise `ValueError`) and the skip vector is `x`.\n- If `proj_matrix` is provided, it is a `[D_out, D_in]` matrix; compute `skip[i] = sum(proj_matrix[i][j] * x[j] for j in range(D_in))`.\n- Return `[max(0.0, f + s) for f, s in zip(f_x, skip)]` (post-addition ReLU).\n\n**Example**\n\n```python\nresidual_block([1.0, -2.0], [-0.5, 1.0])   # [0.5, 0.0]\n```",
+  "starter": "def residual_block(x, f_x, proj_matrix=None):\n    ...\n",
+  "tests": [
+    "assert residual_block([1.0, -2.0], [-0.5, 1.0]) == [0.5, 0.0]",
+    "assert residual_block([2.0, 1.0], [0.5, -3.0, 1.0], proj_matrix=[[1.0, 0.0], [0.0, 1.0], [1.0, 1.0]]) == [2.5, 0.0, 4.0]",
+    "try:\n    residual_block([1.0, 2.0], [1.0])\n    assert False\nexcept ValueError:\n    pass",
+    "try:\n    residual_block([1.0, 2.0], [1.0], proj_matrix=[[1.0, 0.0], [0.0, 1.0]])\n    assert False\nexcept ValueError:\n    pass"
+  ],
+  "hints": [
+    "When `proj_matrix is None`, check `len(x) == len(f_x)`.",
+    "When `proj_matrix` is given, check `len(proj_matrix) == len(f_x)` and each row has `len(x)`."
+  ],
+  "solution": "def residual_block(x, f_x, proj_matrix=None):\n    if proj_matrix is None:\n        if len(x) != len(f_x):\n            raise ValueError(\"x and f_x must have the same length without projection\")\n        skip = [float(v) for v in x]\n    else:\n        if len(proj_matrix) != len(f_x) or any(len(r) != len(x) for r in proj_matrix):\n            raise ValueError(\"proj_matrix shape mismatch\")\n        skip = [sum(float(w) * float(xi) for w, xi in zip(row, x)) for row in proj_matrix]\n    return [max(0.0, float(f) + s) for f, s in zip(f_x, skip)]\n",
+  "explanation": "The identity skip connection creates a direct gradient highway `dL/dx = dL/dy * (1 + dF/dx)` so gradients flow unimpeded through very deep networks, using a projection only when dimensions change."
+}

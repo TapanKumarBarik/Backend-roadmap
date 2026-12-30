@@ -1,0 +1,22 @@
+{
+  "title": "BatchNorm vs LayerNorm Forward Pass",
+  "topic": "ml",
+  "difficulty": "intermediate",
+  "module": "neural-networks/01-optimization-regularization-and-pytorch/02-normalization-batchnorm-layernorm-and-rmsnorm/README.md",
+  "description": "Implement 2D BatchNorm (across batch) and LayerNorm (across features) forward passes with affine scale and shift.",
+  "statement": "Implement two normalization functions for a 2D batch `x` of shape `[B, D]` (a non-empty list of equal-length lists of floats), with 1D parameter lists `gamma` and `beta` of length `D`:\n\n- `batch_norm_forward(x, gamma, beta, eps=1e-5)`: normalizes **each feature column `j`** across the `B` samples using population variance `var = sum((row[j] - mean)**2) / B`, then applies `gamma[j] * x_hat + beta[j]`.\n- `layer_norm_forward(x, gamma, beta, eps=1e-5)`: normalizes **each sample row `i`** across its `D` features using population variance `var = sum((val - mean)**2) / D`, then applies `gamma[j] * x_hat + beta[j]`.\n\nBoth return a new `[B, D]` list of lists of floats.\n\n**Example**\n\n```python\nbatch_norm_forward([[1.0, 2.0], [3.0, 4.0]], [1.0, 1.0], [0.0, 0.0], eps=0.0)\n# [[-1.0, -1.0], [1.0, 1.0]]\n```",
+  "starter": "import math\n\n\ndef batch_norm_forward(x, gamma, beta, eps=1e-5):\n    ...\n\n\ndef layer_norm_forward(x, gamma, beta, eps=1e-5):\n    ...\n",
+  "tests": [
+    "bn = batch_norm_forward([[1.0, 2.0], [3.0, 4.0]], [1.0, 1.0], [0.0, 0.0], eps=0.0)\nassert all(abs(a - b) < 1e-12 for r1, r2 in zip(bn, [[-1.0, -1.0], [1.0, 1.0]]) for a, b in zip(r1, r2))",
+    "ln = layer_norm_forward([[1.0, 3.0], [2.0, 2.0]], [1.0, 1.0], [0.0, 0.0], eps=1e-8)\nassert abs(ln[0][0] + 1.0) < 1e-6 and abs(ln[0][1] - 1.0) < 1e-6 and abs(ln[1][0]) < 1e-12 and abs(ln[1][1]) < 1e-12",
+    "bn_aff = batch_norm_forward([[0.0, 10.0], [2.0, 20.0]], [2.0, 0.5], [1.0, -1.0], eps=0.0)\nassert abs(bn_aff[0][0] - (-1.0)) < 1e-12 and abs(bn_aff[1][0] - 3.0) < 1e-12 and abs(bn_aff[0][1] - (-1.5)) < 1e-12",
+    "ln_single = layer_norm_forward([[2.0, 4.0, 6.0]], [1.0, 2.0, 3.0], [0.0, 1.0, 0.0], eps=1e-5)\nassert abs(ln_single[0][1] - 1.0) < 1e-12 and ln_single[0][0] < 0 and ln_single[0][2] > 0"
+  ],
+  "hints": [
+    "BatchNorm computes `B` statistics (one mean/var per column `j` across `i = 0..B-1`).",
+    "LayerNorm computes `D` statistics per row (one mean/var per row `i` across `j = 0..D-1`).",
+    "Use `1.0 / math.sqrt(var + eps)` as the inverse standard deviation."
+  ],
+  "solution": "import math\n\n\ndef batch_norm_forward(x, gamma, beta, eps=1e-5):\n    b = len(x)\n    d = len(x[0])\n    means = [sum(x[i][j] for i in range(b)) / b for j in range(d)]\n    vars_ = [sum((x[i][j] - means[j]) ** 2 for i in range(b)) / b for j in range(d)]\n    out = []\n    for i in range(b):\n        row = []\n        for j in range(d):\n            x_hat = (x[i][j] - means[j]) / math.sqrt(vars_[j] + eps)\n            row.append(gamma[j] * x_hat + beta[j])\n        out.append(row)\n    return out\n\n\ndef layer_norm_forward(x, gamma, beta, eps=1e-5):\n    d = len(x[0])\n    out = []\n    for row in x:\n        mean = sum(row) / d\n        var = sum((v - mean) ** 2 for v in row) / d\n        inv_std = 1.0 / math.sqrt(var + eps)\n        out.append([gamma[j] * (row[j] - mean) * inv_std + beta[j] for j in range(d)])\n    return out\n",
+  "explanation": "BatchNorm normalizes across the batch dimension (making it batch-size dependent), while LayerNorm normalizes across the feature dimension of each individual example, making it independent of batch size and standard in Transformers."
+}

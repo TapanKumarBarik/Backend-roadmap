@@ -1,7 +1,7 @@
 # Tabular Deep Learning: Entity Embeddings and FT-Transformer
 
 <!-- hero: hld -->
-**Track 05: Graph Neural Networks & Vision Transformers · Lesson 8 of 9** · Prerequisites: Track 00 (Perceptrons & MLPs), Module 05 (ViT), and Track 03 (Transformers)
+**Track 05 · Part C (Tabular Deep Learning) · Lesson 8 of 9** · Prerequisites: Track 00 (Perceptrons & MLPs), Module 05 (ViT), and Track 03 (Transformers)
 
 > [!sixty]
 > 1. **Vanilla MLPs struggle on tabular data due to smooth-function and rotational bias.** GBDTs dominate small/medium CSVs with axis-aligned splits that ignore uninformative columns.
@@ -10,7 +10,7 @@
 > 4. **No positional embeddings are needed for tabular columns.** Tables are column-permutation invariant, and each column already has its own distinct projection/embedding weights.
 > 5. **Neural tabular models shine in multimodal and streaming stacks.** When tabular metadata must backpropagate jointly with ViT images or GNN graphs, FT-Transformer bridges the modalities.
 > **Prerequisites:** [Track 00: Perceptrons, MLPs & Backpropagation](../../00-perceptrons-mlps-and-backpropagation/README.md), [Module 05: Vision Transformers (ViT)](../05-vision-transformers-vit-patch-embeddings/README.md), [Track 03: Attention Mechanisms and Transformers](../../03-recurrent-networks-and-sequence-models/README.md).  
-> **Estimated Reading Time:** 50-60 minutes  
+> **Estimated Time:** 30–35 min reading · 15–20 min hands-on | **Hardware:** CPU-only (tabular FT-Transformer on synthetic/medium tables runs in seconds on CPU)  
 > **Target Audience:** Principal Machine Learning Engineers, Quantitative Systems Architects, and Enterprise ML Platform Leaders evaluating Deep Learning vs. Gradient Boosted Decision Trees (GBDTs).
 
 This module is part of [Track 05: Graph Neural Networks & Vision Transformers](../README.md).
@@ -30,9 +30,7 @@ After this lecture you will be able to:
 > [!key]
 > FT-Transformer turns a heterogeneous table row into a sequence of $M + 1$ feature tokens, letting self-attention learn sample-dependent feature interactions without positional embeddings.
 
-<!-- play: nn-gnn-vit-lab -->
-
-## Executive Overview & Industry Context
+## Why this matters
 
 > [!model]
 > Think of **FT-Transformer** like **a roundtable meeting of column specialists**: instead of smashing all numerical and categorical columns into one flat MLP vector, the Feature Tokenizer gives every column its own $D$-dimensional seat at the table, and self-attention lets `merchant_id` directly query `transaction_amount` to surface fraud interactions.
@@ -63,6 +61,25 @@ In recent years, two breakthroughs altered this landscape:
 - **FT-Transformer (Feature Tokenizer Transformer, Gorishniy et al., NeurIPS 2021):** Tokenizing every individual numerical and categorical attribute into a distinct vector token and allowing multi-head self-attention to model cross-feature interactions.
 
 This module delivers a rigorous mathematical exposition of tabular deep learning, dissects the FT-Transformer architecture, analyzes the tradeoffs against GBDTs, and builds a production-grade FT-Transformer from scratch in PyTorch.
+
+## How it works
+
+Trace FT-Transformer on a batch of $B = 2$ rows with $M_{\text{num}} = 3$ continuous features and $M_{\text{cat}} = 2$ categorical columns, tokenized into $D = 8$ dimensions:
+
+```text
+x_num: (2, 3) ──[ x_j * w_j + b_j ]──▶ T_num: (2, 3, 8) ─┐
+                                                          ├──[ Concat + [CLS] (2, 1, 8) ]──▶ T: (2, 6, 8)
+x_cat: (2, 2) ──[ Embedding + b_j ]───▶ T_cat: (2, 2, 8) ─┘
+                                                          └──[ Pre-LN Attention (6 x 6) ]──▶ CLS: (2, 8) ──▶ Logit: (2, 1)
+```
+
+1. **Numerical tokenization:** For feature `balance = 1.5` with weight $\mathbf{w}_0 \in \mathbb{R}^8$ and bias $\mathbf{b}_0 \in \mathbb{R}^8$, $\mathbf{t}_0 = \mathbf{b}_0 + 1.5\,\mathbf{w}_0$ (shape `(8,)`).
+2. **Categorical tokenization:** `merchant_id = 42` looks up row 42 in `nn.Embedding(K, 8)` and adds $\mathbf{b}_{\text{cat},0}$ (shape `(8,)`).
+3. **No positional embeddings:** Each column has its own unique weight/embedding table, so `merchant_id` and `balance` are already distinguishable regardless of column order.
+
+**Predict before you slide:** In the lab below, adjust hidden width and depth—predict when adding MLP width stops improving tabular generalization and starts memorizing noise.
+
+<!-- play: nn-gnn-vit-lab -->
 
 ---
 
@@ -291,7 +308,7 @@ sequenceDiagram
 
 ---
 
-## 6. Mathematical Mental Model & High-Performance Implementation
+## Build it step by step
 
 Below is a complete, production-grade PyTorch implementation containing:
 1. **Feature Tokenizer Layer** mapping continuous attributes via dedicated linear vectors and categorical attributes via embedding tables into $\mathbb{R}^D$.
@@ -575,7 +592,7 @@ if __name__ == "__main__":
 
 ---
 
-## 7. Failure Modes, Edge Cases & Antipatterns
+## Common mistakes and debugging
 
 > [!pitfall]
 > **Omitting `<UNK>` token slots for unseen categories or feeding unscaled heavy-tailed numericals crashes or destabilizes tabular transformers.** An unseen merchant ID at inference triggers an out-of-bounds `IndexError` without an `<UNK>` index, while unscaled `income` in $[0, 10^7]$ blows up token norms $\mathbf{b}_j + x_j\mathbf{w}_j$ and saturates softmax attention.
@@ -597,61 +614,9 @@ if __name__ == "__main__":
 
 ---
 
-## 8. Senior Technical Interview Drills
+## Check your understanding
 
-### Question 1: GBDT vs. Neural Network Inductive Bias
-**Interviewer:** *"Why do Decision Trees naturally dominate tabular datasets, whereas Convolutional Neural Networks and Transformers dominate unstructured image and text datasets? Explain from an inductive bias and optimization landscape perspective."*
-
-**Candidate Model Answer:**
-"**1. Inductive Bias Alignment:**
-- **Images and Audio:** Possess strong **translational equivariance** and **spatial/temporal smoothness**. A pixel's meaning is intimately tied to its neighboring pixels. CNNs encode this exact inductive bias via localized sliding kernels and weight sharing.
-- **Text:** Possess **sequential syntax and compositional grammar**. Transformers model this via attention across discrete token vocabularies.
-- **Tabular Data:** Has **no spatial locality, no translation symmetry, and unaligned coordinate scaling**. Column order is completely arbitrary. Tabular relations are characterized by **piecewise-constant, axis-aligned decision boundaries** ($x_j \le \theta$). 
-
-**2. Optimization Landscape:**
-- Decision Trees partition space by greedily minimizing impurity along single dimensions: they can create a discontinuous threshold (e.g., 'CreditScore $\le 620$') with zero gradient penalty.
-- Neural networks are continuous function approximators. Approximating an axis-aligned step function requires passing through steep sigmoids or high-weight ReLUs, which creates **ill-conditioned Hessian matrices**, saddle points, and exploding/vanishing gradients.
-- Furthermore, tabular data contains unnormalized outliers: trees merely send outliers to the extreme leaf with zero numerical instability, whereas MLPs extrapolate catastrophically outside the training support."
-
----
-
-### Question 2: Feature Tokenizer vs. Standard MLP Concatenation
-**Interviewer:** *"In tabular deep learning, what is the mathematical advantage of FT-Transformer's Feature Tokenizer ($t_j = x_j \mathbf{w}_j + \mathbf{b}_j$) over simply concatenating all continuous and categorical embeddings into a flat vector $\mathbf{x} \in \mathbb{R}^D$ and passing it through an MLP?"*
-
-**Candidate Model Answer:**
-"**1. Dynamic Pairwise Feature Interactions:**  
-In a standard MLP:
-$$\mathbf{h}^{(1)} = \sigma(\mathbf{W} \mathbf{x} + \mathbf{b})$$
-Every output neuron computes a static linear combination of *all* features simultaneously. The interaction between feature $i$ and feature $j$ is mediated indirectly through the shared weights $\mathbf{W}_{:, i}$ and $\mathbf{W}_{:, j}$. The network cannot dynamically amplify the relationship between feature $i$ and feature $j$ for a specific instance without altering its response to all other features.
-
-**2. Attention Routing in FT-Transformer:**  
-By tokenizing each feature into its own vector $\mathbf{t}_j \in \mathbb{R}^D$, FT-Transformer represents features as independent semantic entities. 
-The Multi-Head Self-Attention layer computes:
-$$A_{ij} = \text{Softmax}\left( \frac{\mathbf{q}_i^T \mathbf{k}_j}{\sqrt{d}} \right)$$
-Here, the attention weight $A_{ij}$ directly quantifies the **instance-dependent relevance** between feature $i$ and feature $j$. 
-If an applicant has an exceptional debt ratio, the model can dynamically route $80\%$ of feature attention between `DebtRatio` and `BankruptcyHistory`, while assigning near-zero attention to `ZipCode`. This provides compositional, pairwise relational modeling that directly mirrors high-order tree interaction paths."
-
----
-
-### Question 3: Entity Embedding Generalization
-**Interviewer:** *"Explain how Entity Embeddings allow a neural network to generalize to unseen category combinations that never occurred together in the training data, whereas a decision tree struggles."*
-
-**Candidate Model Answer:**
-"**1. Decision Tree Splitting Isolation:**  
-In a decision tree (or GBDT), a categorical feature is split into discrete subsets:
-$$\text{IF } \text{State} \in \{\text{'CA'}, \text{'WA'}\} \text{ AND } \text{Product} = \text{'Snowboard'}$$
-If the training data never contains an instance where $\text{State} = \text{'OR'}$ (Oregon) co-occurs with $\text{Product} = \text{'Snowboard'}$, the tree has no mechanism to infer their joint interaction. The leaf nodes for Oregon and Snowboard are completely isolated.
-
-**2. Continuous Semantic Manifold in Entity Embeddings:**  
-In a neural network with Entity Embeddings:
-- During training across thousands of other products (e.g., hiking boots, raincoats), the embedding vector $\mathbf{e}_{\text{Oregon}}$ is optimized alongside $\mathbf{e}_{\text{Washington}}$ and $\mathbf{e}_{\text{California}}$ based on shared geographic, weather, and sales patterns. 
-- Consequently, $\mathbf{e}_{\text{Oregon}}$ and $\mathbf{e}_{\text{Washington}}$ end up with high cosine similarity in the latent embedding space ($\langle \mathbf{e}_{\text{OR}}, \mathbf{e}_{\text{WA}} \rangle \approx 0.95$).
-- When the model evaluates an unseen test query $(\text{State}=\text{'OR'}, \text{Product}=\text{'Snowboard'})$, the linear projections and attention heads operate on the vector $\mathbf{e}_{\text{OR}}$. Because $\mathbf{e}_{\text{OR}} \approx \mathbf{e}_{\text{WA}}$, the forward activations closely mirror the known positive relationship for Washington snowboards. 
-Entity embeddings provide **continuous semantic interpolation**, allowing the network to generalize across unobserved categorical Cartesian products."
-
----
-
-## 9. Practical Exercises & Self-Assessment Drills
+### Practical Exercises & Self-Assessment Drills
 
 ### Drill 1: Manual Calculation of Feature Tokenizer Dimensions
 Consider a tabular dataset with:
@@ -726,7 +691,63 @@ print(f"Tokens: {[[round(v, 3) for v in row] for row in toks]}")
 
 ---
 
-## Interview questions
+## Interview practice
+
+### Scenario Drills
+
+### Question 1: GBDT vs. Neural Network Inductive Bias
+**Interviewer:** *"Why do Decision Trees naturally dominate tabular datasets, whereas Convolutional Neural Networks and Transformers dominate unstructured image and text datasets? Explain from an inductive bias and optimization landscape perspective."*
+
+**Candidate Model Answer:**
+"**1. Inductive Bias Alignment:**
+- **Images and Audio:** Possess strong **translational equivariance** and **spatial/temporal smoothness**. A pixel's meaning is intimately tied to its neighboring pixels. CNNs encode this exact inductive bias via localized sliding kernels and weight sharing.
+- **Text:** Possess **sequential syntax and compositional grammar**. Transformers model this via attention across discrete token vocabularies.
+- **Tabular Data:** Has **no spatial locality, no translation symmetry, and unaligned coordinate scaling**. Column order is completely arbitrary. Tabular relations are characterized by **piecewise-constant, axis-aligned decision boundaries** ($x_j \le \theta$). 
+
+**2. Optimization Landscape:**
+- Decision Trees partition space by greedily minimizing impurity along single dimensions: they can create a discontinuous threshold (e.g., 'CreditScore $\le 620$') with zero gradient penalty.
+- Neural networks are continuous function approximators. Approximating an axis-aligned step function requires passing through steep sigmoids or high-weight ReLUs, which creates **ill-conditioned Hessian matrices**, saddle points, and exploding/vanishing gradients.
+- Furthermore, tabular data contains unnormalized outliers: trees merely send outliers to the extreme leaf with zero numerical instability, whereas MLPs extrapolate catastrophically outside the training support."
+
+---
+
+### Question 2: Feature Tokenizer vs. Standard MLP Concatenation
+**Interviewer:** *"In tabular deep learning, what is the mathematical advantage of FT-Transformer's Feature Tokenizer ($t_j = x_j \mathbf{w}_j + \mathbf{b}_j$) over simply concatenating all continuous and categorical embeddings into a flat vector $\mathbf{x} \in \mathbb{R}^D$ and passing it through an MLP?"*
+
+**Candidate Model Answer:**
+"**1. Dynamic Pairwise Feature Interactions:**  
+In a standard MLP:
+$$\mathbf{h}^{(1)} = \sigma(\mathbf{W} \mathbf{x} + \mathbf{b})$$
+Every output neuron computes a static linear combination of *all* features simultaneously. The interaction between feature $i$ and feature $j$ is mediated indirectly through the shared weights $\mathbf{W}_{:, i}$ and $\mathbf{W}_{:, j}$. The network cannot dynamically amplify the relationship between feature $i$ and feature $j$ for a specific instance without altering its response to all other features.
+
+**2. Attention Routing in FT-Transformer:**  
+By tokenizing each feature into its own vector $\mathbf{t}_j \in \mathbb{R}^D$, FT-Transformer represents features as independent semantic entities. 
+The Multi-Head Self-Attention layer computes:
+$$A_{ij} = \text{Softmax}\left( \frac{\mathbf{q}_i^T \mathbf{k}_j}{\sqrt{d}} \right)$$
+Here, the attention weight $A_{ij}$ directly quantifies the **instance-dependent relevance** between feature $i$ and feature $j$. 
+If an applicant has an exceptional debt ratio, the model can dynamically route $80\%$ of feature attention between `DebtRatio` and `BankruptcyHistory`, while assigning near-zero attention to `ZipCode`. This provides compositional, pairwise relational modeling that directly mirrors high-order tree interaction paths."
+
+---
+
+### Question 3: Entity Embedding Generalization
+**Interviewer:** *"Explain how Entity Embeddings allow a neural network to generalize to unseen category combinations that never occurred together in the training data, whereas a decision tree struggles."*
+
+**Candidate Model Answer:**
+"**1. Decision Tree Splitting Isolation:**  
+In a decision tree (or GBDT), a categorical feature is split into discrete subsets:
+$$\text{IF } \text{State} \in \{\text{'CA'}, \text{'WA'}\} \text{ AND } \text{Product} = \text{'Snowboard'}$$
+If the training data never contains an instance where $\text{State} = \text{'OR'}$ (Oregon) co-occurs with $\text{Product} = \text{'Snowboard'}$, the tree has no mechanism to infer their joint interaction. The leaf nodes for Oregon and Snowboard are completely isolated.
+
+**2. Continuous Semantic Manifold in Entity Embeddings:**  
+In a neural network with Entity Embeddings:
+- During training across thousands of other products (e.g., hiking boots, raincoats), the embedding vector $\mathbf{e}_{\text{Oregon}}$ is optimized alongside $\mathbf{e}_{\text{Washington}}$ and $\mathbf{e}_{\text{California}}$ based on shared geographic, weather, and sales patterns. 
+- Consequently, $\mathbf{e}_{\text{Oregon}}$ and $\mathbf{e}_{\text{Washington}}$ end up with high cosine similarity in the latent embedding space ($\langle \mathbf{e}_{\text{OR}}, \mathbf{e}_{\text{WA}} \rangle \approx 0.95$).
+- When the model evaluates an unseen test query $(\text{State}=\text{'OR'}, \text{Product}=\text{'Snowboard'})$, the linear projections and attention heads operate on the vector $\mathbf{e}_{\text{OR}}$. Because $\mathbf{e}_{\text{OR}} \approx \mathbf{e}_{\text{WA}}$, the forward activations closely mirror the known positive relationship for Washington snowboards. 
+Entity embeddings provide **continuous semantic interpolation**, allowing the network to generalize across unobserved categorical Cartesian products."
+
+---
+
+### Quick-Fire Interview Questions
 
 > [!interview]
 > **Why do GBDTs still outperform vanilla MLPs on many tabular datasets?**  

@@ -1,0 +1,20 @@
+{
+  "title": "Gradient Accumulation Optimizer Wrapper",
+  "topic": "ml",
+  "difficulty": "intermediate",
+  "module": "neural-networks/06-neural-network-performance-and-deployment/02-distributed-data-parallel-ddp-and-gradient-accumulation/README.md",
+  "description": "Simulate large-batch training by accumulating scaled micro-batch gradients before stepping.",
+  "statement": "Implement the class `GradAccumulator`:\n\n- `GradAccumulator(params, lr, accum_steps)`: stores a copy of `params` (floats), `lr > 0`, and `accum_steps >= 1` (int). Initializes `grad_buffer = [0.0] * len(params)` and `micro_step = 0`.\n- `backward(grads)`: adds `g / accum_steps` to `grad_buffer` and increments `micro_step += 1`. When `micro_step == accum_steps`, applies SGD `params[i] -= lr * grad_buffer[i]`, resets `grad_buffer` to zeros and `micro_step = 0`, and returns `True`. Otherwise returns `False`.\n\n**Example**\n\n```python\nacc = GradAccumulator([1.0], lr=0.1, accum_steps=2)\nacc.backward([2.0])   # False (params still [1.0])\nacc.backward([4.0])   # True  (avg grad = 3.0 -> params = [0.7])\n```",
+  "starter": "class GradAccumulator:\n    def __init__(self, params, lr, accum_steps):\n        ...\n\n    def backward(self, grads):\n        ...\n",
+  "tests": [
+    "acc = GradAccumulator([1.0], lr=0.1, accum_steps=2)\nassert acc.backward([2.0]) is False and acc.params == [1.0]",
+    "assert acc.backward([4.0]) is True and abs(acc.params[0] - 0.7) < 1e-12 and acc.micro_step == 0",
+    "assert acc.backward([2.0]) is False and acc.micro_step == 1"
+  ],
+  "hints": [
+    "Dividing each micro-batch gradient by `accum_steps` makes the accumulated gradient equal to the mean across the full effective batch.",
+    "Remember to reset `self.grad_buffer` and `self.micro_step` right after updating `self.params`."
+  ],
+  "solution": "class GradAccumulator:\n    def __init__(self, params, lr, accum_steps):\n        self.params = [float(p) for p in params]\n        self.lr = float(lr)\n        self.accum_steps = int(accum_steps)\n        self.grad_buffer = [0.0] * len(self.params)\n        self.micro_step = 0\n\n    def backward(self, grads):\n        for i, g in enumerate(grads):\n            self.grad_buffer[i] += float(g) / self.accum_steps\n        self.micro_step += 1\n        if self.micro_step == self.accum_steps:\n            for i in range(len(self.params)):\n                self.params[i] -= self.lr * self.grad_buffer[i]\n            self.grad_buffer = [0.0] * len(self.params)\n            self.micro_step = 0\n            return True\n        return False\n",
+  "explanation": "Gradient accumulation trades time for GPU memory: it achieves the exact same SGD update as an `accum_steps`-times larger batch while only holding one micro-batch of activations in VRAM."
+}

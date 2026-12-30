@@ -1,0 +1,20 @@
+{
+  "title": "Bahdanau (Additive) Attention Mechanism",
+  "topic": "ml",
+  "difficulty": "intermediate",
+  "module": "neural-networks/03-recurrent-networks-and-sequence-models/06-encoder-decoder-and-bahdanau-attention/README.md",
+  "description": "Compute additive attention alignment scores, softmax weights, and context vector.",
+  "statement": "Implement `bahdanau_attention(query, keys, w_q, w_k, v)`:\n\n- `query`: decoder state of length `D_q`.\n- `keys`: list of `T` encoder states, each of length `D_k`.\n- `w_q`: `[D_a, D_q]` matrix; `w_k`: `[D_a, D_k]` matrix; `v`: length-`D_a` vector.\n- For each encoder step `t`, compute `score_t = v . tanh(w_q @ query + w_k @ keys[t])`.\n- Apply numerically stable softmax across `t = 0..T-1` to get `weights`.\n- Compute `context[j] = sum(weights[t] * keys[t][j] for t in range(T))`.\n- Return `(context, weights)`.\n\n**Example**\n\n```python\nctx, w = bahdanau_attention([0.0], [[1.0], [1.0]], [[1.0]], [[1.0]], [1.0])\n# w = [0.5, 0.5], ctx = [1.0]\n```",
+  "starter": "import math\n\n\ndef bahdanau_attention(query, keys, w_q, w_k, v):\n    ...\n",
+  "tests": [
+    "ctx, w = bahdanau_attention([0.0], [[1.0], [1.0]], [[1.0]], [[1.0]], [1.0])\nassert abs(w[0] - 0.5) < 1e-12 and abs(w[1] - 0.5) < 1e-12 and abs(ctx[0] - 1.0) < 1e-12",
+    "ctx2, w2 = bahdanau_attention([1.0], [[0.0, 1.0], [10.0, 0.0]], [[1.0]], [[1.0, 0.0]], [1.0])\nassert w2[1] > w2[0] and abs(sum(w2) - 1.0) < 1e-12 and ctx2[0] > 5.0",
+    "ctx3, w3 = bahdanau_attention([0.5, -0.5], [[1.0, 2.0]], [[1.0, 0.0], [0.0, 1.0]], [[0.5, 0.5], [-0.5, 0.5]], [1.0, 1.0])\nassert w3 == [1.0] and ctx3 == [1.0, 2.0]"
+  ],
+  "hints": [
+    "Precompute `proj_q = w_q @ query` once since it does not depend on `t`.",
+    "Subtract `max(scores)` before `math.exp` in softmax for numerical stability."
+  ],
+  "solution": "import math\n\n\ndef bahdanau_attention(query, keys, w_q, w_k, v):\n    proj_q = [sum(w * q for w, q in zip(row, query)) for row in w_q]\n    scores = []\n    for key in keys:\n        proj_k = [sum(w * k for w, k in zip(row, key)) for row in w_k]\n        hidden = [math.tanh(pq + pk) for pq, pk in zip(proj_q, proj_k)]\n        scores.append(sum(vi * hi for vi, hi in zip(v, hidden)))\n    m = max(scores)\n    exps = [math.exp(s - m) for s in scores]\n    z = sum(exps)\n    weights = [e / z for e in exps]\n    d_k = len(keys[0])\n    context = [sum(weights[t] * keys[t][j] for t in range(len(keys))) for j in range(d_k)]\n    return context, weights\n",
+  "explanation": "Bahdanau attention frees Seq2Seq models from squeezing the whole source sentence into one fixed vector by letting the decoder softly query all encoder hidden states at every step."
+}

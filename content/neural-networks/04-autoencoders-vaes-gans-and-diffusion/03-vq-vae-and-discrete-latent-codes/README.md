@@ -12,6 +12,8 @@
 
 > **Prerequisites:** [Module 00: Representation Learning & Latent Spaces](../00-representation-learning-and-latent-spaces/README.md), [Module 02: Variational Autoencoders & ELBO](../02-variational-autoencoders-elbo-and-reparameterization/README.md), and [Track 02: CNNs & Spatial Convolutions](../../02-convolutional-neural-networks-and-vision/00-images-as-tensors-convolutions-and-kernels/README.md).  
 > **Estimated Reading Time:** 45 minutes  
+> **Hands-On Time:** 30-40 minutes  
+> **Compute Requirements:** CPU-only for codebook quantization walkthroughs; single GPU recommended for image VQ-VAE training  
 > **Target Audience:** Principal Deep Learning Engineers, Generative Audio/Vision Architects, and Applied AI Researchers building discrete neural tokenizers (e.g., DALL-E, SoundStream, EnCodec, VideoGPT).
 >
 > [!IMPORTANT]
@@ -30,11 +32,37 @@ After this lecture you will be able to:
 > [!key]
 > VQ-VAE turns continuous images and audio into discrete token grids using nearest-neighbor codebook lookup, Straight-Through gradient copying, and commitment regularization.
 
+---
+
+## How it works
+
+A VQ-VAE encoder maps an image `(B, C, H, W)` to a continuous spatial grid `z_e` `(B, D, H', W')`, snaps each vector to its closest entry `e_k` in a codebook `(K, D)` to form `z_q` `(B, D, H', W')`, and copies gradients straight past the non-differentiable `argmin` using `z_q = z_e + (e_k - z_e).detach()`.
+
+```text
+x (B, 3, 32, 32) ──▶ Encoder ──▶ z_e (B, D, 8, 8) ──▶ Nearest Code e_k ──▶ z_q (B, D, 8, 8) ──▶ Decoder
+                                        ▲                                        │
+                                        └──── Straight-Through Gradient Copy ────┘
+```
+
+### Numerical Walkthrough: Nearest-Neighbor Lookup & STE ($D = 2, K = 3$)
+
+Suppose one spatial location in `z_e` is $\mathbf{z}_e = [0.9, 0.2]$ `(2,)` and the codebook has 3 entries: $\mathbf{e}_0 = [0.0, 0.0]$, $\mathbf{e}_1 = [1.0, 0.0]$, $\mathbf{e}_2 = [0.0, 1.0]$:
+1. **Squared distances:**
+   - $\|\mathbf{z}_e - \mathbf{e}_0\|_2^2 = 0.81 + 0.04 = 0.85$
+   - $\|\mathbf{z}_e - \mathbf{e}_1\|_2^2 = 0.01 + 0.04 = \mathbf{0.05}$ (nearest: $k = 1$)
+   - $\|\mathbf{z}_e - \mathbf{e}_2\|_2^2 = 0.81 + 0.64 = 1.45$
+2. **Quantized output & commitment loss** ($\beta = 0.25$):
+   - Forward value: $\mathbf{z}_q = \mathbf{e}_1 = [1.0, 0.0]$
+   - Commitment term: $\beta \|\mathbf{z}_e - \text{sg}[\mathbf{e}_1]\|_2^2 = 0.25 \times 0.05 = 0.0125$
+   - Backward pass: $\nabla_{\mathbf{z}_e} \mathcal{L}_{\text{recon}} = \nabla_{\mathbf{z}_q} \mathcal{L}_{\text{recon}}$ via Straight-Through Estimator.
+
+**Predict before you slide:** Before opening the interactive lab below, predict how over-constraining the latent space (high regularization weight) affects reconstruction quality vs. latent utilization.
+
 <!-- play: nn-vae-elbo-lab -->
 
 ---
 
-## Executive Overview & Industry Context
+## Why this matters
 
 Continuous Variational Autoencoders suffer from an inherent tension: they assume a standard Gaussian prior $p(z) = \mathcal{N}(\mathbf{0}, I)$, yet real-world data structures are fundamentally multimodal and discrete. A photograph contains discrete objects (a cat, a chair, a window); speech consists of discrete phonemes. Forcing complex discrete semantic structures into an unimodal continuous Gaussian creates two fatal failure modes:
 1. **The Blurriness Problem:** The decoder averages over the variance of the Gaussian posterior, yielding soft, blurry images lacking crisp high-frequency boundaries.
@@ -81,7 +109,7 @@ For an input image of size $256 \times 256 \times 3$ downsampled by a factor of 
 
 ---
 
-## 2. Mathematical Formulations & Theoretical Foundations
+## The mathematics behind it
 
 ### 2.1 The Nearest-Neighbor Quantization Operator
 
@@ -448,7 +476,7 @@ By stacking $M = 8$ quantizers each of size $K = 1024$, RVQ achieves an effectiv
 
 ---
 
-## 5. From-Scratch Production Implementation
+## Build it step by step
 
 ### Try It Live (Browser Python)
 
@@ -674,7 +702,7 @@ if __name__ == "__main__":
 
 ---
 
-## 6. Failure Modes, Edge Cases & Antipatterns
+## Common mistakes and debugging
 
 > [!pitfall]
 > Initializing codebook vectors on a different scale from encoder outputs—or omitting commitment loss $\beta \|z_e - \text{sg}[e_k]\|_2^2$—triggers **codebook collapse**, where $>90\%$ of tokens route to just a few centroids and perplexity plummets.
@@ -719,7 +747,7 @@ commitment_cost = 0.25
 
 ---
 
-## 7. Senior Technical Interview Questions & Model Answers
+## Interview practice
 
 ### Question 1: Straight-Through Estimator Bias
 **Interviewer:** *"Mathematically analyze the gradient error introduced by the Straight-Through Estimator (STE) in VQ-VAE. Under what mathematical conditions is this surrogate gradient an exact direction of descent?"*
@@ -809,7 +837,7 @@ representing the code as a continuous convex combination of all embeddings $\sum
 
 ---
 
-## 8. Practical Exercises & Verification Drills
+## Check your understanding
 
 ### Drill 1: Manual Calculation of Codebook Perplexity
 A codebook contains $K = 4$ embeddings. Over a batch of test tokens, the assignments are distributed as follows:
@@ -896,7 +924,7 @@ verify_ste_gradient()
 
 ---
 
-## Interview questions
+### Quick-Fire Interview Checks
 
 > [!interview]
 > How does VQ-VAE backpropagate gradients through the non-differentiable $\arg\min$ codebook lookup?

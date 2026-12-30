@@ -11,6 +11,7 @@
 > 5. **Residual networks require depth-scaled projections.** Scaling residual output projections by $1/\sqrt{2L}$ prevents activation variance from growing linearly as $1 + L$ across $L$ transformer or ResNet blocks.
 
 > **Prerequisites:** Multivariable calculus, probability and statistics (variance of products of independent random variables, uniform and normal distributions, expectation), and fundamental linear algebra.  
+> **Estimated Time:** 30–35 min reading · 20 min hands-on · **Compute:** CPU-only (all examples run on a standard CPU; no GPU required)  
 > **Target Audience:** Deep learning systems engineers, model architects, and infrastructure specialists seeking mathematical mastery over initial parameter states and variance dynamics in deep networks.
 
 ## Roadmap
@@ -26,11 +27,9 @@ After this lecture you will be able to:
 > [!key]
 > Proper weight initialization breaks neuron symmetry and preserves activation and gradient variance across depth—using $\operatorname{Var}(W) = \frac{2}{n_{\text{in}} + n_{\text{out}}}$ for symmetric activations, $\frac{2}{n_{\text{in}}}$ for ReLU, and $1/\sqrt{2L}$ scaling on residual branches.
 
-<!-- play: nn-init-gradient-lab -->
-
 ---
 
-## Executive Overview & Industry Context
+## Why this matters
 
 Before a neural network ingests a single batch of training data, its optimization fate is largely sealed by its **initial weight distribution**. During the first forward and backward pass, the network has no learned features; its signal propagation relies strictly on the random variables drawn from the initialization sampler.
 
@@ -71,7 +70,24 @@ In modern deep learning architectures—such as deep ResNets (152+ layers) and T
 
 ---
 
-## Mathematical Formulations & Theoretical Foundations
+## How it works
+
+Before deriving the variance equations, trace a single `1×4` input vector `x` (`shape (1, 4)`, variance `1.0`) passing through 10 ReLU layers of width `4` (`W` of `shape (4, 4)`):
+
+1. **Pre-activation (`z = x @ W`, `shape (1, 4) -> (1, 4)`):** Each output unit sums $n_{\text{in}} = 4$ products $w_j x_j$, so $\operatorname{Var}(z) = 4 \cdot \operatorname{Var}(W) \cdot \operatorname{Var}(x)$.
+2. **ReLU (`a = max(0, z)`, `shape (1, 4) -> (1, 4)`):** ReLU zeroes out the negative half, cutting the signal's second moment in half: $\mathbb{E}[a^2] = \frac{1}{2}\operatorname{Var}(z) = 2 \cdot \operatorname{Var}(W) \cdot \operatorname{Var}(x)$.
+3. **Compare three initializers across 10 layers:**
+   - **Too small ($\operatorname{Var}(W) = 1/(3n_{\text{in}}) = 1/12$, PyTorch default `nn.Linear`):** Per-layer multiplier is $2/12 = 1/6$. After 10 layers, variance shrinks to $(1/6)^{10} \approx 1.65 \times 10^{-8}$ (signal vanishes).
+   - **Xavier ($\operatorname{Var}(W) = 1/n_{\text{in}} = 1/4$):** Per-layer multiplier is $2/4 = 0.5$. After 10 layers, variance shrinks to $0.5^{10} \approx 9.8 \times 10^{-4}$.
+   - **Kaiming ($\operatorname{Var}(W) = 2/n_{\text{in}} = 1/2$):** Per-layer multiplier is $2 \cdot (1/2) = 1.0$. After 10 layers, variance stays at $1.0^{10} = 1.0$.
+
+**Predict before you slide:** Predict what happens to the layer-10 activation standard deviation when you switch from **Xavier** to **Kaiming** with **ReLU** enabled, then verify in the lab:
+
+<!-- play: nn-init-gradient-lab -->
+
+---
+
+## The mathematics behind it
 
 ### 1. The Symmetry Breaking Problem: Why Identical Initialization Fails
 
@@ -300,7 +316,7 @@ where $N_{\text{layers}}$ is the total number of transformer blocks.
 
 ---
 
-## Production Implementation from Scratch
+## Build it step by step
 
 Below is a complete, production-grade implementation that:
 1. Implements custom Xavier, Kaiming, and Orthogonal initializers from scratch using only fundamental NumPy operations.
@@ -516,7 +532,7 @@ if __name__ == "__main__":
 
 ---
 
-## Failure Modes, Edge Cases & Antipatterns
+## Common mistakes and debugging
 
 > [!pitfall]
 > **Relying on `nn.Linear`'s default initialization in deep ReLU networks silently kills forward signal.** PyTorch's default `nn.Linear` samples from $\mathcal{U}(-1/\sqrt{n_{\text{in}}}, 1/\sqrt{n_{\text{in}}})$, giving variance $\frac{1}{3 n_{\text{in}}}$—six times smaller than Kaiming's $\frac{2}{n_{\text{in}}}$—so a 30-layer ReLU MLP attenuates variance by $(1/6)^{30} \approx 4.5 \times 10^{-24}$ before training even starts.
@@ -629,7 +645,7 @@ The team had recently migrated their codebase to support FP8 precision. In the l
 
 ---
 
-## Senior Technical Interview Questions & Model Answers
+## Interview practice
 
 ### Question 1: Symmetry Breaking Mathematical Rigor
 **Interviewer:** *"Prove why a neural network initialized with identical weights fails to learn diverse features, even if the inputs across the batch are distinct and non-zero. Does adding non-zero identical biases (e.g., $W_{ij} = 0, b_i = 1$) break symmetry?"*
@@ -822,6 +838,8 @@ This guarantees that $\operatorname{Var}(x_{2L}) \approx \operatorname{Var}(x_0)
 > - [ ] Verify layer-0 activation variance $\approx 1.0$ with a dummy forward pass before launching multi-GPU runs
 > - [ ] Scale Transformer / ResNet residual output projections by $1/\sqrt{2L}$
 
+## Check your understanding
+
 ### Try It Live (Browser Python)
 
 Run this pure-Python simulation to observe activation standard deviation across 20 ReLU layers under PyTorch's default init ($\operatorname{Var} = 1/(3n)$), Xavier ($\operatorname{Var} = 1/n$), and Kaiming ($\operatorname{Var} = 2/n$):
@@ -863,7 +881,7 @@ for name in ["default", "xavier", "kaiming"]:
 
 ---
 
-## Interview questions
+### Quick Interview Checks
 
 > [!interview]
 > **Why does zero or constant initialization fail in neural networks, even though logistic regression works fine starting at zero?**  

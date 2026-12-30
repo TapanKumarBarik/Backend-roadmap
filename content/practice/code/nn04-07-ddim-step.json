@@ -1,0 +1,20 @@
+{
+  "title": "DDIM Deterministic Reverse Sampling Step",
+  "topic": "ml",
+  "difficulty": "intermediate",
+  "module": "neural-networks/04-autoencoders-vaes-gans-and-diffusion/07-ddpm-ddim-and-classifier-free-guidance/README.md",
+  "description": "Implement one deterministic DDIM (eta = 0) denoising step from x_t to x_{t-1}.",
+  "statement": "Implement `ddim_step(x_t, eps_pred, alpha_bar_t, alpha_bar_prev)` for lists of floats `x_t` and `eps_pred`:\n\n1. Predict clean image `x0_hat[i] = (x_t[i] - sqrt(1 - alpha_bar_t) * eps_pred[i]) / sqrt(alpha_bar_t)`.\n2. Compute deterministic direction `x_{t-1}[i] = sqrt(alpha_bar_prev) * x0_hat[i] + sqrt(1 - alpha_bar_prev) * eps_pred[i]`.\n3. Return `(x_prev, x0_hat)`.\n\n**Example**\n\n```python\nx_prev, x0 = ddim_step([1.0], [0.0], alpha_bar_t=0.25, alpha_bar_prev=1.0)\n# x0 = [2.0], x_prev = [2.0]\n```",
+  "starter": "import math\n\n\ndef ddim_step(x_t, eps_pred, alpha_bar_t, alpha_bar_prev):\n    ...\n",
+  "tests": [
+    "xp, x0 = ddim_step([1.0], [0.0], 0.25, 1.0)\nassert abs(x0[0] - 2.0) < 1e-12 and abs(xp[0] - 2.0) < 1e-12",
+    "xp2, x02 = ddim_step([0.6 + 0.8 * 2.0], [2.0], 0.36, 0.64)\nassert abs(x02[0] - 1.0) < 1e-12 and abs(xp2[0] - (0.8 * 1.0 + 0.6 * 2.0)) < 1e-12",
+    "xp3, x03 = ddim_step([0.0, 0.0], [0.0, 0.0], 0.5, 0.8)\nassert xp3 == [0.0, 0.0] and x03 == [0.0, 0.0]"
+  ],
+  "hints": [
+    "If the model predicts exact noise `eps_pred` on `x_t = sqrt(alpha_bar_t) * x0 + sqrt(1 - alpha_bar_t) * eps`, then `x0_hat` recovers `x0` exactly.",
+    "DDIM (`eta = 0`) re-noises `x0_hat` using the exact same `eps_pred` scaled to `alpha_bar_prev`."
+  ],
+  "solution": "import math\n\n\ndef ddim_step(x_t, eps_pred, alpha_bar_t, alpha_bar_prev):\n    s_at = math.sqrt(alpha_bar_t)\n    s_1_at = math.sqrt(1.0 - alpha_bar_t)\n    s_ap = math.sqrt(alpha_bar_prev)\n    s_1_ap = math.sqrt(1.0 - alpha_bar_prev)\n    x0_hat = [(xt - s_1_at * ep) / s_at for xt, ep in zip(x_t, eps_pred)]\n    x_prev = [s_ap * x0 + s_1_ap * ep for x0, ep in zip(x0_hat, eps_pred)]\n    return x_prev, x0_hat\n",
+  "explanation": "Because DDIM is a deterministic ODE step (`eta = 0`), it enables 10–50x fewer sampling steps than DDPM and produces consistent latent interpolations."
+}

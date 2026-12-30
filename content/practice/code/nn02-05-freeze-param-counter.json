@@ -1,0 +1,20 @@
+{
+  "title": "Transfer Learning Frozen vs Trainable Parameter Counter",
+  "topic": "ml",
+  "difficulty": "beginner",
+  "module": "neural-networks/02-convolutional-neural-networks-and-vision/05-transfer-learning-and-fine-tuning-backbones/README.md",
+  "description": "Count trainable, frozen, and total parameters given a layer freezing configuration.",
+  "statement": "Implement `count_trainable_params(layers, freeze_prefixes=())`:\n\n- `layers`: list of dicts `[{\"name\": str, \"params\": int, \"requires_grad\": bool}, ...]`.\n- `freeze_prefixes`: tuple/list of layer name prefixes to force-freeze (`requires_grad = False`) if `layer[\"name\"]` starts with any prefix.\n- Return `(trainable, frozen, total)` as a 3-tuple of ints.\n\n**Example**\n\n```python\nlayers = [{\"name\": \"backbone.conv1\", \"params\": 1000, \"requires_grad\": True},\n          {\"name\": \"head.fc\", \"params\": 200, \"requires_grad\": True}]\ncount_trainable_params(layers, freeze_prefixes=(\"backbone.\",))   # (200, 1000, 1200)\n```",
+  "starter": "def count_trainable_params(layers, freeze_prefixes=()):\n    ...\n",
+  "tests": [
+    "layers = [{\"name\": \"backbone.conv1\", \"params\": 1000, \"requires_grad\": True}, {\"name\": \"head.fc\", \"params\": 200, \"requires_grad\": True}]\nassert count_trainable_params(layers, freeze_prefixes=(\"backbone.\",)) == (200, 1000, 1200)",
+    "assert count_trainable_params(layers) == (1200, 0, 1200)",
+    "layers2 = [{\"name\": \"stem\", \"params\": 50, \"requires_grad\": False}, {\"name\": \"fc\", \"params\": 10, \"requires_grad\": True}]\nassert count_trainable_params(layers2) == (10, 50, 60)",
+    "assert count_trainable_params([]) == (0, 0, 0)"
+  ],
+  "hints": [
+    "A layer is trainable only if `layer[\"requires_grad\"]` is `True` AND its name does not start with any prefix in `freeze_prefixes`."
+  ],
+  "solution": "def count_trainable_params(layers, freeze_prefixes=()):\n    trainable = 0\n    frozen = 0\n    prefixes = tuple(freeze_prefixes)\n    for layer in layers:\n        p = layer[\"params\"]\n        is_frozen = (not layer[\"requires_grad\"]) or layer[\"name\"].startswith(prefixes)\n        if is_frozen:\n            frozen += p\n        else:\n            trainable += p\n    return trainable, frozen, trainable + frozen\n",
+  "explanation": "Fine-tuning a pretrained backbone often starts by freezing early feature-extractor layers so random gradients from a freshly initialized classification head do not destroy learned representations."
+}

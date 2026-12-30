@@ -11,7 +11,7 @@
 > 5. **Dynamic `GradScaler` prevents silent NaNs.** Scale loss by $S$, unscale before clipping (`scaler.unscale_`), skip `optimizer.step()` on `Inf`/`NaN`, and back off $S \leftarrow S/2$.
 
 > **Prerequisites:** [Track 06 Overview](../README.md), [Module 01: Optimization & Regularization](../../01-optimization-regularization-and-pytorch/03-optimizers-sgd-momentum-rmsprop-adam-adamw/README.md), and standard computer systems architecture (IEEE 754 floating-point arithmetic).  
-> **Estimated Reading Time:** 40-50 minutes  
+> **Estimated Time:** 30–35 min reading · 15–20 min hands-on | **Hardware:** CPU-only for `GradScaler`/IEEE 754 simulations; NVIDIA Ampere/Hopper GPU required for BF16/FP16 Tensor Core speedups
 > **Target Audience:** Principal Systems Engineers, ML Platform Architects, and Distributed Systems Practitioners scaling deep neural networks to multi-GPU clusters.
 >
 > [!TIP]
@@ -30,11 +30,9 @@ After this lecture you will be able to:
 > [!key]
 > FP16 needs dynamic loss scaling to survive its 5-bit exponent, while BF16 preserves FP32's 8-bit exponent—in both cases, reductions and master weights stay in FP32.
 
-<!-- play: nn-quant-amp-lab -->
-
 ---
 
-## Why This Matters
+## Why this matters
 
 Modern deep learning accelerators (NVIDIA Ampere, Hopper, Blackwell, and Google TPUs) are fundamentally memory-bandwidth bound and tensor-core driven. In single-precision IEEE 754 (FP32), every parameter, activation, and gradient consumes 4 bytes of High Bandwidth Memory (HBM). A standard 70-billion parameter model requires 280 GB just to store weights, exceeding the physical memory of a single 80 GB HBM3 GPU by a factor of 3.5. During backward propagation, retaining FP32 intermediate activations consumes terabytes of cache and memory bandwidth, bottlenecking tensor computation units that idle while waiting for memory buses.
 
@@ -43,6 +41,24 @@ Transitioning to 16-bit representations—Half Precision (FP16) and Brain Floati
 However, naively casting tensors to 16 bits triggers catastrophic numerical instability. FP16 allocates only 5 bits to its exponent, providing a dynamic range of merely $[6.10 \times 10^{-5}, 65504]$. In deep architectures, backpropagated gradients frequently fall below $10^{-5}$, causing complete numerical underflow to $0.0$, extinguishing learning signals and silently stalling convergence. Conversely, slight activation bursts exceed $65504$, yielding `+Inf` which propagates through batch normalization or Adam moment updates, corrupting billions of parameter states irreversibly.
 
 Engineers operating large-scale distributed clusters must master the micro-architectural differences between FP32, FP16, and BF16, understand the exact mechanics of Automatic Mixed Precision (AMP), and derive the mathematics of dynamic gradient scaling to prevent multi-million-dollar training failures.
+
+## How it works
+
+Trace one mixed-precision forward, backward, and `GradScaler` step on a 4-parameter linear layer with batch `x` of shape `(8, 4)` and weight `W` of shape `(4, 4)`:
+
+```text
+x_fp16: (8, 4) ──[ Tensor Core GEMM (W_fp16: 4, 4) ]──▶ y_fp16: (8, 4) ──[ FP32 Loss ]──▶ L * S (S=65536)
+                                                                                                │
+W_fp32: (4, 4) ◀──[ AdamW step if finite ]── g_fp32: (4, 4) ◀──[ unscale (÷ S) ]── g_fp16: (4, 4)
+```
+
+1. **Precision & range check:** A small gradient $g = 10^{-5}$ is below FP16's minimum normal ($6.10 \times 10^{-5}$) and flushes to $0.0$, whereas in BF16 (8-bit exponent) it stays $10^{-5}$.
+2. **Dynamic scaling:** Multiplying loss by $S = 65{,}536$ lifts $g$ to $0.655$ in FP16; after `backward()`, `scaler.unscale_(opt)` divides by $S$ back to $10^{-5}$ in FP32.
+3. **Overflow recovery:** If a spike hits $1.5 \times 65{,}536 = 98{,}304 > 65{,}504$, FP16 overflows to `+Inf`, so `scaler.step(opt)` skips the update and halves $S \leftarrow 32{,}768$.
+
+**Predict before you slide:** In the lab below, switch between **FP32**, **BF16**, and **INT8** on a 7B/70B model and predict how much VRAM is freed by weights vs. activations and optimizer states before sliding.
+
+<!-- play: nn-quant-amp-lab -->
 
 ---
 
@@ -118,7 +134,7 @@ sequenceDiagram
 
 ---
 
-## Deep Mathematical Foundations
+## The mathematics behind it
 
 > [!model]
 > Think of **FP16 vs. BF16 like two measuring tapes of the same 16-bit cost**: FP16 has millimeter tick marks (10 mantissa bits) but only reaches across a single room (5 exponent bits, max $65{,}504$); BF16 has coarser centimeter tick marks (7 mantissa bits) but stretches across an entire city (8 exponent bits, matching FP32 up to $3.4 \times 10^{38}$).
@@ -336,6 +352,15 @@ This prevents invalid numerical states from corrupting the optimizer's historica
 
 ---
 
+### 4. Memory Accounting & Gradient Checkpointing
+
+Casting weights and activations to 16 bits only cuts *part* of GPU VRAM. For a model with $\Phi$ parameters trained with AdamW:
+- **Model weights:** $2\Phi$ bytes (FP16/BF16 copy) + $4\Phi$ bytes (FP32 master weights) = $6\Phi$ bytes.
+- **Gradients:** $2\Phi$ bytes (FP16/BF16) or $4\Phi$ bytes (FP32).
+- **Optimizer states ($m_t, v_t$):** $8\Phi$ bytes in FP32.
+- **Total static training memory:** $16\Phi$–$18\Phi$ bytes (e.g., $\approx 16\text{ GB}$ per billion parameters before activations!).
+- **Activation memory & gradient checkpointing:** Activations scale as $\mathcal{O}(B \cdot L \cdot S \cdot H)$ across batch $B$, layers $L$, sequence $S$, and hidden dim $H$. `torch.utils.checkpoint.checkpoint` drops intermediate activations during the forward pass and recomputes them during backward, trading $\sim 33\%$ extra compute for $\mathcal{O}(\sqrt{L})$ or $\mathcal{O}(1)$ activation VRAM.
+
 ## High-Performance Architecture & Implementation Patterns
 
 > [!pitfall]
@@ -374,7 +399,7 @@ AMP Training (FP16/BF16 with FP32 Master Optimizer States):
 
 ---
 
-## Production-Grade Implementation from Scratch
+## Build it step by step
 
 Below is a complete, production-grade implementation of a custom Automatic Mixed Precision engine and Dynamic Gradient Scaler written in pure PyTorch and NumPy, implementing the exact IEEE 754 inspection, dynamic scale adaptation, Inf/NaN bitmask scanning, and master weight synchronization without relying on `torch.cuda.amp.GradScaler`.
 
@@ -680,9 +705,86 @@ if __name__ == "__main__":
 
 ---
 
-## Senior Technical Interview Questions & Drill Scenarios
+## Check your understanding
 
-### Question 1: FP16 Underflow vs BF16 Precision Loss in Transformer Scaling
+- [ ] **Data Type Verification:** Validate that all GEMM / Attention dot products execute in FP16/BF16 while `LayerNorm`, `RMSNorm`, `Softmax`, and Loss functions execute strictly in FP32.
+- [ ] **Underflow Prevention:** Ensure dynamic gradient scaling is active whenever using FP16. If training on NVIDIA Ampere (A100) or Hopper (H100), prefer BF16 to eliminate the GradScaler entirely.
+- [ ] **Gradient Unscaling Order:** Verify gradients are completely unscaled *before* applying gradient clipping (`nn.utils.clip_grad_norm_`). Clipping scaled gradients skews the global norm by $S$, truncating legitimate updates.
+- [ ] **Optimizer Step Synchronization:** Confirm optimizer steps are skipped whenever an `Inf` or `NaN` is detected in the unscaled gradients, resetting the growth tracker.
+- [ ] **Host-Device Decoupling:** In multi-node DDP setups, ensure Inf/NaN checks do not force synchronous device-to-host memory copies (`.item()`) within the inner training loop.
+
+---
+
+> [!cheatsheet] Mixed Precision (FP16, BF16) & Dynamic GradScaler — Master Cheat Sheet
+> ### 1. Format Anatomy (16-Bit vs 32-Bit)
+> - **FP32:** 1 sign, 8 exponent (bias 127), 23 mantissa; range $\sim 10^{-38}$ to $3.4 \times 10^{38}$, $\epsilon \approx 1.19 \times 10^{-7}$.
+> - **FP16:** 1 sign, 5 exponent (bias 15), 10 mantissa; normal range $[6.10 \times 10^{-5}, 65504]$, $\epsilon \approx 9.77 \times 10^{-4}$.
+> - **BF16:** 1 sign, 8 exponent (bias 127), 7 mantissa; range $\sim 10^{-38}$ to $3.4 \times 10^{38}$, $\epsilon \approx 7.81 \times 10^{-3}$.
+>
+> ### 2. AMP & GradScaler Mechanics
+> - **Tensor Core Ops (16-bit):** `Linear`, `Conv2d`, `BMM`, `MatMul` run in FP16/BF16 with FP32 internal accumulation.
+> - **FP32-Only Ops:** `Softmax`, `LayerNorm`, `RMSNorm`, `CrossEntropyLoss`, exponential/reduction ops.
+> - **Step Ordering:** `scaler.scale(loss).backward()` $\to$ `scaler.unscale_(opt)` $\to$ `clip_grad_norm_` $\to$ `scaler.step(opt)` $\to$ `scaler.update()`.
+>
+> ### 3. Production Safety Checklist
+> - [ ] Use `torch.autocast(device_type="cuda", dtype=torch.bfloat16)` on Ampere/Hopper+ GPUs
+> - [ ] Keep FP32 master weights and optimizer states (`m_t`, `v_t`) to prevent swamping tiny updates
+> - [ ] Verify `torch.isfinite(loss).all()` in telemetry rather than `loss > threshold`
+> - [ ] Never call `clip_grad_norm_` on scaled FP16 gradients before `scaler.unscale_(optimizer)`
+
+### Try It Live (Browser Python)
+
+Run this pure-Python simulation comparing FP16 vs. BF16 quantization and watching a dynamic `GradScaler` recover from an overflow spike:
+
+```python
+import math
+
+def quantize_float(x, exp_bits, mant_bits):
+    if x == 0.0:
+        return 0.0
+    sign = -1.0 if x < 0 else 1.0
+    ax = abs(x)
+    bias = (1 << (exp_bits - 1)) - 1
+    max_exp = (1 << exp_bits) - 2 - bias
+    min_exp = 1 - bias
+    exp = math.floor(math.log2(ax))
+    if exp > max_exp:
+        return sign * float("inf")
+    if exp < min_exp:
+        return 0.0
+    scale = 2.0 ** (exp - mant_bits)
+    return sign * round(ax / scale) * scale
+
+for val in [1.0 + 2**-12, 1e-6, 70000.0]:
+    fp16 = quantize_float(val, 5, 10)
+    bf16 = quantize_float(val, 8, 7)
+    print(f"x={val:<10.6g} -> FP16={fp16:<10.6g} | BF16={bf16:<10.6g}")
+
+scale = 65536.0
+growth_tracker = 0
+for step, raw_grad in enumerate([1e-6, 1e-6, 1.5, 1e-5, 1e-5], 1):
+    fp16_grad = quantize_float(raw_grad * scale, 5, 10)
+    if math.isinf(fp16_grad):
+        scale *= 0.5
+        growth_tracker = 0
+        status = "OVERFLOW -> skip step, halve scale"
+    else:
+        unscaled = fp16_grad / scale
+        growth_tracker += 1
+        status = f"OK (unscaled={unscaled:.2e})"
+        if growth_tracker >= 2:
+            scale *= 2.0
+            growth_tracker = 0
+    print(f"Step {step}: raw={raw_grad:.0e} | scale={scale:>8.0f} | {status}")
+```
+
+---
+
+## Interview practice
+
+### Scenario Drills
+
+#### Question 1: FP16 Underflow vs BF16 Precision Loss in Transformer Scaling
 **Scenario:** A senior engineer advocates converting a large LLM pre-training pipeline from FP16 with dynamic scaling to BF16 without scaling on an NVIDIA H100 cluster. A team member objects, arguing that BF16 loses 3 bits of mantissa precision compared to FP16 ($7$ bits vs $10$ bits), which could degrade language model perplexity. As the Principal Architect, how do you evaluate this tradeoff mathematically and micro-architecturally?
 
 <details>
@@ -795,82 +897,7 @@ The statement is **mathematically and numerically false**.
 
 ---
 
-## Architectural Verification & Diagnostics Checklist
-
-- [ ] **Data Type Verification:** Validate that all GEMM / Attention dot products execute in FP16/BF16 while `LayerNorm`, `RMSNorm`, `Softmax`, and Loss functions execute strictly in FP32.
-- [ ] **Underflow Prevention:** Ensure dynamic gradient scaling is active whenever using FP16. If training on NVIDIA Ampere (A100) or Hopper (H100), prefer BF16 to eliminate the GradScaler entirely.
-- [ ] **Gradient Unscaling Order:** Verify gradients are completely unscaled *before* applying gradient clipping (`nn.utils.clip_grad_norm_`). Clipping scaled gradients skews the global norm by $S$, truncating legitimate updates.
-- [ ] **Optimizer Step Synchronization:** Confirm optimizer steps are skipped whenever an `Inf` or `NaN` is detected in the unscaled gradients, resetting the growth tracker.
-- [ ] **Host-Device Decoupling:** In multi-node DDP setups, ensure Inf/NaN checks do not force synchronous device-to-host memory copies (`.item()`) within the inner training loop.
-
----
-
-> [!cheatsheet] Mixed Precision (FP16, BF16) & Dynamic GradScaler — Master Cheat Sheet
-> ### 1. Format Anatomy (16-Bit vs 32-Bit)
-> - **FP32:** 1 sign, 8 exponent (bias 127), 23 mantissa; range $\sim 10^{-38}$ to $3.4 \times 10^{38}$, $\epsilon \approx 1.19 \times 10^{-7}$.
-> - **FP16:** 1 sign, 5 exponent (bias 15), 10 mantissa; normal range $[6.10 \times 10^{-5}, 65504]$, $\epsilon \approx 9.77 \times 10^{-4}$.
-> - **BF16:** 1 sign, 8 exponent (bias 127), 7 mantissa; range $\sim 10^{-38}$ to $3.4 \times 10^{38}$, $\epsilon \approx 7.81 \times 10^{-3}$.
->
-> ### 2. AMP & GradScaler Mechanics
-> - **Tensor Core Ops (16-bit):** `Linear`, `Conv2d`, `BMM`, `MatMul` run in FP16/BF16 with FP32 internal accumulation.
-> - **FP32-Only Ops:** `Softmax`, `LayerNorm`, `RMSNorm`, `CrossEntropyLoss`, exponential/reduction ops.
-> - **Step Ordering:** `scaler.scale(loss).backward()` $\to$ `scaler.unscale_(opt)` $\to$ `clip_grad_norm_` $\to$ `scaler.step(opt)` $\to$ `scaler.update()`.
->
-> ### 3. Production Safety Checklist
-> - [ ] Use `torch.autocast(device_type="cuda", dtype=torch.bfloat16)` on Ampere/Hopper+ GPUs
-> - [ ] Keep FP32 master weights and optimizer states (`m_t`, `v_t`) to prevent swamping tiny updates
-> - [ ] Verify `torch.isfinite(loss).all()` in telemetry rather than `loss > threshold`
-> - [ ] Never call `clip_grad_norm_` on scaled FP16 gradients before `scaler.unscale_(optimizer)`
-
-### Try It Live (Browser Python)
-
-Run this pure-Python simulation comparing FP16 vs. BF16 quantization and watching a dynamic `GradScaler` recover from an overflow spike:
-
-```python
-import math
-
-def quantize_float(x, exp_bits, mant_bits):
-    if x == 0.0:
-        return 0.0
-    sign = -1.0 if x < 0 else 1.0
-    ax = abs(x)
-    bias = (1 << (exp_bits - 1)) - 1
-    max_exp = (1 << exp_bits) - 2 - bias
-    min_exp = 1 - bias
-    exp = math.floor(math.log2(ax))
-    if exp > max_exp:
-        return sign * float("inf")
-    if exp < min_exp:
-        return 0.0
-    scale = 2.0 ** (exp - mant_bits)
-    return sign * round(ax / scale) * scale
-
-for val in [1.0 + 2**-12, 1e-6, 70000.0]:
-    fp16 = quantize_float(val, 5, 10)
-    bf16 = quantize_float(val, 8, 7)
-    print(f"x={val:<10.6g} -> FP16={fp16:<10.6g} | BF16={bf16:<10.6g}")
-
-scale = 65536.0
-growth_tracker = 0
-for step, raw_grad in enumerate([1e-6, 1e-6, 1.5, 1e-5, 1e-5], 1):
-    fp16_grad = quantize_float(raw_grad * scale, 5, 10)
-    if math.isinf(fp16_grad):
-        scale *= 0.5
-        growth_tracker = 0
-        status = "OVERFLOW -> skip step, halve scale"
-    else:
-        unscaled = fp16_grad / scale
-        growth_tracker += 1
-        status = f"OK (unscaled={unscaled:.2e})"
-        if growth_tracker >= 2:
-            scale *= 2.0
-            growth_tracker = 0
-    print(f"Step {step}: raw={raw_grad:.0e} | scale={scale:>8.0f} | {status}")
-```
-
----
-
-## Interview questions
+### Quick-Fire Interview Questions
 
 > [!interview]
 > **Why does BF16 eliminate the need for `GradScaler` in most workloads, while FP16 requires it?**  

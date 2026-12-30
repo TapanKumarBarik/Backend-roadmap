@@ -1,0 +1,20 @@
+{
+  "title": "GRU Update and Reset Gate Step",
+  "topic": "ml",
+  "difficulty": "intermediate",
+  "module": "neural-networks/03-recurrent-networks-and-sequence-models/03-gru-bidirectional-rnns-and-stacked-layers/README.md",
+  "description": "Compute one GRU step from previous hidden state, gate pre-activations, and candidate hidden state.",
+  "statement": "Implement `gru_step(h_prev, z_pre, r_pre, x_cand, h_cand)`:\n\n- `z = sigmoid(z_pre)` (update gate), `r = sigmoid(r_pre)` (reset gate).\n- Candidate state `h_tilde[k] = math.tanh(x_cand[k] + r[k] * h_cand[k])`.\n- New hidden state `h_t[k] = (1 - z[k]) * h_tilde[k] + z[k] * h_prev[k]` (PyTorch `GRUCell` convention).\n- Return `h_t`.\n\n**Example**\n\n```python\ngru_step([2.0], [100.0], [0.0], [0.0], [0.0])   # ~[2.0] (update gate z~1 keeps h_prev)\n```",
+  "starter": "import math\n\n\ndef gru_step(h_prev, z_pre, r_pre, x_cand, h_cand):\n    ...\n",
+  "tests": [
+    "assert abs(gru_step([2.0], [100.0], [0.0], [0.0], [0.0])[0] - 2.0) < 1e-9",
+    "import math\nres = gru_step([1.0], [-100.0], [100.0], [0.5], [0.5])\nassert abs(res[0] - math.tanh(1.0)) < 1e-9",
+    "res2 = gru_step([2.0, -2.0], [0.0, 0.0], [-100.0, -100.0], [0.0, 0.0], [10.0, 10.0])\nassert abs(res2[0] - 1.0) < 1e-9 and abs(res2[1] - (-1.0)) < 1e-9"
+  ],
+  "hints": [
+    "Use a numerically stable `_sigmoid` helper.",
+    "When `z -> 1`, `h_t -> h_prev`; when `r -> 0`, the previous hidden contribution `h_cand` is ignored."
+  ],
+  "solution": "import math\n\n\ndef _sigmoid(z):\n    if z >= 0:\n        return 1.0 / (1.0 + math.exp(-z))\n    e = math.exp(z)\n    return e / (1.0 + e)\n\n\ndef gru_step(h_prev, z_pre, r_pre, x_cand, h_cand):\n    out = []\n    for hp, zp, rp, xc, hc in zip(h_prev, z_pre, r_pre, x_cand, h_cand):\n        z = _sigmoid(zp)\n        r = _sigmoid(rp)\n        h_tilde = math.tanh(xc + r * hc)\n        out.append((1.0 - z) * h_tilde + z * hp)\n    return out\n",
+  "explanation": "The GRU merges the LSTM's forget and input gates into a single update gate `z` and drops the separate cell state, achieving similar gating capacity with ~25% fewer parameters."
+}

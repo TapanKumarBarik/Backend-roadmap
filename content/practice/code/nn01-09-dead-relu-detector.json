@@ -1,0 +1,21 @@
+{
+  "title": "Dead ReLU Neuron Detector",
+  "topic": "ml",
+  "difficulty": "beginner",
+  "module": "neural-networks/01-optimization-regularization-and-pytorch/09-debugging-neural-networks-dead-relus-and-nan-losses/README.md",
+  "description": "Identify neurons whose pre-activations or post-ReLU outputs are <= 0 across every sample in a batch.",
+  "statement": "Implement `detect_dead_relus(activations)`:\n\n- `activations`: non-empty 2D list of shape `[B, D]` representing a layer's pre-activations or post-ReLU values across `B` samples.\n- A neuron `j` (`0 <= j < D`) is considered **dead** if `activations[i][j] <= 0` for **all** `i` in `0..B-1`.\n- Return `(dead_indices, dead_fraction)` where `dead_indices` is a sorted list of dead neuron indices and `dead_fraction = len(dead_indices) / D`.\n\n**Example**\n\n```python\ndetect_dead_relus([[0.5, 0.0, -1.0], [0.0, -0.2, 0.0]])   # ([1, 2], 0.6666666666666666)\n```",
+  "starter": "def detect_dead_relus(activations):\n    ...\n",
+  "tests": [
+    "idx, frac = detect_dead_relus([[0.5, 0.0, -1.0], [0.0, -0.2, 0.0]])\nassert idx == [1, 2] and abs(frac - 2/3) < 1e-12",
+    "assert detect_dead_relus([[1.0, 2.0], [3.0, 4.0]]) == ([], 0.0)",
+    "assert detect_dead_relus([[0.0, -1.0], [-0.5, 0.0]]) == ([0, 1], 1.0)",
+    "assert detect_dead_relus([[0.1]]) == ([], 0.0)"
+  ],
+  "hints": [
+    "Iterate over each column `j` in `range(len(activations[0]))`.",
+    "Check `all(row[j] <= 0 for row in activations)`."
+  ],
+  "solution": "def detect_dead_relus(activations):\n    d = len(activations[0])\n    dead = [j for j in range(d) if all(row[j] <= 0 for row in activations)]\n    return dead, len(dead) / d\n",
+  "explanation": "When a ReLU unit's pre-activation stays `<= 0` for all training inputs, its local gradient is 0 everywhere, so its weights never update again—a classic symptom of too-large learning rates or poor initialization."
+}

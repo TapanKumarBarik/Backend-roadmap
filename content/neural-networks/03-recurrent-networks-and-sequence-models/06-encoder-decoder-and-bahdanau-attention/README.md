@@ -12,6 +12,8 @@
 
 > **Prerequisites:** [Module 00: Sequence Modeling Patterns](../00-sequence-modeling-many-to-one-and-seq2seq/README.md), [Module 02: LSTM Internals](../02-lstm-gates-cell-state-and-vanishing-gradients/README.md), [Module 03: GRU & Bidirectional Encoders](../03-gru-bidirectional-rnns-and-stacked-layers/README.md).  
 > **Estimated Reading Time:** 50-60 minutes  
+> **Hands-On Time:** 30-45 minutes  
+> **Compute Requirements:** CPU-only for toy attention walkthroughs; single GPU recommended for full Seq2Seq translation training  
 > **Target Audience:** Deep learning research scientists, machine translation infrastructure engineers, and backend architects designing high-reliability sequence-to-sequence generation systems.
 
 This module is part of [Track 03: Recurrent Networks & Sequence Models](../README.md).
@@ -29,11 +31,37 @@ After this lecture you will be able to:
 > [!key]
 > Attention transforms Seq2Seq from a lossy fixed-vector compression problem into a differentiable soft-retrieval lookup over all encoder states, cutting gradient path length between source and target tokens to $\mathcal{O}(1)$.
 
-<!-- play: nn-rnn-gate-lab -->
+---
+
+## How it works
+
+At decoder step $i$, attention scores the previous decoder state $\mathbf{s}_{i-1}$ `(B, H)` against all encoder states $\mathbf{H}$ `(B, T_x, H)`, normalizes with Softmax to get alignment weights $\boldsymbol{\alpha}_i$ `(B, T_x)`, and computes the dynamic context vector $\mathbf{c}_i = \sum_j \alpha_{ij}\mathbf{h}_j$ `(B, H)`.
+
+```text
+Encoder H (B, T_x, H) ──┬──▶ Score(s_{i-1}, h_j) ──▶ Softmax ──▶ α_i (B, T_x)
+                        │                                           │
+Decoder s_{i-1} (B, H) ─┘                                           ▼
+                                                         c_i = α_i H (B, H) ──▶ Decoder Step i
+```
+
+### Numerical Walkthrough: Attention Step + Teacher Forcing vs. Decoding
+
+Suppose $B = 1, T_x = 3, H = 2$ with encoder states $\mathbf{h}_1 = [1, 0], \mathbf{h}_2 = [0, 1], \mathbf{h}_3 = [1, 1]$ and unnormalized alignment scores $e_i = [2.0, 0.0, 1.0]$:
+1. **Attention weights** (`(1, 3)`): $\boldsymbol{\alpha}_i = \text{Softmax}([2.0, 0.0, 1.0]) = [0.6652, 0.0900, 0.2447]$.
+2. **Dynamic context** (`(1, 2)`):
+   $$\mathbf{c}_i = 0.6652[1, 0] + 0.0900[0, 1] + 0.2447[1, 1] = [0.9099, 0.3347]$$
+3. **Training vs. Inference Decoding Trade-offs:**
+   - **Teacher Forcing (Training):** Feeds ground-truth $y_{i-1}^*$ at every step; fast and stable, but creates **exposure bias** because the model never practices recovering from its own mistakes.
+   - **Greedy Decoding (Inference):** Picks $\arg\max P(y_i \mid \hat{y}_{<i})$ at each step ($\mathcal{O}(T_y)$); fast, but a single local error cannot be undone.
+   - **Beam Search ($k$ beams):** Tracks the top-$k$ cumulative log-probability hypotheses ($\mathcal{O}(k \cdot T_y)$) with length normalization, avoiding greedy dead ends.
+
+**Predict before you slide:** Before opening the interactive lab below, predict how an attention shortcut changes gradient flow from decoder step $t=20$ back to encoder token $j=1$ compared to a fixed-context LSTM bottleneck.
+
+<!-- play: nn-lstm-attention-lab -->
 
 ---
 
-## Executive Overview & The Seq2Seq Information Bottleneck
+## Why this matters
 
 In 2014, Ilya Sutskever, Oriol Vinyals, and Quoc Le (Google Brain), along with Kyunghyun Cho et al., introduced the **Sequence-to-Sequence (Seq2Seq)** framework. Seq2Seq liberated deep learning from synchronous token-to-token mappings ($T_x = T_y$), enabling asymmetric transduction problems where input and output lengths differ arbitrarily ($T_x \neq T_y$):
 - Neural Machine Translation (e.g., German $\to$ English)
@@ -67,7 +95,7 @@ In late 2014, Dzmitry Bahdanau, Kyunghyun Cho, and Yoshua Bengio shattered this 
 
 ---
 
-## 1. Deep Mathematical Mental Model: Bahdanau vs. Luong Attention
+## The mathematics behind it
 
 **Step 1: Score and normalize encoder alignment**
 
@@ -336,7 +364,7 @@ context = torch.bmm(alpha.transpose(1, 2), h_enc)
 
 ---
 
-## 4. Production-Grade PyTorch Implementation
+## Build it step by step
 
 ### Try It Live (Browser Python)
 
@@ -668,7 +696,7 @@ if __name__ == "__main__":
 
 ---
 
-## 5. Senior Technical Interview Questions & Model Answers
+## Interview practice
 
 ### Question 1: Why is Bahdanau attention called "additive" while Luong attention is called "multiplicative"? What are the memory and computational complexity differences?
 <details>
@@ -791,7 +819,7 @@ $$\alpha_{ij} = \frac{\exp(e_{ij})}{\sum_{k=1}^{T_x} \exp(e_{ik})}$$
 
 ---
 
-## 6. Practical Exercises & Self-Assessment Drills
+## Check your understanding
 
 1. **Attention Map Visualization:** Modify the verification code to extract the $(T_y \times T_x)$ attention matrix $\mathbf{\alpha}$ from a translation run. Write a Matplotlib function to render the alignment heatmap. Verify that monotonic sentence translations produce a clear diagonal line of high attention weights.
 2. **Implement Luong General Attention:** Replace `BahdanauAttention` with Luong General Attention ($e_{ij} = \mathbf{s}_i^T \mathbf{W}_a \mathbf{h}_j$). Measure the speedup in forward pass execution time over 1,000 steps.
@@ -819,7 +847,7 @@ $$\alpha_{ij} = \frac{\exp(e_{ij})}{\sum_{k=1}^{T_x} \exp(e_{ik})}$$
 
 ---
 
-## Interview questions
+### Quick-Fire Interview Checks
 
 > [!interview]
 > What is the Seq2Seq information bottleneck, and how does Bahdanau attention eliminate it?

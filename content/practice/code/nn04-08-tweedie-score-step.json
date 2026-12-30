@@ -1,0 +1,20 @@
+{
+  "title": "Tweedie's Formula & Latent Diffusion Scaling",
+  "topic": "ml",
+  "difficulty": "intermediate",
+  "module": "neural-networks/04-autoencoders-vaes-gans-and-diffusion/08-latent-diffusion-and-score-matching-intuition/README.md",
+  "description": "Apply Tweedie's denoising formula using a learned score estimate and optional VAE latent scaling.",
+  "statement": "Implement `tweedie_denoise(z_t, score, sigma, latent_scale=1.0)`:\n\n- Given noisy latent `z_t` (list of floats), noise level `sigma > 0`, and score estimate `score` approximating `grad_z log p_sigma(z_t)`:\n- Tweedie's formula gives the posterior mean clean latent: `z0_hat[i] = z_t[i] + (sigma ** 2) * score[i]`.\n- Unscale by `latent_scale` (`!= 0`): `z0_unscaled[i] = z0_hat[i] / latent_scale`.\n- Return `(z0_hat, z0_unscaled)`.\n\n**Example**\n\n```python\ntweedie_denoise([1.5], [-2.0], sigma=0.5, latent_scale=0.5)\n# z0_hat = [1.5 + 0.25 * (-2.0)] = [1.0], z0_unscaled = [2.0]\n```",
+  "starter": "def tweedie_denoise(z_t, score, sigma, latent_scale=1.0):\n    ...\n",
+  "tests": [
+    "z0, zu = tweedie_denoise([1.5], [-2.0], sigma=0.5, latent_scale=0.5)\nassert abs(z0[0] - 1.0) < 1e-12 and abs(zu[0] - 2.0) < 1e-12",
+    "z0b, zub = tweedie_denoise([3.0, -1.0], [0.0, 1.0], sigma=2.0)\nassert z0b == [3.0, 3.0] and zub == [3.0, 3.0]",
+    "try:\n    tweedie_denoise([1.0], [0.0], sigma=0.5, latent_scale=0.0)\n    assert False\nexcept ValueError:\n    pass"
+  ],
+  "hints": [
+    "Tweedie's formula connects score matching and denoising: `E[x | x_tilde] = x_tilde + sigma^2 * score(x_tilde)`.",
+    "Divide `z0_hat` by `latent_scale` (raising `ValueError` if `latent_scale == 0`)."
+  ],
+  "solution": "def tweedie_denoise(z_t, score, sigma, latent_scale=1.0):\n    if latent_scale == 0:\n        raise ValueError(\"latent_scale cannot be zero\")\n    s2 = sigma * sigma\n    z0_hat = [zt + s2 * sc for zt, sc in zip(z_t, score)]\n    z0_unscaled = [v / latent_scale for v in z0_hat]\n    return z0_hat, z0_unscaled\n",
+  "explanation": "Tweedie's formula unifies denoising autoencoders, score matching, and diffusion models, while latent diffusion rescales VAE latents to unit variance before running diffusion."
+}

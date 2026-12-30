@@ -1,0 +1,20 @@
+{
+  "title": "LSTM Cell Gates and State Update",
+  "topic": "ml",
+  "difficulty": "intermediate",
+  "module": "neural-networks/03-recurrent-networks-and-sequence-models/02-lstm-gates-cell-state-and-vanishing-gradients/README.md",
+  "description": "Implement one LSTM step given pre-computed gate pre-activations (i, f, g, o) and previous cell state.",
+  "statement": "Implement `lstm_step(c_prev, i_pre, f_pre, g_pre, o_pre)` for a length-`D` hidden state:\n\n- Apply elementwise sigmoid `sig(z) = 1 / (1 + exp(-z))` to `i_pre`, `f_pre`, `o_pre` to get input gate `i`, forget gate `f`, output gate `o`.\n- Apply elementwise `tanh` to `g_pre` to get candidate `g`.\n- Update cell state `c_t = [f_k * c_k + i_k * g_k for ...]`.\n- Compute hidden state `h_t = [o_k * math.tanh(c_k) for ...]`.\n- Return `(h_t, c_t)`.\n\n**Example**\n\n```python\nh, c = lstm_step([1.0], [0.0], [0.0], [0.0], [0.0])\n# f=0.5, i=0.5, g=0.0, o=0.5 -> c=[0.5], h=[0.5 * tanh(0.5)]\n```",
+  "starter": "import math\n\n\ndef lstm_step(c_prev, i_pre, f_pre, g_pre, o_pre):\n    ...\n",
+  "tests": [
+    "import math\nh, c = lstm_step([1.0], [0.0], [0.0], [0.0], [0.0])\nassert abs(c[0] - 0.5) < 1e-12 and abs(h[0] - 0.5 * math.tanh(0.5)) < 1e-12",
+    "h2, c2 = lstm_step([2.0, -1.0], [100.0, -100.0], [100.0, -100.0], [1.0, 1.0], [100.0, 100.0])\nassert abs(c2[0] - (2.0 + math.tanh(1.0))) < 1e-9 and abs(c2[1]) < 1e-9",
+    "h3, c3 = lstm_step([0.0, 0.0], [0.0, 0.0], [0.0, 0.0], [0.0, 0.0], [0.0, 0.0])\nassert h3 == [0.0, 0.0] and c3 == [0.0, 0.0]"
+  ],
+  "hints": [
+    "Write a numerically safe helper `_sigmoid(z)` (e.g. `if z >= 0: return 1 / (1 + math.exp(-z))` else `e = math.exp(z); return e / (1 + e)`).",
+    "Notice how `c_t` only adds `i * g` to `f * c_prev`—the additive constant-error carousel."
+  ],
+  "solution": "import math\n\n\ndef _sigmoid(z):\n    if z >= 0:\n        return 1.0 / (1.0 + math.exp(-z))\n    e = math.exp(z)\n    return e / (1.0 + e)\n\n\ndef lstm_step(c_prev, i_pre, f_pre, g_pre, o_pre):\n    c_t = []\n    h_t = []\n    for cp, ip, fp, gp, op in zip(c_prev, i_pre, f_pre, g_pre, o_pre):\n        i = _sigmoid(ip)\n        f = _sigmoid(fp)\n        g = math.tanh(gp)\n        o = _sigmoid(op)\n        c = f * cp + i * g\n        h = o * math.tanh(c)\n        c_t.append(c)\n        h_t.append(h)\n    return h_t, c_t\n",
+  "explanation": "The LSTM cell state `c_t = f * c_{t-1} + i * g` acts as an additive highway across time: when `f` is near 1, gradients pass backward without repeated tanh squashing."
+}

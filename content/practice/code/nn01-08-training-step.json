@@ -1,0 +1,21 @@
+{
+  "title": "Linear Model Training Step (Forward, MSE Loss, Backward, SGD)",
+  "topic": "ml",
+  "difficulty": "intermediate",
+  "module": "neural-networks/01-optimization-regularization-and-pytorch/08-writing-a-clean-pytorch-training-and-eval-loop/README.md",
+  "description": "Implement one complete mini-batch training step for a linear layer with MSE loss.",
+  "statement": "Implement `linear_train_step(w, b, x_batch, y_batch, lr)` for a linear model `y_hat = w . x + b` with mean squared error `L = (1/N) * sum((y_hat - y)**2)`:\n\n- `w`: list of `D` floats; `b`: float; `x_batch`: non-empty list of `N` feature vectors of length `D`; `y_batch`: list of `N` target floats; `lr`: positive float.\n- Compute `L`, exact gradients `dw` and `db` (`d(y_hat - y)^2 / dy_hat = 2 * (y_hat - y) / N`), and return `(loss, new_w, new_b)` after one SGD step without mutating `w`.\n\n**Example**\n\n```python\nloss, nw, nb = linear_train_step([0.0], 0.0, [[1.0], [3.0]], [2.0, 6.0], lr=0.1)\n# loss = 20.0, nw = [2.0], nb = 0.8\n```",
+  "starter": "def linear_train_step(w, b, x_batch, y_batch, lr):\n    ...\n",
+  "tests": [
+    "loss, nw, nb = linear_train_step([0.0], 0.0, [[1.0], [3.0]], [2.0, 6.0], lr=0.1)\nassert abs(loss - 20.0) < 1e-12 and abs(nw[0] - 2.0) < 1e-12 and abs(nb - 0.8) < 1e-12",
+    "loss2, nw2, nb2 = linear_train_step([2.0, -1.0], 1.0, [[1.0, 2.0]], [1.0], lr=0.5)\nassert abs(loss2 - 0.0) < 1e-12 and nw2 == [2.0, -1.0] and nb2 == 1.0",
+    "w_orig = [1.0, 1.0]\nlinear_train_step(w_orig, 0.0, [[1.0, 0.0]], [0.0], lr=0.1)\nassert w_orig == [1.0, 1.0]"
+  ],
+  "hints": [
+    "For each sample `i`, `err = (sum(wj * xij) + b) - y_batch[i]`.",
+    "The MSE derivative wrt `y_hat` is `2.0 * err / N`.",
+    "Accumulate `dw[j] += (2.0 / N) * err * x[i][j]` and `db += (2.0 / N) * err`."
+  ],
+  "solution": "def linear_train_step(w, b, x_batch, y_batch, lr):\n    n = len(x_batch)\n    d = len(w)\n    dw = [0.0] * d\n    db = 0.0\n    total_sq = 0.0\n    for x, y in zip(x_batch, y_batch):\n        pred = sum(wj * xj for wj, xj in zip(w, x)) + b\n        err = pred - y\n        total_sq += err * err\n        coeff = 2.0 * err / n\n        for j in range(d):\n            dw[j] += coeff * x[j]\n        db += coeff\n    loss = total_sq / n\n    new_w = [wj - lr * dwj for wj, dwj in zip(w, dw)]\n    new_b = b - lr * db\n    return loss, new_w, new_b\n",
+  "explanation": "Every training step follows the same four-part rhythm: forward pass to compute predictions and loss, backward pass to accumulate parameter gradients, optimizer step to update weights, and returning metrics without leaking state."
+}

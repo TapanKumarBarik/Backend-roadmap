@@ -1,0 +1,21 @@
+{
+  "title": "1D Wasserstein-1 (Earth Mover's) Distance",
+  "topic": "ml",
+  "difficulty": "beginner",
+  "module": "neural-networks/04-autoencoders-vaes-gans-and-diffusion/05-gan-training-stability-wgan-dcgan-stylegan/README.md",
+  "description": "Compute the exact 1D Wasserstein-1 distance between two equal-sized empirical distributions.",
+  "statement": "Implement `wasserstein_1d(samples_u, samples_v)`:\n\n- `samples_u`, `samples_v`: non-empty lists of floats of the same length `N` (raise `ValueError` otherwise).\n- In 1D, the exact Earth Mover's Distance between equal-weight empirical distributions is the mean absolute difference between their sorted values: `(1 / N) * sum(|u_sorted[i] - v_sorted[i]|)`.\n- Return the distance as a `float`.\n\n**Example**\n\n```python\nwasserstein_1d([1.0, 3.0], [2.0, 4.0])   # 1.0\n```",
+  "starter": "def wasserstein_1d(samples_u, samples_v):\n    ...\n",
+  "tests": [
+    "assert abs(wasserstein_1d([1.0, 3.0], [2.0, 4.0]) - 1.0) < 1e-12",
+    "assert abs(wasserstein_1d([3.0, 1.0], [1.0, 3.0])) < 1e-12",
+    "assert abs(wasserstein_1d([0.0, 0.0], [10.0, 10.0]) - 10.0) < 1e-12",
+    "try:\n    wasserstein_1d([1.0], [1.0, 2.0])\n    assert False\nexcept ValueError:\n    pass"
+  ],
+  "hints": [
+    "Sort both lists first without mutating the inputs (`sorted(samples_u)`).",
+    "Unlike KL/JS divergence, Wasserstein-1 remains smooth and finite even when supports do not overlap (e.g. `[0, 0]` vs `[10, 10]`)."
+  ],
+  "solution": "def wasserstein_1d(samples_u, samples_v):\n    if not samples_u or len(samples_u) != len(samples_v):\n        raise ValueError(\"samples must be non-empty and of equal length\")\n    su = sorted(float(x) for x in samples_u)\n    sv = sorted(float(x) for x in samples_v)\n    return sum(abs(a - b) for a, b in zip(su, sv)) / len(su)\n",
+  "explanation": "Even when two distributions have disjoint support (like `0` vs `10`), Wasserstein-1 gives a clean, linear gradient proportional to distance—fixing the vanishing-gradient problem of vanilla GANs."
+}

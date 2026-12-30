@@ -1,0 +1,22 @@
+{
+  "title": "SGD with Momentum and Adam Optimizer Steps",
+  "topic": "ml",
+  "difficulty": "intermediate",
+  "module": "neural-networks/01-optimization-regularization-and-pytorch/03-optimizers-sgd-momentum-rmsprop-adam-adamw/README.md",
+  "description": "Implement one functional update step for SGD with Momentum and Adam.",
+  "statement": "Implement two pure-Python optimizer step functions on flat lists of floats:\n\n- `sgd_momentum_step(params, grads, velocity, lr, momentum=0.9)`: computes `v_new[i] = momentum * velocity[i] + grads[i]` and `p_new[i] = params[i] - lr * v_new[i]`, returning `(p_new, v_new)` without mutating inputs.\n- `adam_step(params, grads, m, v, t, lr=0.001, betas=(0.9, 0.999), eps=1e-8)`: for 1-indexed step `t >= 1`, updates `m_new[i] = beta1 * m[i] + (1 - beta1) * grads[i]`, `v_new[i] = beta2 * v[i] + (1 - beta2) * grads[i]**2`, bias-corrects `m_hat = m_new[i] / (1 - beta1**t)` and `v_hat = v_new[i] / (1 - beta2**t)`, and computes `p_new[i] = params[i] - lr * m_hat / (sqrt(v_hat) + eps)`. Returns `(p_new, m_new, v_new)`.\n\n**Example**\n\n```python\nsgd_momentum_step([1.0], [2.0], [0.5], lr=0.1, momentum=0.9)\n# ([0.755], [2.45])\n```",
+  "starter": "import math\n\n\ndef sgd_momentum_step(params, grads, velocity, lr, momentum=0.9):\n    ...\n\n\ndef adam_step(params, grads, m, v, t, lr=0.001, betas=(0.9, 0.999), eps=1e-8):\n    ...\n",
+  "tests": [
+    "p, vel = sgd_momentum_step([1.0, -1.0], [2.0, -2.0], [0.5, 0.0], lr=0.1, momentum=0.9)\nassert abs(vel[0] - 2.45) < 1e-12 and abs(p[0] - 0.755) < 1e-12 and abs(p[1] - (-0.8)) < 1e-12",
+    "p0, m0, v0 = adam_step([1.0], [1.0], [0.0], [0.0], t=1, lr=0.1, betas=(0.9, 0.999), eps=1e-8)\nassert abs(m0[0] - 0.1) < 1e-12 and abs(v0[0] - 0.001) < 1e-12 and abs(p0[0] - 0.9) < 1e-6",
+    "orig_p = [1.0]\norig_v = [0.0]\nsgd_momentum_step(orig_p, [1.0], orig_v, lr=0.1)\nassert orig_p == [1.0] and orig_v == [0.0]",
+    "p2, m2, v2 = adam_step([2.0, -2.0], [0.5, -0.5], [0.1, -0.1], [0.01, 0.01], t=2, lr=0.01)\nassert len(p2) == 2 and p2[0] < 2.0 and p2[1] > -2.0"
+  ],
+  "hints": [
+    "Keep both functions pure: build new lists rather than modifying `params`, `velocity`, `m`, or `v` in place.",
+    "In Adam, `1 - beta1 ** t` and `1 - beta2 ** t` are shared across all parameters for step `t`.",
+    "Add `eps` after taking `math.sqrt(v_hat)`."
+  ],
+  "solution": "import math\n\n\ndef sgd_momentum_step(params, grads, velocity, lr, momentum=0.9):\n    v_new = [momentum * vel + g for vel, g in zip(velocity, grads)]\n    p_new = [p - lr * vn for p, vn in zip(params, v_new)]\n    return p_new, v_new\n\n\ndef adam_step(params, grads, m, v, t, lr=0.001, betas=(0.9, 0.999), eps=1e-8):\n    b1, b2 = betas\n    c1 = 1.0 - b1 ** t\n    c2 = 1.0 - b2 ** t\n    m_new = [b1 * mi + (1.0 - b1) * g for mi, g in zip(m, grads)]\n    v_new = [b2 * vi + (1.0 - b2) * g * g for vi, g in zip(v, grads)]\n    p_new = [\n        p - lr * (mn / c1) / (math.sqrt(vn / c2) + eps)\n        for p, mn, vn in zip(params, m_new, v_new)\n    ]\n    return p_new, m_new, v_new\n",
+  "explanation": "Momentum accumulates an exponentially weighted moving average of gradients to damp oscillations, while Adam tracks both first and second moments with bias correction so early steps are properly scaled."
+}

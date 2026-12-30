@@ -11,7 +11,7 @@
 > 5. **Extreme clipping masks real bugs.** Setting `max_norm=1e-4` hides broken initialization or learning rates rather than fixing them.
 
 > **Prerequisites:** [Module 08: Structuring Production-Clean PyTorch Training and Evaluation Loops with AMP and Fault Tolerance](../08-writing-a-clean-pytorch-training-and-eval-loop/README.md)  
-> **Estimated Reading Time:** 45-55 minutes  
+> **Estimated Time:** 30–35 min reading · 25 min hands-on · **Compute:** CPU-first (all debugger hooks and pathology reproducers run on CPU; no GPU required)  
 > **Target Audience:** Senior ML Engineers, Deep Learning Researchers, and Infrastructure Architects troubleshooting complex model convergence pathologies.
 
 ## Roadmap
@@ -27,11 +27,9 @@ After this lecture you will be able to:
 > [!key]
 > Systematic neural network debugging pairs numerical hygiene (Log-Sum-Exp, $\epsilon$-guarded norms, FP16-safe LayerNorm $\epsilon$) with activation-sparsity and update-ratio ($R_l \approx 10^{-3}$) telemetry.
 
-<!-- play: nn-init-gradient-lab -->
-
 ---
 
-## Executive Overview & Industry Context
+## Why this matters
 
 Debugging deep neural networks is fundamentally distinct from traditional software engineering. In classical backend systems, a bug produces a tangible stack trace: a null pointer exception, a deadlock, or a failed assertion. In deep learning systems, buggy networks fail **silently and mathematically**:
 - The model executes without raising exceptions, but the loss curve flatlines.
@@ -42,6 +40,23 @@ Debugging deep neural networks is fundamentally distinct from traditional softwa
 Diagnosing these issues requires a rigorous, first-principles diagnostic methodology combining numerical analysis, dynamic computation graph telemetry, and real-time hook-based instrumentation.
 
 This module formalizes the taxonomy of training pathologies, derives the numerical mechanics of floating-point instabilities (such as Log-Sum-Exp and division by zero in normalization layers), and provides a production-grade `NeuralNetworkDebugger` engine capable of detecting dead neurons, gradient-to-parameter ratio anomalies, and NaNs before compute is wasted.
+
+---
+
+## How it works
+
+Trace a single ReLU neuron (`shape (1, 2) -> (1,)`) experiencing a destructive learning-rate step, and see how telemetry catches it:
+
+1. **Setup (CPU-first & deterministic):** Run on `device = "cpu"` with `torch.manual_seed(0)` so any `NaN` or dead-neuron event reproduces identically on every run.
+2. **Healthy step vs. dead-ReLU step (`x = [1.0, 2.0]`):**
+   - Suppose `w = [0.5, 0.5]`, `b = 0.0`. Pre-activation `z = 1.5 > 0`, ReLU output `a = 1.5`, gradient flows (`da/dz = 1.0`).
+   - If an oversized LR step pushes `w = [-2.0, -2.0]`, `b = -5.0`, then `z = -11.0 <= 0` for all positive inputs -> `a = 0.0` and `da/dz = 0.0` forever (**dead ReLU**).
+   - **Update-to-weight ratio check:** $\|\Delta W\|_2 / \|W\|_2 \approx 10^{-3}$ is healthy; $> 10^{-2}$ warns of dead ReLUs or imminent `NaN` divergence.
+3. **Checkpoints & learning curves:** Save the last healthy checkpoint (`last_good.pt`) before an anomaly, and inspect the plotted loss curve: a sudden vertical spike to `NaN` points to LR/numerical overflow, while a flatline at $\ln K$ points to dead ReLUs or disconnected gradients.
+
+**Predict before you slide:** Predict how increasing initialization scale or depth triggers activation explosion vs. dead-zone saturation. Test your prediction in the interactive lab:
+
+<!-- play: nn-init-gradient-lab -->
 
 ---
 
@@ -198,7 +213,7 @@ Where $\Delta w_l$ is the step proposed by the optimizer (for SGD, $\Delta w_l =
 
 ---
 
-## 3. Production Implementation: Full `NeuralNetworkDebugger`
+## Build it step by step: Full `NeuralNetworkDebugger`
 
 Below is an industrial-strength, publication-grade debugging harness. It attaches non-intrusive forward and backward hooks across all layers to:
 1. Track the percentage of **Dead ReLUs** in real time.
@@ -392,7 +407,7 @@ if __name__ == "__main__":
 
 ---
 
-## 4. Failure Modes, Edge Cases & Antipatterns
+## Common mistakes and debugging
 
 > [!pitfall]
 > **Leaving `torch.autograd.set_detect_anomaly(True)` enabled in production or masking exploding gradients with tiny `max_norm=1e-4` destroys performance and hides root causes.** Use `set_detect_anomaly` strictly for local `NaN` stack-trace reproduction, and use Log-Sum-Exp (`F.cross_entropy`) plus $\epsilon$-guarded `sqrt` instead of brittle manual math.
@@ -506,7 +521,7 @@ Because the overall loss function summed losses across vehicles, cyclists, and l
 
 ---
 
-## 6. Senior Technical Interview Questions & Model Answers
+## Interview practice
 
 ### Question 1: Explain the mathematical derivation of the log-sum-exp trick and why naive softmax followed by cross-entropy produces NaNs in floating-point arithmetic.
 
@@ -704,6 +719,8 @@ with torch.no_grad():
 > - [ ] Disable `torch.autograd.set_detect_anomaly(True)` before launching cluster jobs
 > - [ ] Verify numerical stability on a single tiny batch (overfit 1 batch test) before scaling up
 
+## Check your understanding
+
 ### Try It Live (Browser Python)
 
 Run this pure-Python diagnostic demonstrating Log-Sum-Exp overflow protection, safe `sqrt` gradients, and a Dying ReLU vs. LeakyReLU recovery test:
@@ -735,7 +752,7 @@ print(f"z={z:.1f} -> ReLU dL/dw={relu_grad * x:.3f} (DEAD), LeakyReLU dL/dw={lea
 
 ---
 
-## Interview questions
+### Quick Interview Checks
 
 > [!interview]
 > **Why can a ReLU neuron die permanently during training, and how do you diagnose and fix it?**  

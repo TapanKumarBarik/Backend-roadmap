@@ -1,0 +1,20 @@
+{
+  "title": "GAN Bayes-Optimal Discriminator & Minimax Value",
+  "topic": "ml",
+  "difficulty": "intermediate",
+  "module": "neural-networks/04-autoencoders-vaes-gans-and-diffusion/04-generative-adversarial-networks-minimax-game/README.md",
+  "description": "Compute the Bayes-optimal discriminator D*(x) and the resulting minimax value at discrete points.",
+  "statement": "Implement `bayes_optimal_discriminator(p_data, p_g)` for aligned probability lists `p_data` and `p_g` (non-negative floats summing to 1):\n\n- For each point `i`, `d_star[i] = p_data[i] / (p_data[i] + p_g[i])` (or `0.5` if both are `0.0`).\n- Compute the discrete minimax objective `V(D*, G) = sum(p_data[i]*log(d_i) + p_g[i]*log(1 - d_i))` over terms with positive probability (using `0.0` for `0 * log(0)`).\n- Return `(d_star, value)`.\n\n**Example**\n\n```python\nd_star, val = bayes_optimal_discriminator([0.5, 0.5], [0.5, 0.5])\n# d_star = [0.5, 0.5], val = -log(4) = -1.3862943611198906\n```",
+  "starter": "import math\n\n\ndef bayes_optimal_discriminator(p_data, p_g):\n    ...\n",
+  "tests": [
+    "import math\nd, v = bayes_optimal_discriminator([0.5, 0.5], [0.5, 0.5])\nassert d == [0.5, 0.5] and abs(v - (-math.log(4))) < 1e-12",
+    "d2, v2 = bayes_optimal_discriminator([1.0, 0.0], [0.0, 1.0])\nassert d2 == [1.0, 0.0] and abs(v2 - 0.0) < 1e-12",
+    "d3, v3 = bayes_optimal_discriminator([0.0, 1.0], [0.0, 1.0])\nassert d3[0] == 0.5 and d3[1] == 0.5 and abs(v3 - (-math.log(4))) < 1e-12"
+  ],
+  "hints": [
+    "When `p_data == p_g`, `D*(x) = 0.5` everywhere and `V(D*, G) = -log(4)`.",
+    "Only add `pd * math.log(d)` when `pd > 0` and `pg * math.log(1 - d)` when `pg > 0`."
+  ],
+  "solution": "import math\n\n\ndef bayes_optimal_discriminator(p_data, p_g):\n    d_star = []\n    value = 0.0\n    for pd, pg in zip(p_data, p_g):\n        denom = pd + pg\n        d = (pd / denom) if denom > 0 else 0.5\n        d_star.append(d)\n        if pd > 0:\n            value += pd * math.log(d)\n        if pg > 0:\n            value += pg * math.log(1.0 - d)\n    return d_star, value\n",
+  "explanation": "At the global optimum `p_g = p_data`, the discriminator cannot distinguish real from fake (`D*(x) = 0.5`) and the minimax value reaches `-log(4)`, corresponding to zero Jensen-Shannon divergence."
+}

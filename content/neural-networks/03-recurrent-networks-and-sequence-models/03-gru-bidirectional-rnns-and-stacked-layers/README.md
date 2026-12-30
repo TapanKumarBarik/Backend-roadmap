@@ -12,6 +12,8 @@
 
 > **Prerequisites:** [Module 01: Recurrent Neural Networks & BPTT](../01-recurrent-neural-networks-and-bptt/README.md), [Module 02: LSTM Gates & Gradient Resolution](../02-lstm-gates-cell-state-and-vanishing-gradients/README.md), [Track 01: Optimization & Regularization](../../01-optimization-regularization-and-pytorch/README.md).  
 > **Estimated Reading Time:** 50-60 minutes  
+> **Hands-On Time:** 30-40 minutes  
+> **Compute Requirements:** CPU-only for small-sequence BiGRU tests; GPU recommended for stacked multi-layer training  
 > **Target Audience:** Systems engineers, NLP researchers, and low-latency infrastructure architects designing high-throughput sequence encoders, streaming speech/NLP pipelines, and edge-device deep recurrent networks.
 
 This module is part of [Track 03: Recurrent Networks & Sequence Models](../README.md).
@@ -29,11 +31,36 @@ After this lecture you will be able to:
 > [!key]
 > The GRU achieves LSTM-class gradient persistence with $25\%$ fewer parameters by coupling forget and input into one convex update gate, while deep bidirectional stacks require vertical residuals, locked variational dropout, and strict non-streaming isolation.
 
-<!-- play: nn-rnn-gate-lab -->
+---
+
+## How it works
+
+A Bidirectional Stacked GRU processes an input `(B, T, D)` through forward and backward passes `(B, T, H)` each, concatenates them to `(B, T, 2H)` at every step, and passes that representation up through $L$ residual layers.
+
+```text
+Input X (B, T, D) ──┬──▶ Forward GRU  (t = 1 → T) ──▶ h_fwd (B, T, H) ──┐
+                    │                                                   ├──▶ Concat (B, T, 2H)
+                    └──▶ Backward GRU (t = T → 1) ──▶ h_bwd (B, T, H) ──┘
+```
+
+### Numerical Walkthrough: GRU Update Interpolation
+
+Let $B = 1, H = 2$, previous state $\mathbf{h}_{t-1} = [1.0, -0.5]$, candidate $\tilde{\mathbf{h}}_t = [0.2, 0.8]$, and update gate $\mathbf{z}_t = [0.1, 0.9]$:
+1. **Retention weight** $1 - \mathbf{z}_t = [0.9, 0.1]$: keeps 90% of channel 0, only 10% of channel 1.
+2. **Convex interpolation** (`(1, 2)`):
+   $$\mathbf{h}_t = (1 - \mathbf{z}_t) \odot \mathbf{h}_{t-1} + \mathbf{z}_t \odot \tilde{\mathbf{h}}_t$$
+   - Channel 0: $0.9(1.0) + 0.1(0.2) = 0.92$ (memory preserved)
+   - Channel 1: $0.1(-0.5) + 0.9(0.8) = 0.67$ (memory overwritten)
+3. **Bidirectional concatenation** (if backward state at $t$ is $\overleftarrow{\mathbf{h}}_t = [-0.3, 0.4]$):
+   - Output at step $t$: $[\overrightarrow{\mathbf{h}}_t ; \overleftarrow{\mathbf{h}}_t] = [0.92, 0.67, -0.30, 0.40]$ of shape `(1, 4)`.
+
+**Predict before you slide:** Before opening the interactive lab below, predict how a gated highway's gradient survival compares to a vanilla RNN when `T = 60` and the gate is mostly open (`0.95`).
+
+<!-- play: nn-lstm-attention-lab -->
 
 ---
 
-## Executive Overview & Architectural Progression
+## Why this matters
 
 While the Long Short-Term Memory (LSTM) network resolved the vanishing gradient crisis, it introduced significant computational and memory complexity:
 - Four distinct gate projections per step ($4 \times$ GEMMs).
@@ -65,7 +92,7 @@ flowchart TD
 
 ---
 
-## 1. Deep Mathematical Mental Model: Gated Recurrent Unit (GRU)
+## The mathematics behind it
 
 ### 1.1 The Formal GRU Equations
 
@@ -310,7 +337,7 @@ When deployed to production for live telephone call transcription:
 
 ---
 
-## 5. Production Implementation: PyTorch Deep Residual BiGRU with Variational Dropout
+## Build it step by step
 
 ### Try It Live (Browser Python)
 
@@ -620,7 +647,7 @@ if __name__ == "__main__":
 
 ---
 
-## 6. Senior Technical Interview Questions & Model Answers
+## Interview practice
 
 ### Question 1: When is GRU strictly preferred over LSTM, and conversely, in what specific tasks does LSTM systematically outperform GRU?
 <details>
@@ -732,7 +759,7 @@ Yes, but dimensionality and semantics must be aligned:
 
 ---
 
-## 7. Practical Exercises & Self-Assessment Drills
+## Check your understanding
 
 1. **Verify Cho vs PyTorch GRU Speed:** Implement both Cho's serial GRU and PyTorch's parallel-GEMM GRU in PyTorch. Measure forward pass speed over $1,000$ iterations with $B=64, T=100, D=256, H=512$. Verify the GEMM fusion speedup.
 2. **Variational Dropout Proof:** Train a 2-layer BiGRU on synthetic noise data. Compare validation loss curves between standard temporal dropout (`nn.Dropout` per step) and `VariationalDropout`. Observe how standard dropout degrades effective sequence memory.
@@ -761,7 +788,7 @@ Yes, but dimensionality and semantics must be aligned:
 
 ---
 
-## Interview questions
+### Quick-Fire Interview Checks
 
 > [!interview]
 > How does a GRU differ mathematically from an LSTM, and when would you pick one over the other?

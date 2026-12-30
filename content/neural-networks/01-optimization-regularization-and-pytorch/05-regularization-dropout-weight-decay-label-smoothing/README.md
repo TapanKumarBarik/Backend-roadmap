@@ -11,6 +11,7 @@
 > 5. **MC Dropout estimates epistemic uncertainty.** Running $T$ stochastic forward passes at test time with Dropout active measures model disagreement (variance) to flag out-of-distribution inputs.
 
 > **Prerequisites:** Multivariable calculus, probability theory (Bernoulli random variables, expected value, variance, Kullback-Leibler divergence), and linear algebra (SVD, matrix inversion).  
+> **Estimated Time:** 30–35 min reading · 20 min hands-on · **Compute:** CPU-only (all examples run on a standard CPU; no GPU required)  
 > **Target Audience:** Senior ML engineers, safety-critical AI practitioners, and deep learning researchers designing architectures that generalize robustly, calibrate well under uncertainty, and avoid overconfident misclassifications.
 
 ## Roadmap
@@ -26,11 +27,9 @@ After this lecture you will be able to:
 > [!key]
 > Combine decoupled weight decay, properly placed Dropout (never immediately before BatchNorm), and Label Smoothing to simultaneously control model norm, prevent feature co-adaptation, and keep output probabilities calibrated.
 
-<!-- play: nn-init-gradient-lab -->
-
 ---
 
-## Executive Overview & Industry Context
+## Why this matters
 
 In classical statistical learning theory, model complexity is governed by the **bias-variance tradeoff**: as a model's capacity grows, its training error decreases, but its variance increases, leading to severe overfitting. 
 
@@ -75,7 +74,26 @@ To enforce generalization and probabilistic calibration, modern deep learning re
 
 ---
 
-## Mathematical Formulations & Theoretical Foundations
+## How it works
+
+Trace **Inverted Dropout** (`p = 0.5`) and **Label Smoothing** ($\epsilon = 0.1$, $K = 4$ classes) on a tiny `1×4` hidden activation vector `h` (`shape (1, 4)`):
+
+1. **Inverted Dropout (`p = 0.5` -> scale factor `1 / (1 - 0.5) = 2.0`):**
+   - Suppose `h = [2.0, 4.0, 6.0, 8.0]` (`shape (1, 4)`, sum = `20.0`, mean = `5.0`).
+   - Sample Bernoulli mask `m = [1, 0, 1, 0]` (`shape (1, 4)`).
+   - **Training output:** `h_drop = (h * m) * 2.0 = [4.0, 0.0, 12.0, 0.0]` (`shape (1, 4)`, sum = `16.0`, expected sum = `20.0`).
+   - **Inference (`model.eval()`):** Identity! `h` passes through untouched (`[2.0, 4.0, 6.0, 8.0]`), matching the training expectation without any test-time multiplication.
+2. **Label Smoothing ($\epsilon = 0.1$, $K = 4$, true class = `0`):**
+   - Hard one-hot target: `[1.0, 0.0, 0.0, 0.0]` (`shape (4,)`).
+   - Smoothed target: $(1 - 0.1) y + \frac{0.1}{4} = [0.925, 0.025, 0.025, 0.025]$ (`shape (4,)`). Logits stay finite instead of diverging toward $\pm\infty$.
+
+**Predict before you slide:** Predict how increasing Dropout `p` from `0.0` to `0.5` affects training-vs-validation gap and activation variance. Test your prediction in the interactive lab:
+
+<!-- play: nn-norm-dropout-lab -->
+
+---
+
+## The mathematics behind it
 
 ### 1. L2 Weight Decay: Mathematical Shrinkage and SVD Filtering
 
@@ -270,7 +288,7 @@ $$z_c^* - z_k^* = \ln\left( \frac{K(1 - \alpha)}{\alpha} + 1 \right)$$
 
 ---
 
-## Production Implementation from Scratch
+## Build it step by step
 
 Below is a self-contained, publication-grade implementation featuring:
 1. `CustomInvertedDropout`: Custom PyTorch module implementing inverted dropout with training/evaluation toggling, exact $\frac{1}{1-p}$ scaling, and cached masks.
@@ -507,7 +525,7 @@ if __name__ == "__main__":
 
 ---
 
-## Failure Modes, Edge Cases & Antipatterns
+## Common mistakes and debugging
 
 > [!pitfall]
 > **Placing `nn.Dropout` immediately before `nn.BatchNorm` causes a $\sqrt{1 - p}$ variance shift at inference.** Training-time Dropout inflates variance by $\frac{1}{1-p}$ inside `running_var`, so when Dropout turns off in `model.eval()`, BatchNorm attenuates every block's activations by $\sqrt{1 - p}$—destroying accuracy across cascaded layers.
@@ -599,7 +617,7 @@ flowchart TD
 
 ---
 
-## Senior Technical Interview Questions & Model Answers
+## Interview practice
 
 ### Question 1: Inverted vs. Standard Dropout Mathematical Scaling
 **Interviewer:** *"Derive the exact scaling formulas for Standard Dropout versus Inverted Dropout. Why is Inverted Dropout universally favored in production serving systems?"*
@@ -791,6 +809,8 @@ The network's learned weights, tuned to expected unit variance activations, rece
 > - [ ] Keep Dropout active only on target Dropout layers during MC Dropout uncertainty estimation (keep BatchNorm in `eval()`)
 > - [ ] Apply decoupled weight decay via `AdamW` excluding 1D biases and norm gains
 
+## Check your understanding
+
 ### Try It Live (Browser Python)
 
 Run this pure-Python demonstration comparing hard-label vs. label-smoothed cross-entropy gradients and verifying Inverted Dropout's expectation preservation:
@@ -837,7 +857,7 @@ print(f"MC mean (p={p}): {means}")
 
 ---
 
-## Interview questions
+### Quick Interview Checks
 
 > [!interview]
 > **Why does placing Dropout immediately before BatchNorm hurt test-time accuracy?**  

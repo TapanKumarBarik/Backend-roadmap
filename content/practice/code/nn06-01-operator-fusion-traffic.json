@@ -1,0 +1,19 @@
+{
+  "title": "Operator Fusion Memory Traffic Calculator",
+  "topic": "ml",
+  "difficulty": "beginner",
+  "module": "neural-networks/06-neural-network-performance-and-deployment/01-torch-compile-operator-fusion-and-profiling/README.md",
+  "description": "Compare HBM memory bytes transferred between unfused and fused elementwise GPU kernels.",
+  "statement": "Implement `memory_traffic_bytes(num_elements, num_ops, elem_bytes=4, fused=True)`:\n\n- Consider a chain of `num_ops >= 1` unary elementwise ops (e.g. `x -> mul -> add -> relu -> exp`) on a tensor of `num_elements` elements, each `elem_bytes` bytes.\n- **Unfused**: each op reads the whole tensor from HBM and writes the whole tensor back (`2 * num_ops * num_elements * elem_bytes`).\n- **Fused** (`torch.compile` / Triton): reads the input once from HBM and writes the final output once (`2 * num_elements * elem_bytes`).\n- Return the total HBM bytes transferred as an `int`.\n\n**Example**\n\n```python\nmemory_traffic_bytes(1000, 4, elem_bytes=4, fused=False)   # 32000\nmemory_traffic_bytes(1000, 4, elem_bytes=4, fused=True)    # 8000\n```",
+  "starter": "def memory_traffic_bytes(num_elements, num_ops, elem_bytes=4, fused=True):\n    ...\n",
+  "tests": [
+    "assert memory_traffic_bytes(1000, 4, elem_bytes=4, fused=False) == 32000",
+    "assert memory_traffic_bytes(1000, 4, elem_bytes=4, fused=True) == 8000",
+    "assert memory_traffic_bytes(512, 1, elem_bytes=2, fused=False) == memory_traffic_bytes(512, 1, elem_bytes=2, fused=True)"
+  ],
+  "hints": [
+    "Every elementwise op does 1 read + 1 write = 2 tensor passes when unfused, vs 1 read + 1 write total when fused."
+  ],
+  "solution": "def memory_traffic_bytes(num_elements, num_ops, elem_bytes=4, fused=True):\n    passes = 2 if fused else 2 * num_ops\n    return int(passes * num_elements * elem_bytes)\n",
+  "explanation": "Elementwise GPU ops are memory-bandwidth bound. Operator fusion eliminates intermediate HBM round-trips by keeping values in registers/SRAM across all `num_ops`."
+}

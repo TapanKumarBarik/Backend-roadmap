@@ -1,0 +1,20 @@
+{
+  "title": "Model Calibration: Brier Score & Expected Calibration Error (ECE)",
+  "topic": "ml",
+  "difficulty": "intermediate",
+  "module": "neural-networks/05-graph-neural-networks-and-vision-transformers/08-capstone-fraud-graph-and-vit-classifier/README.md",
+  "description": "Compute Brier score and binned Expected Calibration Error for binary probability predictions.",
+  "statement": "Implement `calibration_metrics(probs, labels, num_bins=10)`:\n\n- `probs`: non-empty list of predicted positive-class probabilities in `[0.0, 1.0]`.\n- `labels`: list of `0` or `1` ground-truth labels of the same length `N`.\n- `brier = sum((p - y)**2 for p, y in zip(probs, labels)) / N`.\n- Partition `[0.0, 1.0]` into `num_bins` equal-width bins `[0, 1/M], (1/M, 2/M], ...` (put `p == 0.0` in bin `0`).\n- `ece = sum((len(bin_b) / N) * abs(acc_b - conf_b) for non-empty bins)`.\n- Return `(brier, ece)` as floats.\n\n**Example**\n\n```python\ncalibration_metrics([0.8, 0.2], [1, 0], num_bins=10)   # (0.04, 0.2)\n```",
+  "starter": "def calibration_metrics(probs, labels, num_bins=10):\n    ...\n",
+  "tests": [
+    "b, e = calibration_metrics([0.8, 0.2], [1, 0], num_bins=10)\nassert abs(b - 0.04) < 1e-12 and abs(e - 0.2) < 1e-12",
+    "b2, e2 = calibration_metrics([1.0, 0.0], [1, 0], num_bins=5)\nassert abs(b2) < 1e-12 and abs(e2) < 1e-12",
+    "b3, e3 = calibration_metrics([0.5, 0.5], [1, 0], num_bins=2)\nassert abs(b3 - 0.25) < 1e-12 and abs(e3) < 1e-12"
+  ],
+  "hints": [
+    "Map a probability `p` to bin index `min(num_bins - 1, int(p * num_bins))` (for `p == 1.0`, `min` clamps it to the last bin).",
+    "Wait: for `(0, 1/M]` vs `[0, 1/M)`, `min(num_bins - 1, max(0, math.ceil(p * num_bins) - 1))` puts `0.0` in bin `0`, `0.2` in bin `1` (out of 10), `1.0` in bin `9`."
+  ],
+  "solution": "import math\n\n\ndef calibration_metrics(probs, labels, num_bins=10):\n    n = len(probs)\n    brier = sum((p - y) ** 2 for p, y in zip(probs, labels)) / n\n    bins = [[] for _ in range(num_bins)]\n    for p, y in zip(probs, labels):\n        idx = 0 if p == 0.0 else min(num_bins - 1, max(0, math.ceil(p * num_bins) - 1))\n        bins[idx].append((p, y))\n    ece = 0.0\n    for b in bins:\n        if b:\n            conf = sum(p for p, _ in b) / len(b)\n            acc = sum(y for _, y in b) / len(b)\n            ece += (len(b) / n) * abs(acc - conf)\n    return float(brier), float(ece)\n",
+  "explanation": "High accuracy alone does not mean predicted probabilities can be trusted for risk decisions; Brier score and ECE quantify whether a model's 80% confidence actually corresponds to 80% empirical accuracy."
+}

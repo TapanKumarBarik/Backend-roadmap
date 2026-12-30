@@ -1,7 +1,7 @@
 # Capstone: Multi-Relational Fraud Graph & Document ViT Classifier
 
 <!-- hero: hld -->
-**Track 05: Graph Neural Networks & Vision Transformers · Lesson 9 of 9** · Prerequisites: Module 00 (Graphs as ML Data), Module 03 (GAT), Module 05 (ViT), and Module 07 (Tabular DL)
+**Track 05 · Capstone (Parts A + B + C) · Lesson 9 of 9** · Prerequisites: Module 00 (Graphs as ML Data), Module 03 (GAT), Module 05 (ViT), and Module 07 (Tabular DL)
 
 > [!sixty]
 > 1. **Production fraud requires both relational graphs and visual inspection.** RGAT captures multi-relational rings (`TransfersTo`, `SharesDevice`, `SharesIP`), while a Document ViT catches tampered KYC IDs/receipts.
@@ -10,7 +10,7 @@
 > 4. **Chronological splits and point-in-time filtering prevent leakage.** Random splits leak future chargebacks and future ring edges into past transactions.
 > 5. **Extreme imbalance demands Focal Loss and PR-AUC.** At $0.1\%$ fraud rates, accuracy is meaningless; monitor PR-AUC, Recall@FPR$=0.1\%$, and p99 latency under bounded fanout.
 > **Prerequisites:** [Module 00: Graphs as ML Data](../00-graphs-as-ml-data-molecules-social-and-fraud-nets/README.md), [Module 03: Graph Attention Networks (GAT)](../03-graph-attention-networks-gat/README.md), [Module 05: Vision Transformers (ViT)](../05-vision-transformers-vit-patch-embeddings/README.md), [Module 07: Tabular Deep Learning](../07-tabular-deep-learning-entity-embeddings-and-ft-transformer/README.md).  
-> **Estimated Reading Time:** 55-65 minutes  
+> **Estimated Time:** 35–40 min reading · 30–40 min hands-on | **Hardware:** CPU-only for small synthetic multimodal verification; CUDA GPU recommended for full ViT + RGAT batch training  
 > **Target Audience:** Principal AI Engineers, Chief Fraud Systems Architects, and Enterprise Multimodal AI Platform Leaders designing end-to-end fraud defense ecosystems.
 
 This module is part of [Track 05: Graph Neural Networks & Vision Transformers](../README.md).
@@ -30,9 +30,7 @@ After this lecture you will be able to:
 > [!key]
 > A production multimodal fraud detector pairs relation-specific graph attention (RGAT) with global document patch attention (ViT) through a LayerNorm-aligned gated fusion head—trained under strict chronological splits and modality dropout.
 
-<!-- play: nn-gnn-vit-lab -->
-
-## Executive Overview & Industry Context
+## Why this matters
 
 > [!model]
 > Think of the **RGAT + Document ViT Capstone** like **a two-specialist fraud investigation desk**: the Graph Investigator traces money-laundering rings and shared devices across the relational network (`RGAT`), the Document Forensics Analyst inspects uploaded IDs for tampering (`ViT`), and the Chief Risk Officer (`Gated Fusion`) weighs whichever specialist has stronger evidence—even when one file is missing.
@@ -93,6 +91,52 @@ This Capstone synthesizes the entire curriculum of Track 05 into a unified, prod
 1. An end-to-end **Vision Transformer (ViT)** analyzing KYC identity documents for digital forgery artifacts.
 2. A **Multi-Relational Graph Attention Network (RGAT)** propagating relational signals across heterogeneous transaction topologies.
 3. A **Gated Cross-Attention Fusion Head** unifying visual, relational, and tabular telemetry into a real-time risk score operating under strict $50\text{ ms}$ P99 inference latency SLAs.
+
+## How it works
+
+Trace one fraud-scoring forward pass for a single applicant ($B = 1$) with an ego-graph of $N = 4$ nodes, a $224 \times 224$ KYC image, and latent dimension $D = 64$:
+
+```text
+Graph (N=4, F=16) ──[ 2-hop RGAT ]──▶ h_graph: (1, 64) ─┐
+                                                         ├──[ LayerNorm + Sigmoid Gate g ]──▶ h_fused: (1, 64) ──▶ Risk: (1, 1)
+KYC Image (1,3,224,224) ──[ ViT ]───▶ h_doc:   (1, 64) ─┘
+```
+
+With a tiny 2-D slice $\mathbf{h}_{\text{graph}} = [0.8, -0.4]$ (strong ring signal), $\mathbf{h}_{\text{doc}} = [0.6, 0.9]$ (clean-looking ID), and gate weights $\mathbf{w}_g = [1.2, -0.5, 0.8, 0.3]$:
+1. **Gate computation:** $z_g = 1.2(0.8) + (-0.5)(-0.4) + 0.8(0.6) + 0.3(0.9) = 1.91 \implies g = \sigma(1.91) \approx 0.8710$.
+2. **Gated fusion:** $\mathbf{h}_{\text{fused}} = 0.8710\,[0.8, -0.4] + 0.1290\,[0.6, 0.9] \approx [0.7742, -0.2323]$ (shape `(1, 2)`).
+3. **Missing-document fallback:** If the KYC image is absent, a learned missing-modality token replaces $\mathbf{h}_{\text{doc}}$ so $g$ shifts weight cleanly onto $\mathbf{h}_{\text{graph}}$ without `NaN`s.
+
+**Predict before you slide:** In the lab below, predict how RGAT depth vs. ViT patch count trades off expressive discrimination against per-request latency.
+
+<!-- play: nn-gnn-vit-lab -->
+
+---
+
+## Deliverables, Baseline & 7-Part Evaluation Rubric
+
+> [!NOTE]
+> **Staged Evaluation Protocol (Graph $\to$ Image $\to$ Multimodal):** Never train the fused model blind. Always verify each branch independently on a strictly chronological split before enabling gated cross-modal fusion:
+> 1. **Stage 1 — Graph-only baseline (RGAT):** Evaluate relational fraud ring detection (`PR-AUC`, `Recall@FPR=0.1%`) with document features masked out.
+> 2. **Stage 2 — Image-only baseline (Document ViT):** Evaluate standalone KYC document forgery detection (`PR-AUC`, patch attention saliency).
+> 3. **Stage 3 — Multimodal fusion (RGAT + ViT + Tabular):** Enable LayerNorm-aligned gated fusion with modality dropout ($p=0.15$) and verify that multimodal PR-AUC strictly exceeds both Stage 1 and Stage 2, including under missing-document ablation.
+
+### Required Deliverables
+1. **Staged Baselines Table:** Chronological test `PR-AUC`, `Recall@FPR=0.1%`, and P99 inference latency (ms) for Stage 1 (Graph-only RGAT), Stage 2 (Image-only ViT), and Stage 3 (Gated Multimodal).
+2. **Leakage & Missing-Modality Audit:** Point-in-time edge filter ($t_{\text{edge}} \le T_{\text{tx}}$) verification and missing-KYC-image ablation report.
+3. **Explainability Artifacts:** Top-attended RGAT edges ($\alpha_{ij}$) and ViT patch attention rollout for at least 3 true-positive syndicate cases.
+
+### 7-Part Evaluation Rubric
+
+| Criterion | Weight | What Strong Work Demonstrates |
+| :--- | :---: | :--- |
+| **Mathematical understanding** | 15% | Correct relation-specific RGAT attention, Focal Loss $(\alpha, \gamma)$ weighting, and gated fusion math |
+| **Correct implementation** | 25% | Clean RGAT + ViT + LayerNorm-aligned gated fusion with bounded fanout and missing-modality token |
+| **Data prep & evaluation** | 20% | Strictly chronological train/val/test splits, point-in-time edge filtering, and staged graph $\to$ image $\to$ multimodal ablation |
+| **Debugging & experimentation** | 15% | Diagnosing lazy-modality collapse, hub saturation, or cold-start isolated nodes |
+| **Reproducibility** | 10% | Fixed random seeds, deterministic split indices, and self-contained verification script |
+| **Performance & engineering** | 10% | Bounded 2-hop neighbor fanout ($S_1, S_2$) meeting $< 50\text{ ms}$ P99 latency budget |
+| **Explanation of results** | 5% | Clear analysis of where graph structure catches what document ViT misses (and vice versa) |
 
 ---
 
@@ -237,7 +281,7 @@ sequenceDiagram
 
 ---
 
-## 3. Mathematical Mental Model & High-Performance Implementation
+## Build it step by step
 
 Below is the complete, self-contained, production-grade PyTorch Capstone implementation. It contains:
 1. **Document Verification Vision Transformer (ViT-Tiny)** extracting document authenticity vectors.
@@ -878,7 +922,7 @@ Dividing batch processing time by batch size (`batch_time / B`) measures **amort
 
 ---
 
-## 4. Failure Modes, Edge Cases & Antipatterns
+## Common mistakes and debugging
 
 > [!pitfall]
 > **Randomly splitting transactions across time or training without modality dropout destroys production fraud performance.** Random splits leak future fraud ring edges into training neighborhoods, while omitting modality dropout causes the gated fusion head to over-rely on one modality ("lazy modality") or crash when KYC images are missing.
@@ -900,62 +944,9 @@ Dividing batch processing time by batch size (`batch_time / B`) measures **amort
 
 ---
 
-## 5. Senior Technical Interview Drills
+## Check your understanding
 
-### Question 1: Multimodal Fusion Architectures
-**Interviewer:** *"Compare Late Fusion (concatenation before final linear layer) vs. Gated Fusion vs. Cross-Attention Fusion for combining Document Vision tokens with Graph Relational embeddings in fraud detection. Which architecture handles missing modalities best?"*
-
-**Candidate Model Answer:**
-"**1. Late Fusion (Simple Concatenation: $\mathbf{z} = [\mathbf{v}_{\text{doc}} \,\|\, \mathbf{h}_{\text{graph}}]$):**
-- **Pros:** Minimal computational overhead; simple linear projection.
-- **Cons:** Rigid static combination. The network learns fixed global weights for each modality. If a fraudster uploads a perfectly forged clean document ($\mathbf{v}_{\text{doc}} \approx \text{clean}$), the clean document features dilute the positive graph fraud signal $\mathbf{h}_{\text{graph}}$, generating false negatives.
-
-**2. Gated Highway Fusion ($\mathbf{z} = \mathbf{g} \odot \mathbf{h}_{\text{graph}} + (1 - \mathbf{g}) \odot \mathbf{v}_{\text{doc}}$):**
-- **Pros:** Dynamic instance-dependent routing. The gating network $\mathbf{g} = \sigma(\mathbf{W} [\mathbf{h} \,\|\, \mathbf{v}])$ inspects both embeddings: if the graph embedding indicates a 99% probability of ring collusion, the gate saturates to $\mathbf{g} \approx 1.0$, completely suppressing the document signal.
-- **Handling Missing Modalities:** Superior. If a document is missing or corrupted (e.g., zero vector $\mathbf{v} = \mathbf{0}$), the gating network automatically routes $100\%$ of attention mass to the graph state.
-
-**3. Cross-Attention Fusion ($\text{Attn}(\mathbf{Q}=\mathbf{h}_{\text{graph}}, \, \mathbf{K}=\mathbf{V}=\mathbf{V}_{\text{doc}})$):**
-- **Pros:** Maximum expressive capacity. The graph representation queries individual spatial patch tokens of the document, matching specific transaction anomalies to localized forgery patches.
-- **Cons:** Significantly higher computational latency ($\mathcal{O}(N_{\text{patches}} \cdot D)$), making it difficult to maintain $< 50\text{ ms}$ inference SLAs under high QPS. Gated Highway Fusion represents the optimal production sweet spot between latency and dynamic expressiveness."
-
----
-
-### Question 2: Graph Scalability Under Strict Latency SLAs
-**Interviewer:** *"Your multimodal fraud model must score transactions within a strict $50\text{ ms}$ P99 latency SLA at 15,000 QPS. How do you design the graph retrieval, neighbor sampling, and inference caching infrastructure to prevent timeout cascades?"*
-
-**Candidate Model Answer:**
-"To guarantee $< 50\text{ ms}$ P99 latency across 15,000 QPS:
-
-**1. Subgraph In-Memory Cache (Graph Store):**  
-Querying an external disk-backed graph database (e.g., Neo4j) over network RPC adds $20-40\text{ ms}$ of latency, instantly exhausting the SLA budget. We deploy an in-memory distributed graph store (e.g., partitioned RedisGraph or a custom C++ shared-memory CSR adjacency engine) running co-located on the inference cluster nodes. 2-hop ego-nets are fetched in $< 2.5\text{ ms}$.
-
-**2. Bounded Inductive Neighborhood Sampling:**  
-We enforce strict sampling ceilings: $S_1 = 15$ for hop 1, and $S_2 = 10$ for hop 2. Total nodes evaluated per inference request are strictly bounded to at most $1 + 15 + 150 = 166$ nodes, eliminating neighbor explosion from viral hubs.
-
-**3. Asynchronous Decoupled Inference & Feature Caching:**  
-- **Precomputed Document Embeddings:** Document verification is evaluated once during onboarding; its normalized embedding $\mathbf{v}_{\text{doc}} \in \mathbb{R}^{64}$ is cached in Redis ($< 1\text{ ms}$ key lookup). The ViT forward pass ($18\text{ ms}$) is bypassed entirely during transaction scoring.
-- **Dual-Track Execution:** For standard transactions, the graph embedding $\mathbf{h}_u$ is refreshed asynchronously via background streaming graph workers (Kafka + Flink). The real-time inference gateway only executes the lightweight 2-layer RGAT and Gated Fusion head ($< 6.2\text{ ms}$ on GPU via TensorRT), ensuring P99 latency stays well below $15\text{ ms}$."
-
----
-
-### Question 3: Handling Class Imbalance in FinTech Graph Learning
-**Interviewer:** *"In real-world transaction graphs, true fraud accounts represent only $0.05\%$ of all entities ($1 : 2,000$ imbalance). How do you configure loss functions, negative sampling, and decision thresholds to prevent the GNN from trivializing to the majority class?"*
-
-**Candidate Model Answer:**
-"**1. Loss Function Formulation (Focal Loss with Class Weighting):**  
-Standard Binary Cross-Entropy is overwhelmed by the massive volume of easy-negative legitimate transactions. We implement **Focal Loss** with $\gamma = 2.0$ and positive class weight $\alpha = 0.75$:
-$$\mathcal{L}_{\text{Focal}} = -\alpha (1 - p_t)^\gamma \log(p_t)$$
-The modulating factor $(1 - p_t)^\gamma$ dynamically suppresses gradients from well-classified clean accounts ($p_t > 0.99$), forcing gradient updates to focus exclusively on hard, ambiguous borderline syndicate accounts.
-
-**2. Topology-Aware Hard Negative Sampling:**  
-Instead of training link prediction or edge scoring on uniform random non-edges, we sample **hard negatives**: clean accounts that share an IP or physical device with a known fraudster (1-hop or 2-hop distance). This forces the RGAT attention heads to learn the subtle relational boundary separating innocent co-habitants from actual syndicate conspirators.
-
-**3. Cost-Sensitive Metric Optimization (PR-AUC & Precision@Recall):**  
-We strictly prohibit accuracy or ROC-AUC as optimization targets. Models are tuned on **Precision-Recall AUC (PR-AUC)** and evaluated at operational recall operating points: e.g., *'Maximize Precision subject to Recall $\ge 90\%$'*. Decision thresholds are calibrated via cost-benefit utility matrices that weigh the financial cost of a false positive (customer friction / support tickets: $\sim \$20$) against a false negative (unrecovered bust-out loss: $\sim \$5,000$)."
-
----
-
-## 6. Practical Exercises & Self-Assessment Drills
+### Practical Exercises & Self-Assessment Drills
 
 ### Drill 1: Manual Step-by-Step Multi-Relational Attention Calculation
 Consider a target user node $u_1$ connected to two neighbors via distinct relations:
@@ -1044,7 +1035,64 @@ print(f"Gate g={g:.4f} | h_fused={[round(v, 4) for v in h_fused]} | Fraud risk={
 
 ---
 
-## Interview questions
+## Interview practice
+
+### Scenario Drills
+
+### Question 1: Multimodal Fusion Architectures
+**Interviewer:** *"Compare Late Fusion (concatenation before final linear layer) vs. Gated Fusion vs. Cross-Attention Fusion for combining Document Vision tokens with Graph Relational embeddings in fraud detection. Which architecture handles missing modalities best?"*
+
+**Candidate Model Answer:**
+"**1. Late Fusion (Simple Concatenation: $\mathbf{z} = [\mathbf{v}_{\text{doc}} \,\|\, \mathbf{h}_{\text{graph}}]$):**
+- **Pros:** Minimal computational overhead; simple linear projection.
+- **Cons:** Rigid static combination. The network learns fixed global weights for each modality. If a fraudster uploads a perfectly forged clean document ($\mathbf{v}_{\text{doc}} \approx \text{clean}$), the clean document features dilute the positive graph fraud signal $\mathbf{h}_{\text{graph}}$, generating false negatives.
+
+**2. Gated Highway Fusion ($\mathbf{z} = \mathbf{g} \odot \mathbf{h}_{\text{graph}} + (1 - \mathbf{g}) \odot \mathbf{v}_{\text{doc}}$):**
+- **Pros:** Dynamic instance-dependent routing. The gating network $\mathbf{g} = \sigma(\mathbf{W} [\mathbf{h} \,\|\, \mathbf{v}])$ inspects both embeddings: if the graph embedding indicates a 99% probability of ring collusion, the gate saturates to $\mathbf{g} \approx 1.0$, completely suppressing the document signal.
+- **Handling Missing Modalities:** Superior. If a document is missing or corrupted (e.g., zero vector $\mathbf{v} = \mathbf{0}$), the gating network automatically routes $100\%$ of attention mass to the graph state.
+
+**3. Cross-Attention Fusion ($\text{Attn}(\mathbf{Q}=\mathbf{h}_{\text{graph}}, \, \mathbf{K}=\mathbf{V}=\mathbf{V}_{\text{doc}})$):**
+- **Pros:** Maximum expressive capacity. The graph representation queries individual spatial patch tokens of the document, matching specific transaction anomalies to localized forgery patches.
+- **Cons:** Significantly higher computational latency ($\mathcal{O}(N_{\text{patches}} \cdot D)$), making it difficult to maintain $< 50\text{ ms}$ inference SLAs under high QPS. Gated Highway Fusion represents the optimal production sweet spot between latency and dynamic expressiveness."
+
+---
+
+### Question 2: Graph Scalability Under Strict Latency SLAs
+**Interviewer:** *"Your multimodal fraud model must score transactions within a strict $50\text{ ms}$ P99 latency SLA at 15,000 QPS. How do you design the graph retrieval, neighbor sampling, and inference caching infrastructure to prevent timeout cascades?"*
+
+**Candidate Model Answer:**
+"To guarantee $< 50\text{ ms}$ P99 latency across 15,000 QPS:
+
+**1. Subgraph In-Memory Cache (Graph Store):**  
+Querying an external disk-backed graph database (e.g., Neo4j) over network RPC adds $20-40\text{ ms}$ of latency, instantly exhausting the SLA budget. We deploy an in-memory distributed graph store (e.g., partitioned RedisGraph or a custom C++ shared-memory CSR adjacency engine) running co-located on the inference cluster nodes. 2-hop ego-nets are fetched in $< 2.5\text{ ms}$.
+
+**2. Bounded Inductive Neighborhood Sampling:**  
+We enforce strict sampling ceilings: $S_1 = 15$ for hop 1, and $S_2 = 10$ for hop 2. Total nodes evaluated per inference request are strictly bounded to at most $1 + 15 + 150 = 166$ nodes, eliminating neighbor explosion from viral hubs.
+
+**3. Asynchronous Decoupled Inference & Feature Caching:**  
+- **Precomputed Document Embeddings:** Document verification is evaluated once during onboarding; its normalized embedding $\mathbf{v}_{\text{doc}} \in \mathbb{R}^{64}$ is cached in Redis ($< 1\text{ ms}$ key lookup). The ViT forward pass ($18\text{ ms}$) is bypassed entirely during transaction scoring.
+- **Dual-Track Execution:** For standard transactions, the graph embedding $\mathbf{h}_u$ is refreshed asynchronously via background streaming graph workers (Kafka + Flink). The real-time inference gateway only executes the lightweight 2-layer RGAT and Gated Fusion head ($< 6.2\text{ ms}$ on GPU via TensorRT), ensuring P99 latency stays well below $15\text{ ms}$."
+
+---
+
+### Question 3: Handling Class Imbalance in FinTech Graph Learning
+**Interviewer:** *"In real-world transaction graphs, true fraud accounts represent only $0.05\%$ of all entities ($1 : 2,000$ imbalance). How do you configure loss functions, negative sampling, and decision thresholds to prevent the GNN from trivializing to the majority class?"*
+
+**Candidate Model Answer:**
+"**1. Loss Function Formulation (Focal Loss with Class Weighting):**  
+Standard Binary Cross-Entropy is overwhelmed by the massive volume of easy-negative legitimate transactions. We implement **Focal Loss** with $\gamma = 2.0$ and positive class weight $\alpha = 0.75$:
+$$\mathcal{L}_{\text{Focal}} = -\alpha (1 - p_t)^\gamma \log(p_t)$$
+The modulating factor $(1 - p_t)^\gamma$ dynamically suppresses gradients from well-classified clean accounts ($p_t > 0.99$), forcing gradient updates to focus exclusively on hard, ambiguous borderline syndicate accounts.
+
+**2. Topology-Aware Hard Negative Sampling:**  
+Instead of training link prediction or edge scoring on uniform random non-edges, we sample **hard negatives**: clean accounts that share an IP or physical device with a known fraudster (1-hop or 2-hop distance). This forces the RGAT attention heads to learn the subtle relational boundary separating innocent co-habitants from actual syndicate conspirators.
+
+**3. Cost-Sensitive Metric Optimization (PR-AUC & Precision@Recall):**  
+We strictly prohibit accuracy or ROC-AUC as optimization targets. Models are tuned on **Precision-Recall AUC (PR-AUC)** and evaluated at operational recall operating points: e.g., *'Maximize Precision subject to Recall $\ge 90\%$'*. Decision thresholds are calibrated via cost-benefit utility matrices that weigh the financial cost of a false positive (customer friction / support tickets: $\sim \$20$) against a false negative (unrecovered bust-out loss: $\sim \$5,000$)."
+
+---
+
+### Quick-Fire Interview Questions
 
 > [!interview]
 > **Why use relation-specific RGAT instead of homogeneous GAT on a financial fraud graph?**  

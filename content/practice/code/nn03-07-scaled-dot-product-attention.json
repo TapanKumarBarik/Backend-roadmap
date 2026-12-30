@@ -1,0 +1,20 @@
+{
+  "title": "Scaled Dot-Product Self-Attention",
+  "topic": "ml",
+  "difficulty": "intermediate",
+  "module": "neural-networks/03-recurrent-networks-and-sequence-models/07-self-attention-bridge-to-transformers/README.md",
+  "description": "Compute scaled dot-product attention softmax(Q K^T / sqrt(d_k)) V with optional causal/padding mask.",
+  "statement": "Implement `scaled_dot_product_attention(q, k, v, mask=None)`:\n\n- `q`: `[T_q, d_k]`, `k`: `[T_k, d_k]`, `v`: `[T_k, d_v]`.\n- `mask`: optional `[T_q, T_k]` binary mask (`1` = keep, `0` = mask out with `-inf` before softmax).\n- Compute `scores[i][j] = (q[i] . k[j]) / sqrt(d_k)`.\n- Apply row-wise softmax (after masking `0`s to `-inf`) to get `weights`, then `output = weights @ v` (`[T_q, d_v]`).\n- Return `(output, weights)`.\n\n**Example**\n\n```python\nout, w = scaled_dot_product_attention([[1, 0], [0, 1]], [[1, 0], [0, 1]], [[10, 0], [0, 20]], mask=[[1, 0], [1, 1]])\n# row 0 attends 100% to key 0 -> out[0] = [10.0, 0.0]\n```",
+  "starter": "import math\n\n\ndef scaled_dot_product_attention(q, k, v, mask=None):\n    ...\n",
+  "tests": [
+    "out, w = scaled_dot_product_attention([[1, 0], [0, 1]], [[1, 0], [0, 1]], [[10, 0], [0, 20]], mask=[[1, 0], [1, 1]])\nassert w[0] == [1.0, 0.0] and out[0] == [10.0, 0.0] and w[1][1] > w[1][0]",
+    "out2, w2 = scaled_dot_product_attention([[0, 0]], [[1, 1], [2, 2]], [[1, 3], [5, 7]])\nassert abs(w2[0][0] - 0.5) < 1e-12 and abs(out2[0][0] - 3.0) < 1e-12 and abs(out2[0][1] - 5.0) < 1e-12",
+    "out3, w3 = scaled_dot_product_attention([[1, 0, 0, 0]], [[1, 0, 0, 0], [0, 0, 0, 0]], [[1.0], [0.0]])\nimport math\nexp_half = math.exp(0.5)\nassert abs(w3[0][0] - exp_half / (exp_half + 1.0)) < 1e-12"
+  ],
+  "hints": [
+    "Scale dot products by `1.0 / math.sqrt(len(q[0]))`.",
+    "When computing row-wise softmax, ignore positions where `mask[i][j] == 0` (give them weight `0.0`)."
+  ],
+  "solution": "import math\n\n\ndef scaled_dot_product_attention(q, k, v, mask=None):\n    d_k = len(q[0])\n    d_v = len(v[0])\n    scale = 1.0 / math.sqrt(d_k)\n    weights = []\n    for i, qi in enumerate(q):\n        row_scores = []\n        for j, kj in enumerate(k):\n            if mask is not None and mask[i][j] == 0:\n                row_scores.append(float(\"-inf\"))\n            else:\n                row_scores.append(sum(a * b for a, b in zip(qi, kj)) * scale)\n        finite = [s for s in row_scores if s != float(\"-inf\")]\n        m = max(finite) if finite else 0.0\n        exps = [0.0 if s == float(\"-inf\") else math.exp(s - m) for s in row_scores]\n        z = sum(exps)\n        weights.append([e / z if z > 0 else 0.0 for e in exps])\n    output = [\n        [sum(w_row[j] * v[j][c] for j in range(len(v))) for c in range(d_v)]\n        for w_row in weights\n    ]\n    return output, weights\n",
+  "explanation": "Dividing by `sqrt(d_k)` keeps dot-product variance at 1 regardless of head dimension, preventing softmax from saturating into tiny gradients."
+}

@@ -1,7 +1,7 @@
 # Graphs as ML Data: Representations, Laplacians, and Symmetries
 
 <!-- hero: hld -->
-**Track 05: Graph Neural Networks & Vision Transformers · Lesson 1 of 9** · Prerequisites: Track 00 (Perceptrons, MLPs & Backpropagation) and Vector/Matrix Linear Algebra
+**Track 05 · Part A (Graph Neural Networks) · Lesson 1 of 9** · Prerequisites: Track 00 (Perceptrons, MLPs & Backpropagation) and Vector/Matrix Linear Algebra
 
 > [!sixty]
 > 1. **Graphs lack canonical node ordering.** An $N$-node graph has up to $N!$ equivalent adjacency matrices $\mathbf{P}\mathbf{A}\mathbf{P}^T$; flattening $\mathbf{A}$ into an MLP breaks immediately under node re-indexing.
@@ -10,7 +10,7 @@
 > 4. **Symmetry dictates architecture.** Node-level tasks require permutation **equivariance** ($f(\mathbf{P}\mathbf{X}, \mathbf{P}\mathbf{A}\mathbf{P}^T) = \mathbf{P}f(\mathbf{X}, \mathbf{A})$), while graph-level tasks require permutation **invariance**.
 > 5. **Sparse COO/CSR formats are mandatory at scale.** Dense $N \times N$ matrices consume $\mathcal{O}(N^2)$ memory (terabytes at $N=10^6$), whereas COO/CSR scales as $\mathcal{O}(N + M)$.
 > **Prerequisites:** [Track 00: Perceptrons, MLPs & Backpropagation](../../00-perceptrons-mlps-and-backpropagation/README.md), [Vector and Matrix Linear Algebra](../../../ml/02-math-for-machine-learning/00-vectors-matrices-and-linear-transformations/README.md).  
-> **Estimated Reading Time:** 45-55 minutes  
+> **Estimated Time:** 30–35 min reading · 15–20 min hands-on | **Hardware:** CPU-only (NumPy/PyTorch sparse tensors run in milliseconds; no GPU required)  
 > **Target Audience:** Principal AI Engineers, Graph ML Systems Architects, and Quantitative Researchers building deep learning systems on non-Euclidean topologies.
 
 This module is part of [Track 05: Graph Neural Networks & Vision Transformers](../README.md).
@@ -30,9 +30,7 @@ After this lecture you will be able to:
 > [!key]
 > Every graph neural network is built on one core principle: respect permutation symmetry by combining permutation-equivariant neighborhood operators with permutation-invariant readouts.
 
-<!-- play: nn-gnn-vit-lab -->
-
-## Executive Overview & Industry Context
+## Why this matters
 
 > [!model]
 > Think of the Graph Laplacian $\mathbf{L} = \mathbf{D} - \mathbf{A}$ like **a network of springs connecting weighted masses**: each edge $(u, v)$ pulls connected nodes' values $x_u$ and $x_v$ toward equilibrium, and the total potential energy stored in all stretched springs is the Dirichlet energy $\frac{1}{2}\sum_{u,v} A_{uv}(x_u - x_v)^2$.
@@ -69,6 +67,26 @@ flowchart TD
 Applying traditional Euclidean architectures to graph-structured data fails catastrophically. Flattening a graph into an adjacency matrix and passing it through an MLP makes the model sensitive to the arbitrary indexing of nodes ($N!$ possible permutations of the same graph yield entirely different forward passes). Applying standard convolutions is impossible because a node might have 2 neighbors while another has 200,000.
 
 This module establishes the mathematical foundations of graph representation learning: the algebraic structure of adjacency, degree, and Laplacian matrices; the spectral characteristics governing diffusion and graph cuts; the formal definitions and proofs of permutation invariance versus permutation equivariance; and the structural taxonomy of node-level, edge-level, and graph-level machine learning tasks.
+
+## How it works
+
+Before building a full sparse PyTorch graph pipeline, trace how a tiny 4-node graph transforms step by step:
+
+```text
+Nodes: N = 4, Feature dim: F = 2
+X: (4, 2)  ──[ A_norm = D^{-1/2} A D^{-1/2} : (4, 4) ]──▶  X_smooth: (4, 2)  ──[ Global Mean ]──▶  z_graph: (1, 2)
+```
+
+Suppose we have a 4-node path/cycle with degrees $d = [2, 3, 3, 2]$, scalar signal $\mathbf{x} = [1.0, 1.0, -1.0, -1.0]^T$ (shape `(4, 1)`), and edges $(0,1), (0,2), (1,2), (1,3), (2,3)$:
+1. **Laplacian action ($\mathbf{L}\mathbf{x}$, shape `(4, 4) @ (4, 1) -> (4, 1)`):**
+   - $(\mathbf{L}\mathbf{x})_0 = 2(1) - (1 - 1) = 2.0$, $(\mathbf{L}\mathbf{x})_1 = 3(1) - (1 - 1 - 1) = 4.0$, etc.
+2. **Dirichlet energy ($\mathbf{x}^T \mathbf{L} \mathbf{x}$, scalar `()`):**
+   - Only edges crossing between $+1$ and $-1$ contribute: $(1 - (-1))^2 = 4$ per crossing edge. With 2 crossing edges $(0,2)$ and $(1,3)$ plus $(1,2)$: $\mathcal{E}(\mathbf{x}) = 4 \times 2 = 8.0$ (if $(1,2)$ is $1$ to $-1$ and $(0,2)$ is $1$ to $-1$).
+3. **Permutation check:** Swapping node $0 \leftrightarrow 1$ with permutation matrix $\mathbf{P}$ transforms $\mathbf{X} \to \mathbf{P}\mathbf{X}$ (`(4, 2)`) and $\mathbf{L} \to \mathbf{P}\mathbf{L}\mathbf{P}^T$ (`(4, 4)`), so $\mathbf{L}\mathbf{x}$ permutes identically (equivariant) while $\mathbf{x}^T \mathbf{L} \mathbf{x}$ stays $8.0$ (invariant).
+
+**Predict before you slide:** In the lab below, increase the **GNN depth** from 1 to 8 layers on a sparse graph—predict whether node embeddings stay distinct or collapse toward a single constant vector before you move the slider.
+
+<!-- play: nn-gnn-vit-lab -->
 
 ---
 
@@ -405,7 +423,7 @@ sequenceDiagram
 
 ---
 
-## 6. Mathematical Mental Model & High-Performance Implementation
+## Build it step by step
 
 Below is a complete, production-grade implementation of graph data representations, Graph Laplacians (unnormalized, symmetric normalized, and random walk), Dirichlet energy diagnostics, and a permutation-invariant graph classifier from scratch using pure PyTorch.
 
@@ -682,7 +700,7 @@ if __name__ == "__main__":
 
 ---
 
-## 7. Failure Modes, Edge Cases & Antipatterns
+## Common mistakes and debugging
 
 > [!pitfall]
 > **Materializing dense $N \times N$ adjacency matrices or inverting zero degrees silently crashes production graph pipelines.** A dense float32 adjacency matrix for $N = 10^6$ nodes requires $4\text{ TB}$ of RAM, and computing $\mathbf{D}^{-1/2}$ on graphs with isolated nodes ($d_i = 0$) injects `Inf`/`NaN` into the first forward pass unless self-loops or zero-degree masks are applied.
@@ -704,64 +722,9 @@ if __name__ == "__main__":
 
 ---
 
-## 8. Senior Technical Interview Drills
+## Check your understanding
 
-### Question 1: Spectral Theory & Graph Disconnection
-**Interviewer:** *"Prove why the multiplicity of the eigenvalue $\lambda = 0$ of the unnormalized Graph Laplacian $\mathbf{L}$ is strictly equal to the number of connected components in the graph."*
-
-**Candidate Model Answer:**
-"Let $\mathcal{G}$ consist of $k$ disconnected components $\mathcal{G}_1, \mathcal{G}_2, \dots, \mathcal{G}_k$. After re-indexing nodes by component, the adjacency matrix $\mathbf{A}$ and Laplacian $\mathbf{L}$ assume block-diagonal form:
-
-$$\mathbf{L} = \begin{bmatrix} \mathbf{L}_1 & \mathbf{0} & \dots & \mathbf{0} \\ \mathbf{0} & \mathbf{L}_2 & \dots & \mathbf{0} \\ \vdots & \vdots & \ddots & \vdots \\ \mathbf{0} & \mathbf{0} & \dots & \mathbf{L}_k \end{bmatrix}$$
-
-Recall the Dirichlet energy quadratic form:
-$$\mathbf{x}^T \mathbf{L} \mathbf{x} = \frac{1}{2} \sum_{i,j} A_{ij} (x_i - x_j)^2$$
-
-For $\mathbf{x}$ to be an eigenvector with eigenvalue $\lambda = 0$, we must have $\mathbf{L} \mathbf{x} = \mathbf{0}$, which implies $\mathbf{x}^T \mathbf{L} \mathbf{x} = 0$. Since $A_{ij} \ge 0$, every term $A_{ij}(x_i - x_j)^2$ must equal 0. Therefore, whenever an edge exists between $v_i$ and $v_j$, $x_i = x_j$.
-
-Within any connected component $\mathcal{G}_c$, any two nodes can be connected via a path; by transitivity, all nodes in $\mathcal{G}_c$ must hold identical values $c_k$. Across disconnected components, however, values are completely independent. 
-
-We can define $k$ indicator vectors $\mathbf{1}_{\mathcal{G}_1}, \mathbf{1}_{\mathcal{G}_2}, \dots, \mathbf{1}_{\mathcal{G}_k}$ where:
-$$[\mathbf{1}_{\mathcal{G}_c}]_i = \begin{cases} 1 & \text{if } v_i \in \mathcal{V}_c \\ 0 & \text{otherwise} \end{cases}$$
-
-These $k$ vectors are mutually orthogonal (disjoint non-zero support) and satisfy $\mathbf{L} \mathbf{1}_{\mathcal{G}_c} = \mathbf{0}$. Because any vector $\mathbf{x} \in \text{null}(\mathbf{L})$ must be constant within each component, $\mathbf{x}$ must be a linear combination of these $k$ indicator vectors. Hence, the null space has dimension $k$, proving that $\text{mult}(\lambda=0) = k$."
-
----
-
-### Question 2: Invariance of Graph-Level Embeddings
-**Interviewer:** *"If every layer of a 5-layer GNN is permutation-equivariant, explain why taking the element-wise maximum over all node embeddings produces a permutation-invariant graph representation, while taking the coordinate-wise mean followed by an MLP does as well. What are the expressive tradeoffs?"*
-
-**Candidate Model Answer:**
-"Let $\mathbf{H}^{(5)} \in \mathbb{R}^{N \times D}$ be the node embeddings output by the 5-layer equivariant backbone. Under a node permutation $\mathbf{P}$, the new embedding matrix is $\mathbf{H}' = \mathbf{P} \mathbf{H}^{(5)}$.
-
-An aggregation function $\text{Pool}: \mathbb{R}^{N \times D} \to \mathbb{R}^D$ is permutation invariant if $\text{Pool}(\mathbf{P} \mathbf{H}) = \text{Pool}(\mathbf{H})$.
-1. **Global Max Pooling:** The $d$-th dimension is $[\mathbf{h}_G]_d = \max_{i=1}^N H_{id}$. Since the set $\{H_{1d}, H_{2d}, \dots, H_{Nd}\}$ is identical under any permutation of index $i$, the maximum is strictly invariant.
-2. **Global Mean Pooling:** $[\mathbf{h}_G]_d = \frac{1}{N} \sum_{i=1}^N H_{id} = \frac{1}{N} \mathbf{1}_N^T \mathbf{H}_{:, d}$. Under permutation $\mathbf{P}$:
-   $$\frac{1}{N} \mathbf{1}_N^T (\mathbf{P} \mathbf{H}_{:, d}) = \frac{1}{N} (\mathbf{P}^T \mathbf{1}_N)^T \mathbf{H}_{:, d} = \frac{1}{N} \mathbf{1}_N^T \mathbf{H}_{:, d}$$
-   because the sum of rows of any permutation matrix is $\mathbf{1}_N$. Any subsequent MLP transformation $g(\mathbf{h}_G)$ preserves this invariance because its input is already invariant.
-
-**Expressive Tradeoffs:**
-- **Max-pooling** isolates dominant extreme features (e.g., detecting the presence of a single toxic functional group in a molecule or a single confirmed fraudulent account in a ring). However, it is completely blind to graph size, multi-node counts, and distribution density.
-- **Mean-pooling** captures proportions and statistical distributions (e.g., density of high-risk transactions), but dilutes sparse, highly localized anomalies when graphs vary in size by orders of magnitude.
-- **Sum-pooling** (Zaheer et al. DeepSets / Xu et al. GIN) preserves multiset cardinality and structural counts, which is theoretically required to match the 1-Weisfeiler-Lehman graph isomorphism test."
-
----
-
-### Question 3: Random Walk vs. Symmetric Normalized Laplacian
-**Interviewer:** *"Why do theoretical spectral graph theories favor $\mathbf{L}_{\text{sym}}$ while directed graph diffusion applications often prefer $\mathbf{L}_{\text{rw}}$? How do they behave when applied to message passing?"*
-
-**Candidate Model Answer:**
-"`\mathbf{L}_{\text{sym}} = \mathbf{D}^{-1/2} \mathbf{L} \mathbf{D}^{-1/2}$ is mathematically symmetric for undirected graphs. This symmetry guarantees real eigenvalues and an orthonormal basis of eigenvectors via the Spectral Theorem. This makes $\mathbf{L}_{\text{sym}}$ the standard choice for spectral convolutions, graph wavelets, and harmonic analysis.
-
-However, in message passing, $\mathbf{L}_{\text{sym}}$ aggregates features via $h_i \leftarrow \sum_{j \in \mathcal{N}(i)} \frac{1}{\sqrt{d_i d_j}} h_j$. Notice that neighbor $j$'s contribution depends on its own degree $d_j$. If neighbor $j$ is a massive hub ($d_j = 10,000$), its transmitted signal to node $i$ is attenuated by $\frac{1}{100}$.
-
-In contrast, $\mathbf{L}_{\text{rw}} = \mathbf{I} - \mathbf{D}^{-1} \mathbf{A}$ models a conservative Markov diffusion process:
-$$[\mathbf{D}^{-1} \mathbf{A} \mathbf{H}]_{i} = \frac{1}{d_i} \sum_{j \in \mathcal{N}(i)} h_j$$
-Here, node $i$ computes a pure arithmetic mean over its neighbors. Every neighbor receives an equal vote regardless of how many other connections that neighbor possesses. In directed graphs where $\mathbf{A} \neq \mathbf{A}^T$, $\mathbf{L}_{\text{sym}}$ loses its symmetry anyway, making the physical probability interpretation of $\mathbf{L}_{\text{rw}}$ (conservation of probability mass) significantly more robust for page-ranking, diffusion, and heterogeneous fraud propagation."
-
----
-
-## 9. Practical Exercises & Self-Assessment Drills
+### Practical Exercises & Self-Assessment Drills
 
 ### Drill 1: Manual Calculation of Graph Laplacians
 Consider a 3-node path graph: $v_1 - v_2 - v_3$.
@@ -835,7 +798,66 @@ print(f"Degrees: {d}, Dirichlet energy: {dirichlet:.2f}, Equivariance verified: 
 
 ---
 
-## Interview questions
+## Interview practice
+
+### Scenario Drills
+
+#### Question 1: Spectral Theory & Graph Disconnection
+**Interviewer:** *"Prove why the multiplicity of the eigenvalue $\lambda = 0$ of the unnormalized Graph Laplacian $\mathbf{L}$ is strictly equal to the number of connected components in the graph."*
+
+**Candidate Model Answer:**
+"Let $\mathcal{G}$ consist of $k$ disconnected components $\mathcal{G}_1, \mathcal{G}_2, \dots, \mathcal{G}_k$. After re-indexing nodes by component, the adjacency matrix $\mathbf{A}$ and Laplacian $\mathbf{L}$ assume block-diagonal form:
+
+$$\mathbf{L} = \begin{bmatrix} \mathbf{L}_1 & \mathbf{0} & \dots & \mathbf{0} \\ \mathbf{0} & \mathbf{L}_2 & \dots & \mathbf{0} \\ \vdots & \vdots & \ddots & \vdots \\ \mathbf{0} & \mathbf{0} & \dots & \mathbf{L}_k \end{bmatrix}$$
+
+Recall the Dirichlet energy quadratic form:
+$$\mathbf{x}^T \mathbf{L} \mathbf{x} = \frac{1}{2} \sum_{i,j} A_{ij} (x_i - x_j)^2$$
+
+For $\mathbf{x}$ to be an eigenvector with eigenvalue $\lambda = 0$, we must have $\mathbf{L} \mathbf{x} = \mathbf{0}$, which implies $\mathbf{x}^T \mathbf{L} \mathbf{x} = 0$. Since $A_{ij} \ge 0$, every term $A_{ij}(x_i - x_j)^2$ must equal 0. Therefore, whenever an edge exists between $v_i$ and $v_j$, $x_i = x_j$.
+
+Within any connected component $\mathcal{G}_c$, any two nodes can be connected via a path; by transitivity, all nodes in $\mathcal{G}_c$ must hold identical values $c_k$. Across disconnected components, however, values are completely independent. 
+
+We can define $k$ indicator vectors $\mathbf{1}_{\mathcal{G}_1}, \mathbf{1}_{\mathcal{G}_2}, \dots, \mathbf{1}_{\mathcal{G}_k}$ where:
+$$[\mathbf{1}_{\mathcal{G}_c}]_i = \begin{cases} 1 & \text{if } v_i \in \mathcal{V}_c \\ 0 & \text{otherwise} \end{cases}$$
+
+These $k$ vectors are mutually orthogonal (disjoint non-zero support) and satisfy $\mathbf{L} \mathbf{1}_{\mathcal{G}_c} = \mathbf{0}$. Because any vector $\mathbf{x} \in \text{null}(\mathbf{L})$ must be constant within each component, $\mathbf{x}$ must be a linear combination of these $k$ indicator vectors. Hence, the null space has dimension $k$, proving that $\text{mult}(\lambda=0) = k$."
+
+---
+
+#### Question 2: Invariance of Graph-Level Embeddings
+**Interviewer:** *"If every layer of a 5-layer GNN is permutation-equivariant, explain why taking the element-wise maximum over all node embeddings produces a permutation-invariant graph representation, while taking the coordinate-wise mean followed by an MLP does as well. What are the expressive tradeoffs?"*
+
+**Candidate Model Answer:**
+"Let $\mathbf{H}^{(5)} \in \mathbb{R}^{N \times D}$ be the node embeddings output by the 5-layer equivariant backbone. Under a node permutation $\mathbf{P}$, the new embedding matrix is $\mathbf{H}' = \mathbf{P} \mathbf{H}^{(5)}$.
+
+An aggregation function $\text{Pool}: \mathbb{R}^{N \times D} \to \mathbb{R}^D$ is permutation invariant if $\text{Pool}(\mathbf{P} \mathbf{H}) = \text{Pool}(\mathbf{H})$.
+1. **Global Max Pooling:** The $d$-th dimension is $[\mathbf{h}_G]_d = \max_{i=1}^N H_{id}$. Since the set $\{H_{1d}, H_{2d}, \dots, H_{Nd}\}$ is identical under any permutation of index $i$, the maximum is strictly invariant.
+2. **Global Mean Pooling:** $[\mathbf{h}_G]_d = \frac{1}{N} \sum_{i=1}^N H_{id} = \frac{1}{N} \mathbf{1}_N^T \mathbf{H}_{:, d}$. Under permutation $\mathbf{P}$:
+   $$\frac{1}{N} \mathbf{1}_N^T (\mathbf{P} \mathbf{H}_{:, d}) = \frac{1}{N} (\mathbf{P}^T \mathbf{1}_N)^T \mathbf{H}_{:, d} = \frac{1}{N} \mathbf{1}_N^T \mathbf{H}_{:, d}$$
+   because the sum of rows of any permutation matrix is $\mathbf{1}_N$. Any subsequent MLP transformation $g(\mathbf{h}_G)$ preserves this invariance because its input is already invariant.
+
+**Expressive Tradeoffs:**
+- **Max-pooling** isolates dominant extreme features (e.g., detecting the presence of a single toxic functional group in a molecule or a single confirmed fraudulent account in a ring). However, it is completely blind to graph size, multi-node counts, and distribution density.
+- **Mean-pooling** captures proportions and statistical distributions (e.g., density of high-risk transactions), but dilutes sparse, highly localized anomalies when graphs vary in size by orders of magnitude.
+- **Sum-pooling** (Zaheer et al. DeepSets / Xu et al. GIN) preserves multiset cardinality and structural counts, which is theoretically required to match the 1-Weisfeiler-Lehman graph isomorphism test."
+
+---
+
+#### Question 3: Random Walk vs. Symmetric Normalized Laplacian
+**Interviewer:** *"Why do theoretical spectral graph theories favor $\mathbf{L}_{\text{sym}}$ while directed graph diffusion applications often prefer $\mathbf{L}_{\text{rw}}$? How do they behave when applied to message passing?"*
+
+**Candidate Model Answer:**
+"`\mathbf{L}_{\text{sym}} = \mathbf{D}^{-1/2} \mathbf{L} \mathbf{D}^{-1/2}$ is mathematically symmetric for undirected graphs. This symmetry guarantees real eigenvalues and an orthonormal basis of eigenvectors via the Spectral Theorem. This makes $\mathbf{L}_{\text{sym}}$ the standard choice for spectral convolutions, graph wavelets, and harmonic analysis.
+
+However, in message passing, $\mathbf{L}_{\text{sym}}$ aggregates features via $h_i \leftarrow \sum_{j \in \mathcal{N}(i)} \frac{1}{\sqrt{d_i d_j}} h_j$. Notice that neighbor $j$'s contribution depends on its own degree $d_j$. If neighbor $j$ is a massive hub ($d_j = 10,000$), its transmitted signal to node $i$ is attenuated by $\frac{1}{100}$.
+
+In contrast, $\mathbf{L}_{\text{rw}} = \mathbf{I} - \mathbf{D}^{-1} \mathbf{A}$ models a conservative Markov diffusion process:
+$$[\mathbf{D}^{-1} \mathbf{A} \mathbf{H}]_{i} = \frac{1}{d_i} \sum_{j \in \mathcal{N}(i)} h_j$$
+Here, node $i$ computes a pure arithmetic mean over its neighbors. Every neighbor receives an equal vote regardless of how many other connections that neighbor possesses. In directed graphs where $\mathbf{A} \neq \mathbf{A}^T$, $\mathbf{L}_{\text{sym}}$ loses its symmetry anyway, making the physical probability interpretation of $\mathbf{L}_{\text{rw}}$ (conservation of probability mass) significantly more robust for page-ranking, diffusion, and heterogeneous fraud propagation."
+
+---
+
+### Quick-Fire Interview Questions
 
 > [!interview]
 > **Why is an MLP over a flattened adjacency matrix unsuitable for graph ML?**  

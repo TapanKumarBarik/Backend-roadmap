@@ -12,6 +12,8 @@
 
 > **Prerequisites:** [Module 00: Sequence Modeling Patterns](../00-sequence-modeling-many-to-one-and-seq2seq/README.md), [Module 01: Recurrent Neural Networks & BPTT](../01-recurrent-neural-networks-and-bptt/README.md), [Track 02: Spatial Convolutions & Receptive Fields](../../02-convolutional-neural-networks-and-vision/01-stride-padding-receptive-field-and-pooling/README.md).  
 > **Estimated Reading Time:** 50-60 minutes  
+> **Hands-On Time:** 25-35 minutes  
+> **Compute Requirements:** CPU-only for small TCN walkthroughs; GPU recommended for long-sequence ($T \ge 4096$) benchmarks  
 > **Target Audience:** Systems engineers, deep learning hardware architects, real-time audio/telemetry developers, and quantitative researchers seeking an exact mathematical and systems-level mastery of parallel sequence modeling via dilated causal convolutions.
 
 This module is part of [Track 03: Recurrent Networks & Sequence Models](../README.md).
@@ -29,11 +31,35 @@ After this lecture you will be able to:
 > [!key]
 > Dilated causal 1D convolutions with residual skip connections achieve $\mathcal{O}(1)$ training parallelism, exponential receptive fields ($2^L$), and $\mathcal{O}(T)$ memory—bridging the gap between sequential RNNs and quadratic Transformers.
 
+---
+
+## How it works
+
+A Causal 1D Convolution pads `(B, C_in, T)` on the **left** by $P = (k - 1) \cdot d$, runs a 1D kernel of width $k$ and dilation $d$, and slices off the rightmost $P$ elements so output `(B, C_out, T)` at step $t$ only ever sees inputs $\le t$.
+
+```text
+Input X (1, 1, 4) ──▶ Left-Pad P=2 ──▶ (1, 1, 6) ──▶ Dilated Conv (k=2, d=2) ──▶ Output Y (1, 1, 4)
+[1, 2, 3, 4]          [0, 0, 1, 2, 3, 4]              y_t = w_0*x_{t-2} + w_1*x_t   zero future leakage
+```
+
+### Numerical Walkthrough: Causal Dilated Conv1d ($k=2, d=2$)
+
+Let $B = 1, C_{\text{in}} = 1, C_{\text{out}} = 1$, input $x = [1, 2, 3, 4]$ `(1, 1, 4)`, kernel weights $w = [0.5, 1.0]$, bias $b = 0$:
+1. **Left-padding:** $P = (k - 1) \cdot d = (2 - 1) \cdot 2 = 2 \implies x_{\text{pad}} = [0, 0, 1, 2, 3, 4]$ of shape `(1, 1, 6)`.
+2. **Slide kernel** ($y_t = 0.5 \, x_{t-2} + 1.0 \, x_t$):
+   - $t = 0$: $0.5(0) + 1.0(1) = 1.0$
+   - $t = 1$: $0.5(0) + 1.0(2) = 2.0$
+   - $t = 2$: $0.5(1) + 1.0(3) = 3.5$
+   - $t = 3$: $0.5(2) + 1.0(4) = 5.0$
+3. **Output** `Y = [1.0, 2.0, 3.5, 5.0]` of shape `(1, 1, 4)`. Every step is computed in parallel in one GPU kernel, with zero leakage from $t' > t$.
+
+**Predict before you slide:** Before exploring the interactive lab below, compare how many sequential steps a vanilla RNN needs for `T = 64` versus a TCN's $\mathcal{O}(1)$ sequential depth, and predict how vanilla RNN gradients behave across that same span.
+
 <!-- play: nn-rnn-gate-lab -->
 
 ---
 
-## Executive Overview & The Recurrent Parallelism Barrier
+## Why this matters
 
 For decades, recurrent networks (RNN, LSTM, GRU) were the undisputed standard for temporal modeling. However, recurrent architectures possess a fundamental hardware flaw: **the sequential dependency constraint**.
 
@@ -73,7 +99,7 @@ flowchart TD
 
 ---
 
-## 1. Deep Mathematical Mental Model & Architectural Mechanics
+## The mathematics behind it
 
 ### 1.1 1D Convolutions on Sequential Tensors
 
@@ -298,7 +324,7 @@ self.conv = nn.Conv1d(in_channels=3, out_channels=64, kernel_size=7, padding='sa
 
 ---
 
-## 4. Production-Grade PyTorch Implementation
+## Build it step by step
 
 ### Try It Live (Browser Python)
 
@@ -573,7 +599,7 @@ if __name__ == "__main__":
 
 ---
 
-## 5. Senior Technical Interview Questions & Model Answers
+## Interview practice
 
 ### Question 1: How do you prove mathematically that a 1D convolutional network has zero future information leakage?
 <details>
@@ -683,7 +709,7 @@ Let $T = 4096$, batch size $B = 16$, hidden dimension $H = 512$, and layers $L =
 
 ---
 
-## 6. Practical Exercises & Self-Assessment Drills
+## Check your understanding
 
 1. **Empirical Speedup Benchmark:** Train `TemporalConvolutionalNetwork` versus PyTorch's native `nn.LSTM` on sequences of length $T = 1024$ with $B = 32$. Measure time per training epoch. Observe how TCN achieves $3-5\times$ higher training throughput due to full GPU parallelization.
 2. **Stateful Streaming Inference Engine:** Implement the circular FIFO ring buffer class for `TemporalBlock`. Verify that streaming inference produces bit-for-bit identical outputs to the offline batch forward pass while executing in constant $\mathcal{O}(1)$ time per step.
@@ -711,7 +737,7 @@ Let $T = 4096$, batch size $B = 16$, hidden dimension $H = 512$, and layers $L =
 
 ---
 
-## Interview questions
+### Quick-Fire Interview Checks
 
 > [!interview]
 > How do you enforce strict causality in a PyTorch `nn.Conv1d` layer so future tokens never leak?

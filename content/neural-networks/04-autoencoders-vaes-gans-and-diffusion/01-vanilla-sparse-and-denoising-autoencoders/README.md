@@ -12,6 +12,8 @@
 
 > **Prerequisites:** [Module 00: Representation Learning, Manifolds, and Latent Spaces](../00-representation-learning-and-latent-spaces/README.md), [Track 00: Backpropagation Step-by-Step](../../00-perceptrons-mlps-and-backpropagation/06-backpropagation-step-by-step-derivation/README.md), and [Track 01: Regularization & Optimization](../../01-optimization-regularization-and-pytorch/README.md).  
 > **Estimated Reading Time:** 45 minutes  
+> **Hands-On Time:** 30-40 minutes  
+> **Compute Requirements:** CPU-only for tabular/MNIST AE walkthroughs; single GPU optional for CIFAR-scale training  
 > **Target Audience:** Senior ML Engineers, Computer Vision Architects, and Quantitative Researchers engineering feature extractors, anomaly detection engines, and self-supervised pretraining pipelines.
 >
 > [!IMPORTANT]
@@ -32,11 +34,34 @@ After this lecture you will be able to:
 > [!key]
 > Regularized autoencoders trade rigid dimensional bottlenecks for structural constraints—sparse activation firing in SAEs and score-matching manifold projection in DAEs.
 
+---
+
+## How it works
+
+A Denoising Autoencoder (DAE) takes a clean vector $\mathbf{x}$ `(B, D)`, corrupts it to $\tilde{\mathbf{x}} = \mathbf{x} + \boldsymbol{\epsilon}$ `(B, D)`, compresses it to $\mathbf{z}$ `(B, d)`, and reconstructs $\hat{\mathbf{x}}$ `(B, D)` to match the **clean** $\mathbf{x}$.
+
+```text
+Clean x (B, 4) ──▶ + Noise ε ──▶ x_tilde (B, 4) ──▶ Enc (B, 2) ──▶ Dec ──▶ x_hat (B, 4) ≈ Clean x
+```
+
+### Numerical Walkthrough: DAE Denoising & Sparse KL Penalty
+
+1. **Denoising step** ($D = 4, d = 2$):
+   - Clean input: $\mathbf{x} = [1.0, 0.0, 1.0, 0.0]$
+   - Corrupted input: $\tilde{\mathbf{x}} = [0.85, 0.12, 0.92, -0.08]$
+   - DAE output: $\hat{\mathbf{x}} = [0.97, 0.03, 0.96, 0.02]$
+   - MSE vs. clean $\mathbf{x}$: $\frac{1}{4}[(0.03)^2 + (0.03)^2 + (0.04)^2 + (0.02)^2] = 0.00095$, while the displacement $\hat{\mathbf{x}} - \tilde{\mathbf{x}} = [+0.12, -0.09, +0.04, +0.10]$ points back onto the clean manifold.
+2. **Sparse AE penalty** (target firing $\rho = 0.05$, batch average $\hat{\rho}_j = 0.40$):
+   $$\text{KL}(0.05 \| 0.40) = 0.05 \ln\frac{0.05}{0.40} + 0.95 \ln\frac{0.95}{0.60} = -0.104 + 0.437 = 0.333$$
+   Penalizing this KL term forces each hidden unit to fire on only ~5% of inputs.
+
+**Predict before you slide:** Before opening the interactive lab below, predict how increasing the regularization weight $\beta$ trades off reconstruction fidelity against latent regularization.
+
 <!-- play: nn-vae-elbo-lab -->
 
 ---
 
-## Executive Overview & Industry Context
+## Why this matters
 
 In classical unsupervised learning, autoencoders were originally viewed simply as non-linear dimension reducers: an undercomplete bottleneck forcing an information bottleneck. However, restricting capacity strictly through low latent dimensionality ($d \ll D$) introduces severe limitations:
 1. **Capacity Bottlenecks:** Many real-world problems require high representational capacity where features are not mutually orthogonal, but rather consist of an overcomplete dictionary of localized, sparse primitives (e.g., edge detectors, corner primitives, or Gabor-like filters in human primary visual cortex V1).
@@ -84,7 +109,7 @@ To resolve these limitations, modern neural architecture engineering introduces 
 
 ---
 
-## 2. Mathematical Formulations & Theoretical Foundations
+## The mathematics behind it
 
 ### 2.1 Sparse Autoencoders: The KL-Divergence Activation Penalty
 
@@ -435,7 +460,7 @@ class HardenedCompositeDAE(nn.Module):
 
 ---
 
-## 5. From-Scratch Production Implementation
+## Build it step by step
 
 ### Try It Live (Browser Python)
 
@@ -662,7 +687,7 @@ if __name__ == "__main__":
 
 ---
 
-## 6. Failure Modes, Edge Cases & Antipatterns
+## Common mistakes and debugging
 
 > [!pitfall]
 > Computing SAE batch firing rates $\hat{\rho}_j$ over tiny mini-batches yields high-variance gradient spikes and dead neurons, while training a DAE exclusively on Gaussian noise leaves it defenseless against impulsive spikes or missing-channel dropouts.
@@ -704,7 +729,7 @@ def corrupt_good(x: torch.Tensor, max_manifold_scale: float = 1.0) -> torch.Tens
 
 ---
 
-## 7. Senior Technical Interview Questions & Model Answers
+## Interview practice
 
 ### Question 1: Score Matching & Vector Fields
 **Interviewer:** *"Prove how a Denoising Autoencoder trained with squared error loss on $x \in \mathbb{R}^D$ perturbed by Gaussian noise $\mathcal{N}(0, \sigma^2 I)$ relates to the score function $\nabla_x \log p(x)$, and explain why this equivalence breaks down when using L1 reconstruction loss."*
@@ -784,7 +809,10 @@ Standard DAEs with pixel-level Gaussian noise fail on vision for two primary rea
 
 ---
 
-## 8. Practical Exercises & Verification Drills
+## Check your understanding
+
+### Mini-Project Deliverable: Denoising & Anomaly-Detection Autoencoder
+Build a standalone **Autoencoder Mini-Project** (`ae_anomaly.py`) that trains a Convolutional Denoising Autoencoder on MNIST or Fashion-MNIST (corrupted with $\sigma=0.3$ Gaussian + $15\%$ masking noise), compares reconstruction MSE against a plain undercomplete AE on clean vs. noisy inputs, and flags out-of-distribution inputs via per-sample reconstruction error ROC-AUC.
 
 ### Drill 1: Manual Calculation of Bernoulli KL Divergence
 Given a target firing rate $\rho = 0.05$:
@@ -868,7 +896,7 @@ verify_tweedie_1d()
 
 ---
 
-## Interview questions
+### Quick-Fire Interview Checks
 
 > [!interview]
 > How does an overcomplete Sparse Autoencoder ($d > D$) avoid learning the identity function?

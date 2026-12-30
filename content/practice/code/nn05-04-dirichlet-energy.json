@@ -1,0 +1,19 @@
+{
+  "title": "Graph Dirichlet Energy (Over-Smoothing Metric)",
+  "topic": "ml",
+  "difficulty": "beginner",
+  "module": "neural-networks/05-graph-neural-networks-and-vision-transformers/04-over-smoothing-heterophily-and-link-prediction/README.md",
+  "description": "Measure node feature smoothness across edges via Dirichlet energy.",
+  "statement": "Implement `dirichlet_energy(adj, features)`:\n\n- `adj`: `N x N` symmetric adjacency matrix (`adj[i][j]` is edge weight, e.g., `0` or `1`).\n- `features`: `N x F` node feature matrix.\n- Compute `0.5 * sum_{i, j} adj[i][j] * ||features[i] - features[j]||_2^2`.\n- Return the scalar energy as a `float`.\n\n**Example**\n\n```python\ndirichlet_energy([[0, 1], [1, 0]], [[1.0, 0.0], [1.0, 0.0]])   # 0.0 (fully over-smoothed)\n```",
+  "starter": "def dirichlet_energy(adj, features):\n    ...\n",
+  "tests": [
+    "assert dirichlet_energy([[0, 1], [1, 0]], [[1.0, 0.0], [1.0, 0.0]]) == 0.0",
+    "assert abs(dirichlet_energy([[0, 1], [1, 0]], [[0.0, 0.0], [3.0, 4.0]]) - 25.0) < 1e-12",
+    "assert dirichlet_energy([[0, 0], [0, 0]], [[1.0], [5.0]]) == 0.0"
+  ],
+  "hints": [
+    "The factor of `0.5` accounts for counting each undirected edge `(i, j)` and `(j, i)` twice in the double sum."
+  ],
+  "solution": "def dirichlet_energy(adj, features):\n    n = len(adj)\n    total = 0.0\n    for i in range(n):\n        for j in range(n):\n            w = float(adj[i][j])\n            if w != 0.0:\n                sq_diff = sum((float(a) - float(b)) ** 2 for a, b in zip(features[i], features[j]))\n                total += w * sq_diff\n    return 0.5 * total\n",
+  "explanation": "As GNN layers stack without residual connections, Dirichlet energy decays toward zero—meaning all connected nodes collapse to indistinguishable embeddings (over-smoothing)."
+}

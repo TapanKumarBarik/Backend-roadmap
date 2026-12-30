@@ -12,6 +12,8 @@
 
 > **Prerequisites:** [Module 00: Sequence Modeling Patterns](../00-sequence-modeling-many-to-one-and-seq2seq/README.md), [Track 00: Computation Graphs and Backpropagation](../../00-perceptrons-mlps-and-backpropagation/05-computation-graphs-and-chain-rule-by-hand/README.md), [Track 01: Vanishing & Exploding Gradients](../../01-optimization-regularization-and-pytorch/00-vanishing-exploding-gradients-and-gradient-clipping/README.md).  
 > **Estimated Reading Time:** 50-60 minutes  
+> **Hands-On Time:** 30-40 minutes  
+> **Compute Requirements:** CPU-only (NumPy analytical BPTT walkthrough runs in < 1 second)  
 > **Target Audience:** Systems engineers, quantitative ML researchers, and deep learning practitioners requiring rigorous mathematical mastery of recurrent dynamics, Jacobian spectral decay, analytical BPTT, and gradient stabilization.
 
 This module is part of [Track 03: Recurrent Networks & Sequence Models](../README.md).
@@ -29,11 +31,42 @@ After this lecture you will be able to:
 > [!key]
 > BPTT turns temporal depth into a multiplicative chain of transition Jacobians; without norm clipping, orthogonal initialization, or gated memory highways, vanilla RNN gradients either vanish or explode within 10–20 steps.
 
+---
+
+## How it works
+
+At every step $t$, a Vanilla RNN combines the current input $\mathbf{x}_t$ `(B, D)` and previous hidden state $\mathbf{h}_{t-1}$ `(B, H)` through shared weights $\mathbf{W}_{xh}$ `(D, H)` and $\mathbf{W}_{hh}$ `(H, H)` to produce $\mathbf{h}_t$ `(B, H)` and output logits $\mathbf{o}_t$ `(B, K)`.
+
+```text
+x_t (1, 2) ──▶ W_xh (2, 2) ──┐
+                             ├──▶ + b_h ──▶ tanh ──▶ h_t (1, 2) ──▶ W_hy (2, 1) ──▶ o_t (1, 1)
+h_{t-1} (1, 2) ▶ W_hh (2, 2) ┘
+```
+
+### Numerical Walkthrough: 2-Step Vanilla RNN Hand Trace
+
+Let $D = 2, H = 2$, $\mathbf{h}_0 = [0.0, 0.0]$, $\mathbf{b}_h = [0.0, 0.0]$, and:
+- $\mathbf{W}_{xh} = \begin{bmatrix} 0.5 & 0.0 \\ 0.0 & 0.5 \end{bmatrix}$, $\mathbf{W}_{hh} = \begin{bmatrix} 0.8 & 0.2 \\ -0.2 & 0.8 \end{bmatrix}$
+- Inputs: $\mathbf{x}_1 = [1.0, 0.0]$, $\mathbf{x}_2 = [0.0, 1.0]$
+
+1. **Step $t = 1$:**
+   - Pre-activation: $\mathbf{a}_1 = \mathbf{W}_{hh}\mathbf{h}_0 + \mathbf{W}_{xh}\mathbf{x}_1 = [0, 0] + [0.5, 0.0] = [0.5, 0.0]$
+   - Hidden state: $\mathbf{h}_1 = \tanh([0.5, 0.0]) = [0.4621, 0.0000]$
+2. **Step $t = 2$:**
+   - Recurrent term: $\mathbf{W}_{hh}\mathbf{h}_1 = [0.8(0.4621) + 0, -0.2(0.4621) + 0] = [0.3697, -0.0924]$
+   - Input term: $\mathbf{W}_{xh}\mathbf{x}_2 = [0.0, 0.5]$
+   - Pre-activation: $\mathbf{a}_2 = [0.3697, 0.4076]$
+   - Hidden state: $\mathbf{h}_2 = \tanh([0.3697, 0.4076]) = [0.3537, 0.3864]$
+3. **Backward Jacobian factor** from $t=2$ to $t=1$:
+   - $\text{diag}(1 - \mathbf{h}_2^2) = \text{diag}(0.8749, 0.8507) < 1$. Multiplying this factor across 30 steps shrinks the gradient exponentially toward zero unless $\|\mathbf{W}_{hh}\|_2$ compensates.
+
+**Predict before you slide:** Before adjusting the interactive lab below, predict what happens to the gradient norm at step $t=1$ when the recurrent weight $w_{hh} = 0.7$ vs. $w_{hh} = 1.3$ over $T = 40$ steps.
+
 <!-- play: nn-rnn-gate-lab -->
 
 ---
 
-## Executive Overview & Theoretical Setting
+## Why this matters
 
 Feedforward neural networks are acyclic graphs where activations flow strictly from input to output: $\mathbf{x} \to \mathbf{h}^{(1)} \to \dots \to \mathbf{h}^{(L)} \to \hat{\mathbf{y}}$. While computationally predictable, feedforward models have no internal memory; processing a sequence requires either feeding a wide concatenated window or re-evaluating the model from scratch at every step.
 
@@ -56,7 +89,7 @@ As the temporal depth $T$ increases, computing parameter gradients involves comp
 
 ---
 
-## 1. Deep Mathematical Mental Model: Vanilla RNN Dynamics
+## The mathematics behind it
 
 ### 1.1 The State Transition Formulation
 
@@ -326,7 +359,7 @@ Three catastrophic bugs combined to cause the crash:
 
 ---
 
-## 6. Complete Vanilla RNN & Analytical BPTT from Scratch in NumPy
+## Build it step by step
 
 ### Try It Live (Browser Python)
 
@@ -656,7 +689,7 @@ if __name__ == "__main__":
 
 ---
 
-## 7. Senior Technical Interview Questions & Model Answers
+## Interview practice
 
 ### Question 1: What is the exact mathematical distinction between the spectral norm $\|\mathbf{W}_{hh}\|_2$ and the spectral radius $\rho(\mathbf{W}_{hh})$? Under what conditions can an RNN explode even if $\rho(\mathbf{W}_{hh}) < 1$?
 <details>
@@ -759,7 +792,7 @@ Let $T$ be sequence length, $B$ batch size, and $H$ hidden size.
 
 ---
 
-## 8. Practical Exercises & Self-Assessment Drills
+## Check your understanding
 
 1. **Spectral Radius Stabilization:** Modify the NumPy implementation to evaluate eigenvalues of $\mathbf{W}_{hh}$ at each epoch. Implement a projection step that rescales $\mathbf{W}_{hh} \leftarrow \frac{\mathbf{W}_{hh}}{\rho(\mathbf{W}_{hh})}$ if $\rho(\mathbf{W}_{hh}) > 1.05$.
 2. **Empirical Gradient Decay Measurement:** Run the NumPy RNN on sequences of length $T=50$. Log the gradient norm $\left\| \frac{\partial \mathcal{L}_T}{\partial \mathbf{h}_t} \right\|$ as a function of the backward temporal distance $\tau = T - t$. Plot the curve on a semi-log scale and verify that it decays exponentially with slope $\ln(\gamma \rho(\mathbf{W}_{hh}))$.
@@ -788,7 +821,7 @@ Let $T$ be sequence length, $B$ batch size, and $H$ hidden size.
 
 ---
 
-## Interview questions
+### Quick-Fire Interview Checks
 
 > [!interview]
 > Why do Vanilla RNNs struggle to learn dependencies spanning more than 15–20 time steps?

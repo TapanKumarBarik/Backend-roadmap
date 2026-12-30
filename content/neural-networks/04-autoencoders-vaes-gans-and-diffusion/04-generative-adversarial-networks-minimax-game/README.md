@@ -12,6 +12,8 @@
 
 > **Prerequisites:** [Module 00: Representation Learning & Latent Spaces](../00-representation-learning-and-latent-spaces/README.md), [Module 02: Variational Autoencoders & ELBO](../02-variational-autoencoders-elbo-and-reparameterization/README.md), and [Track 00: Loss Functions & Cross-Entropy](../../00-perceptrons-mlps-and-backpropagation/04-loss-functions-mse-bce-softmax-cross-entropy/README.md).  
 > **Estimated Reading Time:** 45 minutes  
+> **Hands-On Time:** 30-40 minutes  
+> **Compute Requirements:** CPU-only for 2D toy GANs; single GPU recommended for image GANs  
 > **Target Audience:** Staff ML Engineers, Generative AI Architects, and Optimization Researchers designing non-cooperative games, adversarial objectives, and high-fidelity generative pipelines.
 >
 > [!IMPORTANT]
@@ -32,11 +34,33 @@ After this lecture you will be able to:
 > [!key]
 > Under an optimal discriminator, the GAN minimax game minimizes the Jensen-Shannon divergence between real and generated distributions, while the non-saturating loss keeps generator gradients alive early in training.
 
-<!-- play: nn-vae-elbo-lab -->
+---
+
+## How it works
+
+A GAN trains two networks in alternating steps: the Discriminator $D$ `(B, D_x) -> (B, 1)` maximizes real vs. fake separation while holding $G$ fixed (`fake.detach()`), and then the Generator $G$ `(B, d_z) -> (B, D_x)` updates to push $D(G(z))$ toward $1.0$.
+
+```text
+Step 1 (D-step): real x (B, D_x) & fake G(z).detach() ──▶ D ──▶ max log D(x) + log(1 - D(G(z)))
+Step 2 (G-step): noise z (B, d_z) ──▶ G ──▶ G(z) ──▶ D (frozen) ──▶ min -log D(G(z))
+```
+
+### Numerical Walkthrough: Separate G/D Steps & Mode Collapse
+
+Suppose $B = 2$ and $D$ outputs probabilities $D(x_{\text{real}}) = [0.90, 0.80]$ and $D(G(z)) = [0.10, 0.20]$:
+1. **Separate D-step** (with `G(z).detach()` so $G$'s weights are untouched):
+   $$\mathcal{L}_D = -\frac{1}{2}\big[\ln(0.90) + \ln(0.80) + \ln(1 - 0.10) + \ln(1 - 0.20)\big] = -\frac{1}{2}(-0.105 - 0.223 - 0.105 - 0.223) = 0.328$$
+2. **Separate G-step** (non-saturating loss, holding $D$'s weights fixed):
+   $$\mathcal{L}_G = -\frac{1}{2}\big[\ln(0.10) + \ln(0.20)\big] = -\frac{1}{2}(-2.303 - 1.609) = 1.956$$
+   Notice why **separate steps** matter: if you forget `.detach()` in Step 1, $D$ and $G$ fight inside one backward pass; if $G$ discovers one mode (e.g., digit `"1"`) that scores $D(G(z)) \approx 0.5$ and ignores all other digits, **mode collapse** occurs—high sample sharpness with near-zero diversity.
+
+**Predict before you slide:** Before opening the interactive lab below, predict how discriminator saturation ($D(G(z)) \to 0$) affects minimax generator gradients compared to non-saturating loss or Wasserstein distance.
+
+<!-- play: nn-diffusion-gan-lab -->
 
 ---
 
-## Executive Overview & Industry Context
+## Why this matters
 
 Prior to 2014, generative models relied almost exclusively on explicit likelihood formulations (e.g., PixelCNNs, Boltzmann machines, VAEs). However, evaluating or optimizing exact likelihoods on high-dimensional natural imagery suffers from fundamental drawbacks:
 1. **Intractable Partition Functions:** In undirected models like Markov Random Fields or Deep Boltzmann Machines, the normalizing constant $Z = \int \tilde{p}(x) dx$ requires expensive Markov Chain Monte Carlo (MCMC) sampling.
@@ -79,7 +103,7 @@ $$V(D, G) = \mathbb{E}_{x \sim p_{\text{data}}(x)} [\log D(x)] + \mathbb{E}_{z \
 
 ---
 
-## 2. Mathematical Formulations & Theoretical Foundations
+## The mathematics behind it
 
 ### 2.1 Derivation of the Optimal Discriminator $D^*(x)$
 
@@ -426,7 +450,7 @@ The contrast between the two formulations is summarized in the payoff structure:
 
 ---
 
-## 5. From-Scratch Production Implementation
+## Build it step by step
 
 ### Try It Live (Browser Python)
 
@@ -619,7 +643,7 @@ if __name__ == "__main__":
 
 ---
 
-## 6. Failure Modes, Edge Cases & Antipatterns
+## Common mistakes and debugging
 
 > [!pitfall]
 > Training the Generator with $\min_G \log(1 - D(G(z)))$ causes gradient starvation whenever $D$ quickly separates real from fake samples ($D(G(z)) \to 0$), freezing generator updates across entire GPU clusters.
@@ -654,7 +678,7 @@ loss_d = bce_logits(real_logits, torch.full((B, 1), 0.9)) + \
 
 ---
 
-## 7. Senior Technical Interview Questions & Model Answers
+## Interview practice
 
 ### Question 1: Mathematical Foundations of the Optimal Discriminator
 **Interviewer:** *"Prove that for any fixed generator $G$, the optimal discriminator $D^*$ that maximizes $V(D, G)$ is given by $D^*(x) = \frac{p_{\text{data}}(x)}{p_{\text{data}}(x) + p_g(x)}$, and show that the value of the game at this optimal point is $V(D^*, G) = -\log(4) + 2 D_{\text{JS}}(p_{\text{data}} \,\|\, p_g)$."*
@@ -752,7 +776,7 @@ If $P$ and $Q$ are two probability distributions whose supports $\text{supp}(P)$
 
 ---
 
-## 8. Practical Exercises & Verification Drills
+## Check your understanding
 
 ### Drill 1: Manual Calculation of Optimal Discriminator Score
 At a point $x_0$ in feature space, the real data density is $p_{\text{data}}(x_0) = 0.8$ and the generator's density is $p_g(x_0) = 0.2$.
@@ -829,7 +853,7 @@ verify_non_saturating_logit_grad()
 
 ---
 
-## Interview questions
+### Quick-Fire Interview Checks
 
 > [!interview]
 > Derive the optimal discriminator $D^*(x)$ for a fixed generator $G$, and show what $V(D^*, G)$ reduces to.

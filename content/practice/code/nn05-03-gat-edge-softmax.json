@@ -1,0 +1,20 @@
+{
+  "title": "GAT Neighborhood Edge Attention Softmax",
+  "topic": "ml",
+  "difficulty": "intermediate",
+  "module": "neural-networks/05-graph-neural-networks-and-vision-transformers/03-graph-attention-networks-gat/README.md",
+  "description": "Compute per-target-node softmax over incoming edge attention logits in a sparse edge list.",
+  "statement": "Implement `edge_softmax(num_nodes, edges, logits)`:\n\n- `num_nodes`: integer `N >= 1`.\n- `edges`: list of `(src, dst)` integer pairs.\n- `logits`: list of raw float attention scores `e_{src, dst}`, same length as `edges`.\n- Group edges by their destination node `dst`, apply numerically stable softmax over all incoming edges to `dst`, and return a list of attention weights `alpha` aligned with `edges`.\n\n**Example**\n\n```python\nedge_softmax(2, [(0, 1), (1, 1), (1, 0)], [0.0, 0.0, 5.0])   # [0.5, 0.5, 1.0]\n```",
+  "starter": "import math\n\n\ndef edge_softmax(num_nodes, edges, logits):\n    ...\n",
+  "tests": [
+    "assert edge_softmax(2, [(0, 1), (1, 1), (1, 0)], [0.0, 0.0, 5.0]) == [0.5, 0.5, 1.0]",
+    "w = edge_softmax(3, [(0, 2), (1, 2)], [1000.0, 1000.0])\nassert abs(w[0] - 0.5) < 1e-12 and abs(w[1] - 0.5) < 1e-12",
+    "assert edge_softmax(2, [], []) == []"
+  ],
+  "hints": [
+    "First find `max_logit[dst]` for each destination node `dst`.",
+    "Then compute `exp(logit - max_logit[dst])` and sum per `dst`, then divide each edge's exp by `sum_exp[dst]`."
+  ],
+  "solution": "import math\n\n\ndef edge_softmax(num_nodes, edges, logits):\n    if not edges:\n        return []\n    max_by_dst = [float(\"-inf\")] * num_nodes\n    for (_, dst), val in zip(edges, logits):\n        if val > max_by_dst[dst]:\n            max_by_dst[dst] = val\n    exps = [math.exp(val - max_by_dst[dst]) for (_, dst), val in zip(edges, logits)]\n    sums = [0.0] * num_nodes\n    for (_, dst), e in zip(edges, exps):\n        sums[dst] += e\n    return [e / sums[dst] for (_, dst), e in zip(edges, exps)]\n",
+  "explanation": "Unlike GCN's fixed degree-based weights, Graph Attention Networks (GAT) learn data-dependent edge weights normalized over each node's incoming neighborhood."
+}

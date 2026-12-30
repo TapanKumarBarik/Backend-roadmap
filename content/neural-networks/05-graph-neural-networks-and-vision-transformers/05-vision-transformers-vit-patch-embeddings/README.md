@@ -1,7 +1,7 @@
 # Vision Transformers (ViT): Patch Embeddings and Self-Attention
 
 <!-- hero: hld -->
-**Track 05: Graph Neural Networks & Vision Transformers · Lesson 6 of 9** · Prerequisites: Track 02 (CNNs & Vision) and Track 03 (Attention Mechanisms & Transformers)
+**Track 05 · Part B (Vision Transformers & Multimodal Learning) · Lesson 6 of 9** · Prerequisites: Track 02 (CNNs & Vision) and Track 03 (Attention Mechanisms & Transformers)
 
 > [!sixty]
 > 1. **ViT treats an image as a sequence of $P \times P$ patches.** A $224 \times 224$ RGB image with $P=16$ becomes $N = 196$ flattened patches of dim $768$, projected in one fused `Conv2d(3, D, kernel_size=P, stride=P)`.
@@ -10,7 +10,7 @@
 > 4. **ViTs trade CNN inductive bias for global Layer-1 receptive fields.** Lacking built-in translation equivariance and 2D locality, ViTs need larger pretraining datasets or strong augmentation—but scale better with data.
 > 5. **Resolution fine-tuning requires 2D bicubic positional interpolation.** Detach the `[CLS]` token first, reshape the $N$ patch embeddings into a 2D grid $(H_p, W_p)$, and bicubically interpolate to the new grid.
 > **Prerequisites:** [Track 02: Convolutional Neural Networks & Vision](../../02-convolutional-neural-networks-and-vision/README.md), [Track 03: Attention Mechanisms and Transformers](../../03-recurrent-networks-and-sequence-models/README.md).  
-> **Estimated Reading Time:** 50-60 minutes  
+> **Estimated Time:** 30–35 min reading · 20 min hands-on | **Hardware:** CPU-only for patchification and small-batch ViT forward passes; CUDA GPU recommended for full 224×224 training  
 > **Target Audience:** Principal Computer Vision Engineers, Autonomous Perception Architects, and Deep Learning Infrastructure Engineers scaling visual foundation backbones.
 
 This module is part of [Track 05: Graph Neural Networks & Vision Transformers](../README.md).
@@ -30,9 +30,7 @@ After this lecture you will be able to:
 > [!key]
 > By flattening $P \times P$ patches into tokens and adding 2D positional embeddings, ViT replaces local convolutional inductive bias with global all-to-all self-attention from Layer 1.
 
-<!-- play: nn-gnn-vit-lab -->
-
-## Executive Overview & Industry Context
+## Why this matters
 
 > [!model]
 > Think of **ViT vs. a CNN** like **reading a whole storyboard grid on a wall vs. scanning with a magnifying glass**: a CNN slides a $3 \times 3$ magnifying glass locally and only sees the full scene after many layers, whereas ViT cuts the image into $16 \times 16$ puzzle tiles, numbers their positions, and lets every tile talk directly to every other tile in Layer 1.
@@ -61,6 +59,26 @@ Patchified Self-Attention (ViT-Base 16x16 Formulation):
 ViT solved this via **Patchification**: the image is sliced into non-overlapping $16 \times 16$ spatial patches, flattened into 1D vectors, and projected linearly into an embedding space $\mathbb{R}^D$. With $N = 196$ tokens, standard multi-head self-attention executes at blistering hardware throughput on modern GPUs.
 
 Today, Vision Transformers and their hierarchical descendants (Swin, EVA, DINOv2) form the visual backbones of modern multi-modal foundational systems: CLIP, GPT-4V, Autonomous Driving Perception, and Medical Imaging Diagnostics.
+
+## How it works
+
+Trace one ViT-Base patch-embedding and attention pass on a single $224 \times 224$ RGB image with patch size $P = 16$ and hidden dimension $D = 768$:
+
+```text
+Image: (1, 3, 224, 224)
+  ──[ Conv2d(3, 768, k=16, s=16) ]──▶ (1, 768, 14, 14)
+  ──[ Flatten + Transpose ]─────────▶ Patches: (1, 196, 768)
+  ──[ Prepend [CLS] + E_pos ]───────▶ Z_0: (1, 197, 768)
+  ──[ Pre-LN MHSA (197 x 197 attn) ]▶ Z_L: (1, 197, 768) ──[ Slice z_L[:, 0] ]──▶ Logits: (1, C)
+```
+
+1. **Patch count:** $N = \frac{224}{16} \times \frac{224}{16} = 14 \times 14 = 196$ patches, each with $16 \times 16 \times 3 = 768$ raw pixel values.
+2. **Sequence length with `[CLS]`:** $196 + 1 = 197$ tokens, giving a $197 \times 197 = 38{,}809$-entry attention matrix per head ($155.2\text{ KB}$ in FP32 vs. $10.07\text{ GB}$ for pixel-level attention).
+3. **Halving patch size ($P=16 \to P=8$):** Patch count quadruples to $N = 28 \times 28 = 784$, and self-attention memory/FLOPs jump by $4^2 = 16\times$!
+
+**Predict before you slide:** In the lab below, halve the patch size $P$ and predict how fast the attention matrix token count $N^2$ grows before you move the slider.
+
+<!-- play: nn-gnn-vit-lab -->
 
 ---
 
@@ -356,7 +374,7 @@ sequenceDiagram
 
 ---
 
-## 6. Mathematical Mental Model & High-Performance Implementation
+## Build it step by step
 
 Below is a complete, production-grade PyTorch implementation of the Vision Transformer (ViT-B/16 architecture) from scratch. It includes:
 1. Both `Conv2d` and `unfold/Linear` patch projection engines.
@@ -708,7 +726,7 @@ if __name__ == "__main__":
 
 ---
 
-## 7. Failure Modes, Edge Cases & Antipatterns
+## Common mistakes and debugging
 
 > [!pitfall]
 > **Halving patch size $P$ silently multiplies attention cost by $16\times$, and interpolating positional embeddings without detaching `[CLS]` corrupts the 2D spatial grid.** Decreasing $P$ from $16$ to $8$ quadruples $N$ ($4\times$) and explodes $\mathcal{O}(N^2)$ attention FLOPs/memory by $16\times$; meanwhile, reshaping $N+1$ tokens (with `[CLS]`) into a 2D grid fails or scrambles spatial coordinates.
@@ -731,67 +749,9 @@ if __name__ == "__main__":
 
 ---
 
-## 8. Senior Technical Interview Drills
+## Check your understanding
 
-### Question 1: ViT vs. CNN Inductive Biases
-**Interviewer:** *"If you have a dataset of only 5,000 labeled industrial defect images, would you select a ResNet-50 or a ViT-Base to train from scratch? What if you are allowed to use foundation model pretraining?"*
-
-**Candidate Model Answer:**
-"**1. Training From Scratch (5,000 Images):**
-I would unequivocally select **ResNet-50**. 
-- With only 5,000 samples, the hypothesis space must be strictly constrained. CNNs possess strong hard-coded inductive biases: **spatial locality** (pixels nearby are correlated) and **translation equivariance** (a defect is a defect regardless of coordinate offset). 
-- ViT has virtually zero inductive bias: it must learn the concepts of edges, 2D proximity, and translation invariance purely from data. On 5,000 samples, ViT will severely overfit the position embeddings and patch token interactions, yielding poor test generalization.
-
-**2. With Foundation Model Pretraining (e.g., ImageNet-21k, DINOv2, CLIP):**
-I would select the **Vision Transformer (ViT-Base)**.
-- Foundation ViTs pretrained on hundreds of millions of images have already learned rich, universal spatial representations and attention filters that surpass CNN receptive fields.
-- Fine-tuning a pretrained ViT via parameter-efficient fine-tuning (LoRA or linear probing on the `[CLS]` token) leverages the superior representational capacity and global context of ViT, routinely outperforming fine-tuned CNNs on industrial defect detection."
-
----
-
-### Question 2: Why [CLS] Token Instead of Global Average Pooling?
-**Interviewer:** *"In ViT, why did the authors use a prepended learnable `[CLS]` token instead of simply taking the average over all output patch tokens (Global Average Pooling)? Can GAP be used in ViT?"*
-
-**Candidate Model Answer:**
-"**1. Historical & Architectural Motivation:**  
-The authors intentionally adhered as strictly as possible to the standard BERT NLP Transformer architecture to prove that standard language models can process vision without domain-specific engineering. BERT used a prepended `[CLS]` token; hence ViT adopted it directly.
-
-**2. Can Global Average Pooling (GAP) be used?**  
-Yes. In fact, subsequent empirical studies (including the original ViT paper's appendix and DeiT) showed that **Global Average Pooling** over the final spatial patch tokens:
-$$\mathbf{h}_{\text{GAP}} = \frac{1}{N} \sum_{i=1}^N \mathbf{z}_L^i$$
-performs on par with, and sometimes slightly outperforms ($+0.2\%$ to $+0.4\%$), the `[CLS]` token when hyperparameters are properly tuned.
-
-**3. Expressive Differences:**
-- The `[CLS]` token acts as a dedicated, unconstrained global information aggregator that does not have to represent any physical spatial patch.
-- However, if the learning rate or weight decay is suboptimally tuned, the `[CLS]` token can become an information bottleneck. Global Average Pooling forces every patch representation to remain semantically informative, which is why modern vision backbones (like Swin and DINOv2) often support both or favor GAP."
-
----
-
-### Question 3: Computational Complexity of Patch Size
-**Interviewer:** *"Derive the FLOPs and memory scaling of ViT self-attention as a function of image resolution $H, W$ and patch size $P$. What happens to compute and memory if you decrease patch size from $P = 16$ to $P = 8$?"*
-
-**Candidate Model Answer:**
-"**1. Number of Tokens $N$:**
-$$N = \frac{H \cdot W}{P^2}$$
-
-**2. Self-Attention Operations:**
-For hidden dimension $D$:
-- Q, K, V projections: $3 \times N \times D^2 = \mathcal{O}\left( \frac{HW}{P^2} D^2 \right)$
-- Attention matrix computation ($\mathbf{Q} \mathbf{K}^T$): $N^2 \times D = \left( \frac{HW}{P^2} \right)^2 D = \mathcal{O}\left( \frac{H^2 W^2}{P^4} D \right)$
-- Softmax and Value multiplication ($\mathbf{A} \mathbf{V}$): $\mathcal{O}\left( \frac{H^2 W^2}{P^4} D \right)$
-- Output projection: $\mathcal{O}\left( \frac{HW}{P^2} D^2 \right)$
-
-**3. Impact of Halving Patch Size ($P = 16 \to P = 8$):**
-- Patch count $N$ increases by a factor of:
-  $$\frac{N_{\text{new}}}{N_{\text{old}}} = \frac{P_{\text{old}}^2}{P_{\text{new}}^2} = \left(\frac{16}{8}\right)^2 = \mathbf{4\times}$$
-- Linear projection FLOPs scale by $4\times$.
-- Attention matrix size and quadratic attention FLOPs scale by:
-  $$\left(\frac{P_{\text{old}}}{P_{\text{new}}}\right)^4 = 2^4 = \mathbf{16\times}!$$
-Halving the patch size quadruples token count and increases attention memory and FLOPs by **16-fold**. This captures finer spatial detail (e.g., small defect detection), but demands massive GPU VRAM."
-
----
-
-## 9. Practical Exercises & Self-Assessment Drills
+### Practical Exercises & Self-Assessment Drills
 
 ### Drill 1: Manual Calculation of ViT Token Dimensions
 Consider an RGB image of resolution $H = 224, W = 224, C = 3$.
@@ -860,7 +820,69 @@ print(f"CLS attention weights: {[round(a, 4) for a in attn]}, CLS out: {[round(v
 
 ---
 
-## Interview questions
+## Interview practice
+
+### Scenario Drills
+
+### Question 1: ViT vs. CNN Inductive Biases
+**Interviewer:** *"If you have a dataset of only 5,000 labeled industrial defect images, would you select a ResNet-50 or a ViT-Base to train from scratch? What if you are allowed to use foundation model pretraining?"*
+
+**Candidate Model Answer:**
+"**1. Training From Scratch (5,000 Images):**
+I would unequivocally select **ResNet-50**. 
+- With only 5,000 samples, the hypothesis space must be strictly constrained. CNNs possess strong hard-coded inductive biases: **spatial locality** (pixels nearby are correlated) and **translation equivariance** (a defect is a defect regardless of coordinate offset). 
+- ViT has virtually zero inductive bias: it must learn the concepts of edges, 2D proximity, and translation invariance purely from data. On 5,000 samples, ViT will severely overfit the position embeddings and patch token interactions, yielding poor test generalization.
+
+**2. With Foundation Model Pretraining (e.g., ImageNet-21k, DINOv2, CLIP):**
+I would select the **Vision Transformer (ViT-Base)**.
+- Foundation ViTs pretrained on hundreds of millions of images have already learned rich, universal spatial representations and attention filters that surpass CNN receptive fields.
+- Fine-tuning a pretrained ViT via parameter-efficient fine-tuning (LoRA or linear probing on the `[CLS]` token) leverages the superior representational capacity and global context of ViT, routinely outperforming fine-tuned CNNs on industrial defect detection."
+
+---
+
+### Question 2: Why [CLS] Token Instead of Global Average Pooling?
+**Interviewer:** *"In ViT, why did the authors use a prepended learnable `[CLS]` token instead of simply taking the average over all output patch tokens (Global Average Pooling)? Can GAP be used in ViT?"*
+
+**Candidate Model Answer:**
+"**1. Historical & Architectural Motivation:**  
+The authors intentionally adhered as strictly as possible to the standard BERT NLP Transformer architecture to prove that standard language models can process vision without domain-specific engineering. BERT used a prepended `[CLS]` token; hence ViT adopted it directly.
+
+**2. Can Global Average Pooling (GAP) be used?**  
+Yes. In fact, subsequent empirical studies (including the original ViT paper's appendix and DeiT) showed that **Global Average Pooling** over the final spatial patch tokens:
+$$\mathbf{h}_{\text{GAP}} = \frac{1}{N} \sum_{i=1}^N \mathbf{z}_L^i$$
+performs on par with, and sometimes slightly outperforms ($+0.2\%$ to $+0.4\%$), the `[CLS]` token when hyperparameters are properly tuned.
+
+**3. Expressive Differences:**
+- The `[CLS]` token acts as a dedicated, unconstrained global information aggregator that does not have to represent any physical spatial patch.
+- However, if the learning rate or weight decay is suboptimally tuned, the `[CLS]` token can become an information bottleneck. Global Average Pooling forces every patch representation to remain semantically informative, which is why modern vision backbones (like Swin and DINOv2) often support both or favor GAP."
+
+---
+
+### Question 3: Computational Complexity of Patch Size
+**Interviewer:** *"Derive the FLOPs and memory scaling of ViT self-attention as a function of image resolution $H, W$ and patch size $P$. What happens to compute and memory if you decrease patch size from $P = 16$ to $P = 8$?"*
+
+**Candidate Model Answer:**
+"**1. Number of Tokens $N$:**
+$$N = \frac{H \cdot W}{P^2}$$
+
+**2. Self-Attention Operations:**
+For hidden dimension $D$:
+- Q, K, V projections: $3 \times N \times D^2 = \mathcal{O}\left( \frac{HW}{P^2} D^2 \right)$
+- Attention matrix computation ($\mathbf{Q} \mathbf{K}^T$): $N^2 \times D = \left( \frac{HW}{P^2} \right)^2 D = \mathcal{O}\left( \frac{H^2 W^2}{P^4} D \right)$
+- Softmax and Value multiplication ($\mathbf{A} \mathbf{V}$): $\mathcal{O}\left( \frac{H^2 W^2}{P^4} D \right)$
+- Output projection: $\mathcal{O}\left( \frac{HW}{P^2} D^2 \right)$
+
+**3. Impact of Halving Patch Size ($P = 16 \to P = 8$):**
+- Patch count $N$ increases by a factor of:
+  $$\frac{N_{\text{new}}}{N_{\text{old}}} = \frac{P_{\text{old}}^2}{P_{\text{new}}^2} = \left(\frac{16}{8}\right)^2 = \mathbf{4\times}$$
+- Linear projection FLOPs scale by $4\times$.
+- Attention matrix size and quadratic attention FLOPs scale by:
+  $$\left(\frac{P_{\text{old}}}{P_{\text{new}}}\right)^4 = 2^4 = \mathbf{16\times}!$$
+Halving the patch size quadruples token count and increases attention memory and FLOPs by **16-fold**. This captures finer spatial detail (e.g., small defect detection), but demands massive GPU VRAM."
+
+---
+
+### Quick-Fire Interview Questions
 
 > [!interview]
 > **Why does a ViT typically lose to a ResNet when trained from scratch on a small dataset (e.g., 10k images), and how does it win at scale?**  

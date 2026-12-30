@@ -12,6 +12,8 @@
 
 > **Prerequisites:** [All Previous Modules in Track 04 (Modules 00 - 08)](../README.md).  
 > **Estimated Reading Time:** 55 minutes  
+> **Hands-On Time:** 60-90 minutes  
+> **Compute Requirements:** CPU-only for smoke tests & SLERP checks; single GPU recommended for full MNIST/CIFAR-10 training  
 > **Target Audience:** Principal Systems Engineers, Chief AI Architects, and Senior Applied Scientists architecting end-to-end unsupervised representation pipelines, artifact restoration systems, and variational generative backbones.
 >
 > [!IMPORTANT]
@@ -32,11 +34,34 @@ After this lecture you will be able to:
 > [!key]
 > A production generative pipeline pairs composite-noise denoising and cyclical $\beta$-VAE annealing with numerical clamping, `channels_last` memory layouts, and SLERP geometry checks.
 
+---
+
+## How it works
+
+This capstone builds two complementary models: a **Convolutional Denoising Autoencoder (CDAE)** `(B, 1, 28, 28) -> (B, d) -> (B, 1, 28, 28)` trained under composite noise, and a **$\beta$-VAE** `(B, 1, 28, 28) -> (μ, log σ²) -> z (B, d) -> (B, 1, 28, 28)` trained with cyclical KL annealing and interpolated via SLERP.
+
+```text
+CDAE:  x_clean + Composite Noise ──▶ ConvEnc (channels_last) ──▶ z (B, d) ──▶ ConvDec ──▶ x_restored
+β-VAE: x_clean ──▶ Enc ──▶ μ, clamp(log σ²) ──▶ z = μ + σ⊙ε ──▶ Dec ──▶ x_hat (SLERP along √d sphere)
+```
+
+### Numerical Walkthrough: LERP vs. SLERP on a $d = 64$ Hypersphere
+
+In $d = 64$ dimensions, samples from $\mathcal{N}(0, I_{64})$ concentrate on a thin shell of radius $R = \sqrt{64} = 8.0$. Suppose $\mathbf{z}_1, \mathbf{z}_2$ are two orthogonal latent codes with $\|\mathbf{z}_1\|_2 = \|\mathbf{z}_2\|_2 = 8.0$:
+1. **Naive Linear Interpolation (LERP) at $t = 0.5$:**
+   $$\|0.5 \mathbf{z}_1 + 0.5 \mathbf{z}_2\|_2 = \sqrt{(0.5 \cdot 8)^2 + (0.5 \cdot 8)^2} = \sqrt{32} \approx 5.657$$
+   The norm drops by **29.3%** into the empty low-density interior of the Gaussian ball, producing washed-out midpoints.
+2. **Spherical Linear Interpolation (SLERP) at $t = 0.5$** ($\omega = \pi/2$):
+   $$\mathbf{z}_{\text{slerp}}(0.5) = \frac{\sin(\pi/4)}{\sin(\pi/2)}\mathbf{z}_1 + \frac{\sin(\pi/4)}{\sin(\pi/2)}\mathbf{z}_2 = 0.7071(\mathbf{z}_1 + \mathbf{z}_2), \quad \|\mathbf{z}_{\text{slerp}}(0.5)\|_2 = 8.000$$
+   SLERP stays strictly on the $R = 8.0$ high-density shell at every step.
+
+**Predict before you slide:** Before opening the interactive lab below, predict how cyclical $\beta$ annealing avoids posterior collapse compared to fixing $\beta = 4.0$ from step 0.
+
 <!-- play: nn-vae-elbo-lab -->
 
 ---
 
-## Executive Overview & Industry Context
+## Why this matters
 
 Throughout Track 04, we have traversed the mathematical and architectural trajectory of deep generative models:
 - **Module 00:** Established the Manifold Hypothesis and Information Bottleneck theory.
@@ -92,7 +117,7 @@ In this capstone, we synthesize these theoretical foundations into two hardened,
 
 ---
 
-## 2. Mathematical Formulations & Theoretical Foundations
+## The mathematics behind it
 
 ### 2.1 The Convolutional Denoising Autoencoder Formulation
 
@@ -298,7 +323,7 @@ To maximize throughput in this capstone, all models support:
 
 ---
 
-## 5. From-Scratch Production Implementation
+## Build it step by step
 
 ### Try It Live (Browser Python)
 
@@ -751,7 +776,7 @@ if __name__ == "__main__":
 
 ---
 
-## 6. Failure Modes, Edge Cases & Antipatterns
+## Common mistakes and debugging
 
 > [!pitfall]
 > Calling `torch.acos(dot)` in SLERP without clamping `dot` to `[-1.0 + 1e-7, 1.0 - 1e-7]` produces `NaN` when two latent vectors are nearly collinear, and running KL divergence in FP16 without `log_var` clamping causes `exp()` overflow.
@@ -790,7 +815,7 @@ assert active_count >= min_required_dims, f"Posterior collapse! Active units: {a
 
 ---
 
-## 7. Senior Technical Interview Questions & Model Answers
+## Interview practice
 
 ### Question 1: Architectural Selection Matrix for Generative Paradigms
 **Interviewer:** *"Construct an architectural comparison matrix across Autoencoders, VAEs, GANs, and Diffusion Models evaluating Inference Latency, Training Stability, Sample Diversity, and High-Frequency Fidelity. Recommend which model to deploy for a real-time (\$50\text{ms}$ SLA) edge video call background generator versus an offline medical dataset synthesis pipeline."*
@@ -896,7 +921,7 @@ A representation is **disentangled** if individual latent dimensions $z_j$ corre
 
 ---
 
-## 8. Practical Exercises & Verification Drills
+## Check your understanding
 
 ### Drill 1: Manual Calculation of Gaussian Annulus Radius
 For latent dimensions $d = 16, 64, 256$:
@@ -959,6 +984,26 @@ def verify_slerp_norm():
 verify_slerp_norm()
 ```
 
+### Deliverables, Baseline & 7-Part Evaluation Rubric
+
+**Required Deliverables:**
+1. `cdae_pipeline.py` — Convolutional Denoising Autoencoder with composite corruption (Gaussian + masking + salt-and-pepper) and `torch.channels_last` memory format.
+2. `beta_vae_pipeline.py` — $\beta$-VAE with `log_var` clamping (`[-20, 20]`), cyclical KL annealing, active-unit telemetry, and SLERP vs. LERP interpolation grid generator.
+3. `capstone_report.md` — SNR restoration table (noisy vs. restored), active latent unit count, and side-by-side SLERP vs. LERP norm/visual comparison.
+
+**Reference Baseline:**
+- CDAE improves input SNR by $\ge +8\text{ dB}$ under composite corruption; $\beta$-VAE maintains $> 75\%$ active latent units (`Var(mu) > 0.01`) with `0` `NaN`/`Inf` steps under AMP and SLERP norm deviation $< 10^{-5}$.
+
+| Criterion | Weight | What Passing Looks Like |
+|---|---|---|
+| **1. Problem Framing & Data Pipeline** | **15%** | Clean dataset transforms, composite noise injector, and deterministic train/val split |
+| **2. Core Model Architecture** | **25%** | Correct CDAE + $\beta$-VAE encoder/decoder shapes and `torch.channels_last` layout |
+| **3. Training Loop & Stability** | **20%** | Cyclical KL annealing, `log_var` clamping, and AMP-safe loss computation |
+| **4. Inference & Geometry Logic** | **15%** | Exact SLERP hypersphere interpolation preserving $\|\mathbf{z}_t\|_2 = R$ within $10^{-5}$ |
+| **5. Quantitative Evaluation & Baselines** | **10%** | SNR gain $\ge +8\text{ dB}$ and active latent units $> 75\%$ vs. unannealed baseline |
+| **6. Ablation & Error Analysis** | **10%** | Measured $\beta$ sweep and LERP vs. SLERP norm-drop comparison |
+| **7. Code Quality & Reproducibility** | **5%** | Fixed seeds, clean assertions/smoke tests, and reproducible scripts |
+
 ---
 
 ## Master Cheat Sheet
@@ -981,7 +1026,7 @@ verify_slerp_norm()
 
 ---
 
-## Interview questions
+### Quick-Fire Interview Checks
 
 > [!interview]
 > When deploying a $\beta$-VAE under mixed precision (AMP), where do numerical instabilities arise and how do you guard against them?

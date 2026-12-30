@@ -10,7 +10,7 @@
 > 4. **Greedy NMS suppresses crowded objects.** Using a tight IoU threshold ($N_t \le 0.35$) deletes adjacent objects; Soft-NMS or DIoU-NMS preserves dense clusters.
 > 5. **COCO $\text{mAP}_{50:95}$ averages AP across 10 IoU thresholds ($\tau \in [0.50, 0.95]$).** A model with $\text{IoU} \approx 0.52$ scores high on $\text{AP}_{50}$ but collapses on $\text{mAP}_{50:95}$.
 
-> **Estimated Reading Time:** 45-55 minutes  
+> **Estimated Time:** 35–40 min reading · 25 min hands-on · **Compute:** CPU-first (IoU/CIoU, NMS, and COCO mAP evaluator run on CPU; GPU required for training full YOLO/Faster R-CNN detectors)  
 > **Target Audience:** Robotics, autonomous perception, and industrial vision engineers building and evaluating real-time object detection pipelines.
 
 This module is part of [Track 02: Convolutional Neural Networks & Vision](../README.md).
@@ -28,11 +28,9 @@ After this lecture you will be able to:
 > [!key]
 > High-precision object detection combines multi-scale FPN features, continuous localization losses (CIoU), bilinear RoIAlign or dense anchor-free heads, and crowd-safe NMS—evaluated across $\text{mAP}_{50:95}$.
 
-<!-- play: nn-conv-shape-lab -->
-
 ---
 
-### Executive Overview & Industry Context
+## Why this matters
 
 Object detection is the foundational task of simultaneous spatial localization and semantic categorization. While visual classification assigns a single categorical label $y \in \{1, \dots, K\}$ to an entire image canvas $x \in \mathbb{R}^{C \times H \times W}$, object detection predicts a variable-length set of bounded entities:
 
@@ -64,7 +62,26 @@ In production engineering, object detection drives autonomous vehicle perception
 
 ---
 
-### Mathematical Formulations & Theoretical Foundations
+## How it works
+
+Trace two predicted boxes for a single ground-truth box `G = [10, 10, 30, 30]` (area `20×20 = 400`) on an FPN grid:
+
+1. **Box IoU (`P = [15, 10, 35, 30]`, area `400`):**
+   - Intersection `[15, 10, 30, 30]` has width `15`, height `20` -> area `300`.
+   - Union `400 + 400 - 300 = 500` -> $\text{IoU} = 300 / 500 = 0.60$ (passes $\text{AP}_{50}$ at $\tau=0.50$, fails $\text{AP}_{75}$ at $\tau=0.75$!).
+2. **Dense FPN output shape (`(B, C+4, H/s, W/s)`):**
+   - On a `640×640` image at FPN stride `s = 8`, the detection head outputs `shape (B, K+4, 80, 80)` (`6,400` candidate cells).
+3. **Class imbalance, confusion-matrix error analysis & feature-map inspection:**
+   - Because background cells outnumber foreground objects by `1000:1`, detectors use **Focal Loss** to down-weight easy negatives.
+   - Beyond overall mAP, run a **detection confusion matrix** (separating true-class errors, background false positives, and missed false negatives) and inspect **FPN feature-map activations** to verify small objects activate high-resolution `P3` (`stride 8`) rather than coarse `P5` (`stride 32`).
+
+**Predict before you slide:** Predict the FPN grid size for a `640×640` image at stride `8`, `16`, and `32`. Test spatial downsampling shapes in the interactive lab:
+
+<!-- play: nn-conv-shape-lab -->
+
+---
+
+## The mathematics behind it
 
 > [!model]
 > Think of an object detector like **an air-traffic radar with two stages of cleanup**: first, grid cells or a Region Proposal Network cast thousands of candidate boxes (`anchors` or `center points`) across multiple FPN zoom levels; second, Non-Maximum Suppression (NMS) merges duplicate hits on the same object into one crisp bounding box.
@@ -288,7 +305,7 @@ flowchart TD
 
 ---
 
-### Production Implementation from Scratch
+## Build it step by step
 
 The following complete PyTorch implementation provides a production-grade suite for object detection operations:
 1. Vectorized pairwise **Intersection over Union (IoU)** calculator.
@@ -648,7 +665,7 @@ if __name__ == "__main__":
 
 ---
 
-### Failure Modes, Edge Cases & Antipatterns
+## Common mistakes and debugging
 
 > [!pitfall]
 > Deploying greedy NMS with an aggressive IoU threshold ($N_t \le 0.35$) in crowded scenes—or using plain $\mathcal{L}_{\text{IoU}} = 1 - \text{IoU}$ on disjoint boxes—silently drops valid adjacent objects and stalls bounding-box regression gradients.
@@ -727,7 +744,7 @@ The detector selected the first carton and suppressed its neighboring cartons ac
 
 ---
 
-### Senior Technical Interview Questions & Model Answers
+## Interview practice
 
 #### Question 1: Mathematical Mechanics of CIoU vs. DIoU and GIoU
 **Interviewer**: *"Derive the CIoU loss function. What specific geometric failure mode of DIoU does CIoU resolve, and how does the gradient avoid singularities when the predicted and target aspect ratios are identical?"*
@@ -921,6 +938,8 @@ The COCO metric penalizes detectors with poor localization, driving the architec
 
 ---
 
+## Check your understanding
+
 ### Try It Live (Browser Python)
 
 Run this pure-Python IoU, Greedy NMS, and Soft-NMS engine on overlapping bounding-box detections:
@@ -971,7 +990,7 @@ print("Soft-NMS (sigma=0.5)   :", soft_nms(boxes, scores, sigma=0.5))
 
 ---
 
-## Interview questions
+### Quick Interview Checks
 
 > [!interview]
 > **Why does plain IoU Loss ($\mathcal{L} = 1 - \text{IoU}$) fail during early bounding-box regression, and how does CIoU fix it?**  

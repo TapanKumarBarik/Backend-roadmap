@@ -11,7 +11,7 @@
 > 5. **Choose `torch.jit.script` over `trace` when control flow is dynamic.** `torch.jit.trace` records only the branch executed by the dummy input, silently pruning untaken `if/else` paths.
 
 > **Prerequisites:** [Module 09: Debugging Neural Networks: Systematic Triage of Dead ReLUs, Exploding Gradients, and NaN Losses](../09-debugging-neural-networks-dead-relus-and-nan-losses/README.md)  
-> **Estimated Reading Time:** 50-60 minutes  
+> **Estimated Time:** 35–40 min reading · 50 min hands-on · **Compute:** CPU-first (end-to-end training, TorchScript/ONNX export, and P50/P99 latency benchmarks run on CPU; GPU optional)  
 > **Target Audience:** Staff ML Engineers, Lead AI Architects, and Production Systems Engineers taking deep learning models from prototype to high-throughput deployment.
 
 ## Roadmap
@@ -27,11 +27,9 @@ After this lecture you will be able to:
 > [!key]
 > A production-ready multimodal PyTorch system pairs OOV-safe embeddings, frozen training-stat buffers, and Pre-LN residual blocks with dynamic-batch ONNX/TorchScript export and P50/P99 latency verification.
 
-<!-- play: nn-init-gradient-lab -->
-
 ---
 
-## Executive Overview & Industry Context
+## Why this matters
 
 In modern enterprise applications—such as real-time financial fraud detection, biometric identity verification, and multi-factor risk underwriting—data rarely arrives in a single homogeneous format. A production risk engine must simultaneously ingest:
 1. **Continuous Numerical Features:** Transaction amounts, account age, geolocation coordinates, and velocity ratios.
@@ -44,6 +42,46 @@ Naive approaches to multimodal classification (such as flattening all features i
 - Research-grade PyTorch models deployed directly to production microservices suffer from high Python runtime latency, memory fragmentation, and unpredictable tail (P99) response times.
 
 This Capstone synthesizes every foundational concept mastered in Track 01—strided memory layouts, custom datasets, pinned memory data loaders, mixed-precision training, warmup-cosine schedules, and telemetry debugging—into a unified, publication-grade enterprise system. We architect a deep multimodal residual network, train it using state-of-the-art optimization protocols, export it to TorchScript and ONNX, and benchmark its P50/P99 latency for production service-level agreements (SLAs).
+
+---
+
+## How it works
+
+Trace one sample batch (`B = 4`) through the multimodal classifier's three branches before fusion:
+
+1. **Continuous branch (`x_num`, `shape (4, 8)`):** Standardized using frozen `mean`/`std` buffers (`(x_num - mu) / (sigma + 1e-6)`), projected via `Linear(8, 32) -> (4, 32)`.
+2. **Categorical branch (`x_cat`, `shape (4, 3)`):** Each column maps through an OOV-safe `nn.Embedding(num_cats + 1, emb_dim)`, concatenated -> `shape (4, sum_emb_dim)` -> projected to `(4, 32)`.
+3. **Digit/dense branch (`x_digit`, `shape (4, 64)`):** Flattened `8×8` digit vector projected via `Linear(64, 32) -> (4, 32)`.
+4. **Fusion & Pre-LN Residual Head:** Concatenate `(4, 32 + 32 + 32) = (4, 96)` -> Pre-LN Residual blocks `(4, 96)` -> `Linear(96, 10) -> (4, 10)` logits, then export with `dynamic_axes={"input": {0: "batch"}}` so `B = 1` or `B = 64` both run cleanly.
+
+**Predict before you slide:** Predict how Pre-LN residual scaling keeps gradient variance stable across deeper fusion blocks compared to unscaled plain layers. Test your prediction in the interactive lab:
+
+<!-- play: nn-init-gradient-lab -->
+
+---
+
+## Deliverables, Baseline & Evaluation Rubric
+
+> [!NOTE]
+> **CPU-Compatible Verification:** All stages of this capstone—multimodal dataset generation, Pre-LN residual training, TorchScript/ONNX export with `dynamic_axes`, and P50/P99 latency profiling—run end-to-end on a standard CPU.
+
+### Required Deliverables
+1. **Multimodal Classifier & Frozen Buffers:** `MultimodalClassifier` with OOV-safe entity embeddings and persistent `mean`/`std` standardization buffers.
+2. **Training & Diagnostic Artifacts:** Deterministic training run (`torch.manual_seed(42)`), saved checkpoint, and train/validation loss & accuracy curves.
+3. **Exported Inference Graphs:** Validated TorchScript (`script`/`trace`) and ONNX model exported with `dynamic_axes` passing numerical parity (`max_abs_diff < 1e-5`) at both `batch_size = 1` and `batch_size = 32`.
+4. **Latency Benchmark Table:** Empirical P50, P95, and P99 inference latency (ms) comparing eager PyTorch vs. TorchScript/ONNX.
+
+### Evaluation Rubric
+
+| Criterion | Weight | What Strong Work Demonstrates |
+| :--- | :---: | :--- |
+| **Mathematical understanding** | 15% | Correct embedding dimension sizing, Pre-LN residual variance preservation, and standardized feature scaling |
+| **Correct implementation** | 25% | OOV-safe embeddings, persistent normalization buffers, clean `eval()`/`inference_mode()` loop, and dynamic-axis ONNX export |
+| **Data prep & evaluation** | 20% | Leakage-free train-only statistics, disjoint val/test splits, and held-out accuracy/calibration reporting |
+| **Debugging & experimentation** | 15% | Verifying numerical parity across eager/TorchScript/ONNX and handling `N = 1` and OOV edge cases |
+| **Reproducibility** | 10% | Fixed random seeds, deterministic checkpointing, and reproducible end-to-end script execution |
+| **Performance & engineering** | 10% | Measuring P50/P95/P99 latency, parameter count, and batch-size scaling |
+| **Explanation of results** | 5% | Clear interpretation of learning curves, modality contributions, and runtime speedup trade-offs |
 
 ---
 
@@ -170,7 +208,7 @@ When exporting models to ONNX for cloud microservices:
 
 ---
 
-## 3. Production Implementation: Full Capstone Pipeline
+## Build it step by step: Full Capstone Pipeline
 
 Below is the complete, self-contained, publication-grade implementation featuring:
 1. Synthetic Multimodal Dataset generator (continuous, categorical, and digit vectors).
@@ -527,7 +565,7 @@ if __name__ == "__main__":
 
 ---
 
-## 4. Failure Modes, Edge Cases & Antipatterns
+## Common mistakes and debugging
 
 > [!pitfall]
 > **Exporting ONNX without `dynamic_axes`, omitting an OOV embedding index, or tracing dynamic `if/else` control flow with `torch.jit.trace` causes immediate production outages.** Always allocate `C_k + 1` embedding rows for unseen categories, freeze train $\mu/\sigma$ in persistent buffers, and specify `dynamic_axes` for variable batch sizes.
@@ -669,7 +707,7 @@ Although the ONNX model was correctly exported with `dynamic_axes`, ONNX Runtime
 
 ---
 
-## 6. Senior Technical Interview Questions & Model Answers
+## Interview practice
 
 ### Question 1: When should you choose Entity Embeddings over One-Hot Encoding for categorical features in deep tabular architectures? Analyze compute, memory, and generalization.
 
@@ -835,6 +873,8 @@ Unlike computer vision or natural language data (which possess spatial or sequen
 > - [ ] Declare `dynamic_axes` on batch dimension `0` for all ONNX inputs and outputs
 > - [ ] Use `torch.jit.script` (not `trace`) if `forward()` contains input-dependent branching; benchmark P50/P99 latency
 
+## Check your understanding
+
 ### Try It Live (Browser Python)
 
 Run this pure-Python multimodal feature-sizer, OOV-safe embedding lookup, and frozen-buffer standardizer to verify the capstone's preprocessing and fusion dimensions:
@@ -869,7 +909,7 @@ print("Fused latent dimension:", d_fused)
 
 ---
 
-## Interview questions
+### Quick Interview Checks
 
 > [!interview]
 > **Why should categorical entity embeddings in production reserve an extra row (`C_k + 1`) and how do you size their dimension?**  

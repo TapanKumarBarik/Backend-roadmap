@@ -12,6 +12,8 @@
 
 > **Prerequisites:** [Track 00: Perceptrons, MLPs & Backpropagation](../../00-perceptrons-mlps-and-backpropagation/README.md), [Track 01: Optimization, Regularization & PyTorch](../../01-optimization-regularization-and-pytorch/README.md).  
 > **Estimated Reading Time:** 45-55 minutes  
+> **Hands-On Time:** 25-35 minutes  
+> **Compute Requirements:** CPU-only (NumPy/PyTorch walkthroughs); single GPU optional for large-batch bucketing benchmarks  
 > **Target Audience:** Senior ML Infrastructure Engineers, Applied Research Scientists, and Backend Architects building low-latency sequential pipelines, streaming inference servers, and distributed training systems.
 
 This module is part of [Track 03: Recurrent Networks & Sequence Models](../README.md).
@@ -29,11 +31,40 @@ After this lecture you will be able to:
 > [!key]
 > Sequence modeling replaces position-specific weights with parameter-shared state recurrence, while production systems bridge variable-length reality and rectangular GPU memory through masking, packing, and length bucketing.
 
+---
+
+## How it works
+
+Sequence models turn variable-length token lists into rectangular tensors `(B, T_max)` -> embeddings `(B, T_max, D)` -> hidden states `(B, T_max, H)`, while a binary mask `(B, T_max)` ensures padding slots never pollute pooling or loss gradients.
+
+```text
+Raw texts (B=2) ──▶ Token IDs + Pad (2, 4) ──▶ Mask M (2, 4) ──▶ Masked Mean Pool (2, H)
+"ok now"            [12, 45,  0,  0]            [1, 1, 0, 0]       avg over valid steps
+"pay failed fast"   [88, 19, 31,  0]            [1, 1, 1, 0]       ignores <PAD>=0
+```
+
+### Numerical Walkthrough: Tokenization, Padding, and Masking
+
+Suppose a mini-batch of $B = 2$ sequences is tokenized with vocabulary `{"<PAD>": 0, "ok": 12, "now": 45, "pay": 88, "failed": 19, "fast": 31}` and padded to $T_{\max} = 4$:
+
+1. **Token IDs** `X` of shape `(2, 4)`:
+   - Sequence 0 (`L_0 = 2`): `[12, 45, 0, 0]`
+   - Sequence 1 (`L_1 = 3`): `[88, 19, 31, 0]`
+2. **Padding Mask** `M` of shape `(2, 4)` (`1` if `id != 0` else `0`):
+   - `M[0] = [1, 1, 0, 0]` (valid count = `2`)
+   - `M[1] = [1, 1, 1, 0]` (valid count = `3`)
+3. **Masked Cross-Entropy Loss** with per-token losses `L` of shape `(2, 4)`:
+   - Suppose `L[0] = [0.8, 1.2, 2.5, 2.5]` and `L[1] = [0.5, 0.9, 1.1, 2.5]` (where `2.5` is spurious loss on `<PAD>`).
+   - **Unmasked mean** (wrong): `(0.8+1.2+2.5+2.5 + 0.5+0.9+1.1+2.5) / 8 = 1.50` — corrupted by `<PAD>` tokens.
+   - **Masked mean**: `(0.8+1.2 + 0.5+0.9+1.1) / (2 + 3) = 4.5 / 5 = 0.90` — exact average over the 5 real tokens.
+
+**Predict before you slide:** Before opening the interactive lab below, predict how quickly a vanilla recurrent state's gradient magnitude decays as sequence length `T` grows from `5` to `50` when the recurrent weight norm is `< 1.0`.
+
 <!-- play: nn-rnn-gate-lab -->
 
 ---
 
-## Executive Overview & Architectural Context
+## Why this matters
 
 Standard multi-layer perceptrons (MLPs) and feedforward architectures operate under a fundamental assumption: input vectors $\mathbf{x} \in \mathbb{R}^d$ and label targets $\mathbf{y} \in \mathbb{R}^k$ are independent and identically distributed (i.i.d.) random variables with fixed dimensionality. In enterprise machine learning—spanning natural language processing, financial tick analysis, algorithmic trading, fraud telemetry, genomics, and streaming audio—this assumption violently collapses.
 
@@ -65,7 +96,7 @@ Production systems must bridge the gap between mathematical sequences of variabl
 
 ---
 
-## 1. Deep Mathematical Mental Model & Theoretical Foundations
+## The mathematics behind it
 
 ### 1.1 The Autoregressive Factorization & Markovian Bounds
 
@@ -335,7 +366,7 @@ flowchart TD
 
 ---
 
-## 4. Production-Grade PyTorch Implementation
+## Build it step by step
 
 ### Try It Live (Browser Python)
 
@@ -748,7 +779,7 @@ if __name__ == "__main__":
 
 ---
 
-## 5. Senior Technical Interview Questions & Model Answers
+## Interview practice
 
 ### Question 1: In Distributed Data Parallel (DDP) training of sequence models, how should the cross-entropy loss reduction be normalized across workers when sequence lengths are ragged?
 <details>
@@ -862,7 +893,7 @@ Use `torch.finfo(dtype).min` or a bounded large negative constant tailored to th
 
 ---
 
-## 6. Practical Exercises & Self-Assessment Drills
+## Check your understanding
 
 1. **Implement Packed Sequence From Scratch:** Write a pure NumPy function that takes a list of variable-length 1D arrays, sorts them, generates the contiguous 1D data buffer and `batch_sizes` array, and unrolls a simple matrix multiplication without ever instantiating a padded 2D array.
 2. **Dynamic Bucketing Thresholds:** Benchmark padding waste on a dataset with lengths drawn from a Pareto distribution ($\alpha = 1.5$). Compare uniform bucket boundaries vs quantile-based boundaries. Verify that quantile bucketing achieves $< 3\%$ waste across $10,000$ sequences.
@@ -891,7 +922,7 @@ Use `torch.finfo(dtype).min` or a bounded large negative constant tailored to th
 
 ---
 
-## Interview questions
+### Quick-Fire Interview Checks
 
 > [!interview]
 > How do you handle variable-length sequences in PyTorch without wasting GPU compute or corrupting loss gradients?

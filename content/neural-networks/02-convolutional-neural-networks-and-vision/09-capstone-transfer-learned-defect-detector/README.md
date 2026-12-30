@@ -10,7 +10,7 @@
 > 4. **Threshold calibration must match manufacturing cost asymmetry.** Choosing the decision threshold $\tau$ from Precision-Recall / cost curves—rather than defaulting to `0.5`—aligns model alerts with recall SLA targets.
 > 5. **INT8 / FP16 TensorRT export + continual-learning guards (EWC/LoRA) sustain production.** Quantization calibration and low-rank adapters prevent latency regressions and catastrophic forgetting when new defect types appear.
 
-> **Estimated Reading Time:** 45-55 minutes  
+> **Estimated Time:** 35–40 min reading · 45 min hands-on · **Compute:** CPU-first (dual-head AOI training, Focal+Dice loss, threshold calibration, and latency profiling run on CPU; GPU optional)  
 > **Target Audience:** Applied ML and vision systems engineers deploying end-to-end defect detection and localization pipelines in production.
 
 This module is part of [Track 02: Convolutional Neural Networks & Vision](../README.md).
@@ -28,11 +28,49 @@ After this lecture you will be able to:
 > [!key]
 > Production AOI defect systems combine a transfer-learned backbone with dual classification/localization heads, discriminative learning rates, imbalance-aware Focal+Dice losses, and cost-calibrated decision thresholds.
 
+---
+
+## How it works
+
+Trace one `1×3×256×256` wafer/surface image through the dual-head AOI defect detector:
+
+1. **Shared backbone (`shape (1, 3, 256, 256)`):** Extracts multi-scale features `C3 (1, 512, 32, 32)` and `C5 (1, 2048, 8, 8)`.
+2. **Head 1 — Part-level Classification (`GAP + Linear`):** `C5` pools to `(1, 2048)` -> `shape (1, 2)` pass/fail logits trained with **Focal Loss** ($\gamma = 2.0$) to handle $<3\%$ defect prevalence.
+3. **Head 2 — Pixel-level Localization (`FPN/U-Net decoder`):** `C5` upsamples and fuses with `C3` -> `shape (1, 1, 256, 256)` defect probability mask trained with **Laplace-smoothed Dice + BCE**.
+4. **Threshold calibration:** Instead of `tau = 0.5`, sweep `tau` on the validation Precision-Recall curve to guarantee manufacturing recall SLA (e.g., $\ge 99\%$) while bounding false-alarm scrap rate.
+
+**Predict before you slide:** Predict the spatial dimensions of `C3` (`stride 8`) and `C5` (`stride 32`) for a `512×512` line-scan crop. Test your prediction in the interactive lab:
+
 <!-- play: nn-conv-shape-lab -->
 
 ---
 
-## 1. Architectural System Overview
+## Deliverables, Baseline & Evaluation Rubric
+
+> [!NOTE]
+> **CPU-Compatible Verification:** All stages of this capstone—synthetic imbalanced defect dataset generation, dual-head ResNet/FPN training with discriminative LRs, cost-calibrated threshold selection, and inference latency benchmarking—run end-to-end on a standard CPU.
+
+### Required Deliverables
+1. **Dual-Head Defect Detector:** Shared backbone (`FrozenBN` + discriminative LRs) outputting both image-level classification logits and pixel-level segmentation masks.
+2. **Imbalance & Calibration Report:** Precision-Recall curve, confusion matrix, and cost-calibrated decision threshold $\tau^*$ meeting target defect recall.
+3. **Mask & Feature-Map Diagnostics:** Held-out Dice / IoU scores alongside visual mask/heatmap overlays confirming localization on true defects.
+4. **Latency & Continual-Update Benchmark:** Measured P50/P99 per-frame latency (ms) and verification of EWC/LoRA adaptation without catastrophic forgetting.
+
+### Evaluation Rubric
+
+| Criterion | Weight | What Strong Work Demonstrates |
+| :--- | :---: | :--- |
+| **Mathematical understanding** | 15% | Correct Focal Loss $\gamma$-weighting, Laplace-smoothed Dice formulation, and cost-asymmetric threshold math |
+| **Correct implementation** | 25% | Shared backbone with dual heads, `FrozenBN`, discriminative LRs, and artifact-free decoder upsampling |
+| **Data prep & evaluation** | 20% | Handling $<3\%$ class imbalance, disjoint val/test splits, confusion-matrix analysis, and Dice/PR-AUC reporting |
+| **Debugging & experimentation** | 15% | Diagnosing `0/0` empty-mask NaNs, head-shock forgetting, and threshold miscalibration |
+| **Reproducibility** | 10% | Fixed random seeds, deterministic checkpointing, and reproducible end-to-end pipeline execution |
+| **Performance & engineering** | 10% | Measuring P50/P99 frame latency against line-scan SLA budgets and parameter/memory footprint |
+| **Explanation of results** | 5% | Clear interpretation of recall vs. false-positive trade-offs and multi-task loss balancing |
+
+---
+
+## Why this matters
 
 > [!model]
 > Think of an industrial AOI defect detector like **a two-stage quality inspector on a high-speed conveyor belt**: one shared eye (`pretrained backbone`) scans every frame once, feeding both an alarm bell (`classification head: pass/fail`) and a laser pointer (`segmentation head: exact scratch mask`) within a strict millisecond budget.
@@ -122,7 +160,7 @@ $$\eta_l = \eta_{\text{base}} \cdot \gamma^{L - l}, \quad \text{where } \gamma =
 
 ---
 
-## 2. Complete Production-Grade Implementation
+## Build it step by step
 
 Below is a complete, self-contained PyTorch implementation (requiring `torch`, `torchvision`, `numpy`, `onnx`, and `onnxruntime`) featuring:
 1. A dual-head architecture (`DualHeadDefectNet`) built on a pretrained `torchvision.models.resnet18` backbone with lateral skip connections and classification + segmentation heads.
@@ -542,7 +580,7 @@ flowchart TD
 
 ---
 
-## 4. Failure Modes, Edge Cases & Antipatterns
+## Common mistakes and debugging
 
 > [!pitfall]
 > Optimizing a pretrained backbone and newly initialized dual heads with a uniform learning rate (`1e-3`)—or evaluating at a hardcoded `0.5` probability threshold under $1\%$ defect prevalence—wrecks pretrained filters and misses critical defects.
@@ -570,7 +608,7 @@ flowchart TD
 
 ---
 
-## 5. Senior Technical Interview Questions & Model Answers
+## Interview practice
 
 ### Question 1: Designing an Asymmetric Loss for Zero-Escape Manufacturing Inspection
 **Scenario:** "In semiconductor wafer inspection, a false negative (shipping a defective chip) costs \$50,000, while a false positive (flagging a good chip for manual review) costs \$2. How do you formulate a loss function and decision threshold that minimizes expected financial loss rather than maximizing raw accuracy?"
@@ -697,6 +735,8 @@ Fine-tuning exclusively on new defect samples drives parameter weights toward th
 
 ---
 
+## Check your understanding
+
 ### Try It Live (Browser Python)
 
 Run this pure-Python AOI Focal Loss and cost-optimal decision threshold calibrator for a $2\%$ defect-prevalence inspection line:
@@ -734,7 +774,7 @@ print(f"Sample Focal Loss (hard defect p=0.28, y=1): {focal_loss(0.28, 1):.4f}")
 
 ---
 
-## Interview questions
+### Quick Interview Checks
 
 > [!interview]
 > **Why is a hardcoded `0.5` probability threshold suboptimal in industrial defect detection?**  

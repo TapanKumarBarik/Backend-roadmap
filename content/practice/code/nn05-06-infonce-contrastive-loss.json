@@ -1,0 +1,21 @@
+{
+  "title": "CLIP InfoNCE Contrastive Loss",
+  "topic": "ml",
+  "difficulty": "intermediate",
+  "module": "neural-networks/05-graph-neural-networks-and-vision-transformers/06-multimodal-contrastive-learning-clip-and-siglip/README.md",
+  "description": "Compute symmetric InfoNCE contrastive loss over an N x N similarity matrix with temperature scaling.",
+  "statement": "Implement `infonce_loss(sim_matrix, temperature=1.0)`:\n\n- `sim_matrix`: `N x N` matrix of pairwise similarities where diagonal `(i, i)` are positive pairs and off-diagonals are negatives.\n- `temperature > 0` (raise `ValueError` if `<= 0`).\n- Scale `logits[i][j] = sim_matrix[i][j] / temperature`.\n- Compute row-wise cross-entropy loss `L_row` (predicting class `i` for row `i`) and column-wise cross-entropy loss `L_col` (predicting class `i` for column `i`).\n- Return `0.5 * (L_row + L_col)`.\n\n**Example**\n\n```python\ninfonce_loss([[10.0, 0.0], [0.0, 10.0]], temperature=1.0)   # ~0.0000454\n```",
+  "starter": "import math\n\n\ndef infonce_loss(sim_matrix, temperature=1.0):\n    ...\n",
+  "tests": [
+    "import math\nassert abs(infonce_loss([[0.0, 0.0], [0.0, 0.0]], 1.0) - math.log(2.0)) < 1e-12",
+    "assert infonce_loss([[10.0, 0.0], [0.0, 10.0]], 1.0) < 1e-4",
+    "assert infonce_loss([[1.0, 0.0], [0.0, 1.0]], 0.1) < infonce_loss([[1.0, 0.0], [0.0, 1.0]], 1.0)",
+    "try:\n    infonce_loss([[1.0]], 0.0)\n    assert False\nexcept ValueError:\n    pass"
+  ],
+  "hints": [
+    "Write a helper `_ce_diag(matrix)` that computes `-mean_i(log(softmax(matrix[i])[i]))` using the log-sum-exp trick.",
+    "Call `_ce_diag` on `logits` and on the transpose of `logits`, then average them."
+  ],
+  "solution": "import math\n\n\ndef _ce_diag(mat):\n    n = len(mat)\n    total = 0.0\n    for i, row in enumerate(mat):\n        m = max(row)\n        lse = m + math.log(sum(math.exp(v - m) for v in row))\n        total += lse - row[i]\n    return total / n\n\n\ndef infonce_loss(sim_matrix, temperature=1.0):\n    if temperature <= 0:\n        raise ValueError(\"temperature must be positive\")\n    n = len(sim_matrix)\n    logits = [[sim_matrix[i][j] / temperature for j in range(n)] for i in range(n)]\n    logits_t = [[logits[j][i] for j in range(n)] for i in range(n)]\n    return 0.5 * (_ce_diag(logits) + _ce_diag(logits_t))\n",
+  "explanation": "CLIP trains image and text encoders jointly by pulling matching `(image_i, text_i)` pairs together and pushing all `N - 1` mismatched pairs apart in both directions."
+}

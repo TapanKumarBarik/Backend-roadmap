@@ -1,0 +1,19 @@
+{
+  "title": "Graph Degree Matrix & Unnormalized Laplacian",
+  "topic": "ml",
+  "difficulty": "beginner",
+  "module": "neural-networks/05-graph-neural-networks-and-vision-transformers/00-graphs-as-ml-data-molecules-social-and-fraud-nets/README.md",
+  "description": "Compute the degree matrix D and graph Laplacian L = D - A from an adjacency matrix.",
+  "statement": "Implement `degree_and_laplacian(adj)`:\n\n- `adj`: `N x N` symmetric adjacency matrix (list of lists of numbers).\n- `D`: `N x N` diagonal matrix with `D[i][i] = sum(adj[i])` and `0.0` off-diagonal.\n- `L = D - A`: `L[i][j] = D[i][j] - adj[i][j]`.\n- Return `(D, L)` as matrices of floats.\n\n**Example**\n\n```python\nD, L = degree_and_laplacian([[0, 1], [1, 0]])\n# D = [[1.0, 0.0], [0.0, 1.0]], L = [[1.0, -1.0], [-1.0, 1.0]]\n```",
+  "starter": "def degree_and_laplacian(adj):\n    ...\n",
+  "tests": [
+    "D, L = degree_and_laplacian([[0, 1], [1, 0]])\nassert D == [[1.0, 0.0], [0.0, 1.0]] and L == [[1.0, -1.0], [-1.0, 1.0]]",
+    "D3, L3 = degree_and_laplacian([[0, 1, 1], [1, 0, 0], [1, 0, 0]])\nassert D3[0][0] == 2.0 and D3[1][1] == 1.0 and all(sum(row) == 0.0 for row in L3)",
+    "D0, L0 = degree_and_laplacian([[0, 0], [0, 0]])\nassert D0 == [[0.0, 0.0], [0.0, 0.0]] and L0 == [[0.0, 0.0], [0.0, 0.0]]"
+  ],
+  "hints": [
+    "Each row of `L = D - A` sums to 0."
+  ],
+  "solution": "def degree_and_laplacian(adj):\n    n = len(adj)\n    degs = [float(sum(row)) for row in adj]\n    d_mat = [[degs[i] if i == j else 0.0 for j in range(n)] for i in range(n)]\n    l_mat = [[d_mat[i][j] - float(adj[i][j]) for j in range(n)] for i in range(n)]\n    return d_mat, l_mat\n",
+  "explanation": "The graph Laplacian `L = D - A` is the discrete analogue of the negative second derivative: `(L x)_i` measures how much node `i`'s feature differs from its neighbors' average."
+}

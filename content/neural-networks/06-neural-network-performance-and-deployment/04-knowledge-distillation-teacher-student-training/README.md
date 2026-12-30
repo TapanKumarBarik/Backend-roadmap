@@ -11,7 +11,7 @@
 > 5. **Capacity gaps and offline caching matter in production.** A student that is too small saturates on complex teachers, while offline logit caching removes teacher GPU memory during student training.
 
 > **Prerequisites:** [Track 06 Overview](../README.md), [Module 00: Mixed Precision Training](../00-mixed-precision-amp-fp16-bf16-and-grad-scaling/README.md), and information theory foundations (Entropy, Cross-Entropy, Kullback-Leibler Divergence).  
-> **Estimated Reading Time:** 45-55 minutes  
+> **Estimated Time:** 30–35 min reading · 15–20 min hands-on | **Hardware:** CPU-only for Teacher/Student distillation on small MLPs/CNNs; CUDA GPU recommended for large Vision/LLM teachers
 > **Target Audience:** Principal Machine Learning Engineers, Model Compression Specialists, and Low-Latency Serving Architects distilling heavy foundation models into ultra-fast student models.
 >
 > [!TIP]
@@ -30,11 +30,7 @@ After this lecture you will be able to:
 > [!key]
 > Knowledge distillation transfers a teacher's similarity geometry via temperature-scaled soft targets—always multiply the KL term by $T^2$ so its gradients don't vanish as $T$ increases.
 
-<!-- play: nn-quant-amp-lab -->
-
----
-
-## Why This Matters
+## Why this matters
 
 Modern deep neural networks achieve extraordinary accuracy by scaling parameter counts into hundreds of millions or billions of weights. An ensemble of heavy vision transformers or a 70-billion parameter language model can generalize across nuanced distributions, but their massive memory footprints and latency profiles make them economically and physically unviable for high-concurrency production serving. An inference service handling $10,000$ queries per second (QPS) cannot afford a $150\text{ ms}$ forward pass on a multi-GPU server costing \$30,000 per month.
 
@@ -45,6 +41,24 @@ Modern deep neural networks achieve extraordinary accuracy by scaling parameter 
 3. **Feature-Level Transfer (FitNets):** Beyond matching final output logits, modern distillation forces intermediate student layers to mimic the internal activation manifolds of intermediate teacher layers via learned projection tensors.
 
 When executed with mathematical precision, knowledge distillation enables lightweight student models to achieve $95\%$ to $99\%$ of the teacher's task performance while executing up to $10\times$ faster with a fraction of the memory footprint.
+
+## How it works
+
+Trace one temperature-scaled distillation step on a 3-class sample where Teacher logits $\mathbf{z}^T = [4.0, 2.0, -2.0]$ (`(1, 3)`) and Student logits $\mathbf{z}^S = [2.0, 1.0, -1.0]$ (`(1, 3)`):
+
+```text
+Teacher logits z^T: (B, 3) ──[ Softmax(z^T / T) ]──▶ p^T: (B, 3) ─┐
+                                                                  ├──▶ L_KD = T^2 * KL(p^T || p^S)
+Student logits z^S: (B, 3) ──[ Softmax(z^S / T) ]──▶ p^S: (B, 3) ─┘
+```
+
+1. **At $T = 1$:** $\operatorname{Softmax}([4.0, 2.0, -2.0]) = [0.8789, 0.1189, 0.0022]$—class 2's dark knowledge is nearly invisible.
+2. **At $T = 4$:** $\operatorname{Softmax}([1.0, 0.5, -0.5]) = [0.4754, 0.2884, 0.1061]$—the student learns the relative similarity between class 0 and class 1!
+3. **Why $T^2$ scaling is mandatory:** Softening divides logits by $T$, which shrinks $\nabla_{\mathbf{z}^S}\text{KL}$ by $1/T^2$. Multiplying $\mathcal{L}_{\text{KD}}$ by $T^2$ restores gradient magnitude so hard-label CE and soft-label KL stay balanced.
+
+**Predict before you slide:** In the lab below, sweep batch size and precision—predict how much smaller a distilled student can be before compute stops being the bottleneck and memory/batching takes over.
+
+<!-- play: nn-quant-batch-lab -->
 
 ---
 
@@ -121,7 +135,7 @@ sequenceDiagram
 
 ---
 
-## Deep Mathematical Mental Model & Theoretical Foundations
+## The mathematics behind it
 
 > [!model]
 > Think of **hard labels vs. soft teacher targets like grading a multiple-choice exam**: a one-hot label only tells the student "B is right, A/C/D are wrong"; a temperature-scaled teacher explains "B is 70% right, C is 28% plausible because it's a close cousin, and A/D are 1% nonsense"—giving $C$ times richer feedback per example.
@@ -297,7 +311,7 @@ Advantage: Supports dynamic data augmentation (MixUp, RandAugment) where pre-com
 
 ---
 
-## Production-Grade Implementation from Scratch
+## Build it step by step
 
 The following complete script implements an end-to-end Knowledge Distillation pipeline with:
 1. Exact temperature-scaled KL divergence with dynamic $T^2$ gradient normalization.
@@ -520,9 +534,65 @@ if __name__ == "__main__":
 
 ---
 
-## Senior Technical Interview Questions & Drill Scenarios
+## Check your understanding
 
-### Question 1: Distillation Loss Balancing and Temperature Edge Cases
+- [ ] **$T^2$ Gradient Normalization:** Ensure the KL divergence loss component is explicitly multiplied by $T^2$ before being summed with cross-entropy loss.
+- [ ] **Teacher Freezing:** Assert that `teacher.eval()` is set and `param.requires_grad = False` across all teacher parameters to prevent memory leaks and unintended teacher updates.
+- [ ] **Softmax Logit Inputs:** Verify that `nn.KLDivLoss` receives `log_softmax` for student predictions and `softmax` for teacher targets (`reduction="batchmean"`).
+- [ ] **Feature Layer Dimension Projection:** When implementing FitNets, verify adapter modules (`W_proj`) are registered in the student optimizer parameter list.
+- [ ] **Calibration Check:** Measure the Expected Calibration Error (ECE) of the distilled student; a properly distilled student should exhibit lower ECE than a model trained on hard labels alone.
+
+---
+
+> [!cheatsheet] Knowledge Distillation (Logits & FitNets) — Master Cheat Sheet
+> ### 1. Core Equations
+> - **Temperature Softmax:** $p_i(T) = \frac{\exp(z_i / T)}{\sum_j \exp(z_j / T)}$.
+> - **Total KD Loss:** $\mathcal{L} = (1 - \alpha)\,\mathcal{L}_{\text{CE}}(y, p^S(1)) + \alpha\,T^2\,D_{\text{KL}}\!\left(p^T(T) \parallel p^S(T)\right)$.
+> - **High-$T$ Gradient:** $\frac{\partial D_{\text{KL}}}{\partial z_i^S} \approx \frac{1}{C T^2}(z_i^S - z_i^T)$ (hence the mandatory $T^2$ factor).
+>
+> ### 2. Feature & Pipeline Patterns
+> - **FitNets:** $\mathcal{L}_{\text{feat}} = \|F^T - W_{\text{proj}}(F^S)\|_2^2$ aligns hidden representations across mismatched widths.
+> - **Offline Caching:** Pre-compute $z^T$ once to eliminate teacher GPU memory during student epochs (note: incompatible with heavy random augmentations).
+>
+> ### 3. Distillation Verification Checklist
+> - [ ] Freeze teacher (`teacher.eval()`, `requires_grad = False`, `torch.no_grad()`)
+> - [ ] Pass `F.log_softmax(z_S / T, dim=-1)` as input and `F.softmax(z_T / T, dim=-1)` as target to `nn.KLDivLoss(reduction="batchmean")`
+> - [ ] Multiply KL loss by `T ** 2` so gradient magnitudes stay invariant to $T$
+> - [ ] Include `W_proj` parameters in the student optimizer when using FitNets
+
+### Try It Live (Browser Python)
+
+Run this pure-Python experiment to see how temperature $T$ exposes dark knowledge and why the $T^2$ factor preserves gradient magnitude:
+
+```python
+import math
+
+def softmax(logits, T=1.0):
+    scaled = [z / T for z in logits]
+    m = max(scaled)
+    exps = [math.exp(z - m) for z in scaled]
+    s = sum(exps)
+    return [e / s for e in exps]
+
+teacher_logits = [6.0, 2.0, -4.0]  # e.g. car, truck, carrot
+student_logits = [4.0, 1.5, -1.0]
+
+for T in [1.0, 4.0, 8.0]:
+    p_t = softmax(teacher_logits, T)
+    p_s = softmax(student_logits, T)
+    kl = sum(pt * math.log((pt + 1e-12) / (ps + 1e-12)) for pt, ps in zip(p_t, p_s))
+    raw_grad_norm = math.sqrt(sum(((ps - pt) / T) ** 2 for pt, ps in zip(p_t, p_s)))
+    t2_grad_norm = raw_grad_norm * (T ** 2)
+    print(f"T={T:<3.0f} | teacher_probs={[round(x, 4) for x in p_t]} | KL={kl:.4f} | ||grad||={raw_grad_norm:.4f} | ||T^2*grad||={t2_grad_norm:.4f}")
+```
+
+---
+
+## Interview practice
+
+### Scenario Drills
+
+#### Question 1: Distillation Loss Balancing and Temperature Edge Cases
 **Scenario:** A candidate implements knowledge distillation with $\alpha = 0.5$ and $T = 20.0$, but forgets the $T^2$ scaling factor. During training, the student model converges to the exact same loss and accuracy as training without the teacher. Explain the mathematical mechanism behind this failure. Furthermore, what happens if $T \to 0$ or $T \to \infty$?
 
 <details>
@@ -624,61 +694,7 @@ if __name__ == "__main__":
 
 ---
 
-## Architectural Verification & Diagnostics Checklist
-
-- [ ] **$T^2$ Gradient Normalization:** Ensure the KL divergence loss component is explicitly multiplied by $T^2$ before being summed with cross-entropy loss.
-- [ ] **Teacher Freezing:** Assert that `teacher.eval()` is set and `param.requires_grad = False` across all teacher parameters to prevent memory leaks and unintended teacher updates.
-- [ ] **Softmax Logit Inputs:** Verify that `nn.KLDivLoss` receives `log_softmax` for student predictions and `softmax` for teacher targets (`reduction="batchmean"`).
-- [ ] **Feature Layer Dimension Projection:** When implementing FitNets, verify adapter modules (`W_proj`) are registered in the student optimizer parameter list.
-- [ ] **Calibration Check:** Measure the Expected Calibration Error (ECE) of the distilled student; a properly distilled student should exhibit lower ECE than a model trained on hard labels alone.
-
----
-
-> [!cheatsheet] Knowledge Distillation (Logits & FitNets) — Master Cheat Sheet
-> ### 1. Core Equations
-> - **Temperature Softmax:** $p_i(T) = \frac{\exp(z_i / T)}{\sum_j \exp(z_j / T)}$.
-> - **Total KD Loss:** $\mathcal{L} = (1 - \alpha)\,\mathcal{L}_{\text{CE}}(y, p^S(1)) + \alpha\,T^2\,D_{\text{KL}}\!\left(p^T(T) \parallel p^S(T)\right)$.
-> - **High-$T$ Gradient:** $\frac{\partial D_{\text{KL}}}{\partial z_i^S} \approx \frac{1}{C T^2}(z_i^S - z_i^T)$ (hence the mandatory $T^2$ factor).
->
-> ### 2. Feature & Pipeline Patterns
-> - **FitNets:** $\mathcal{L}_{\text{feat}} = \|F^T - W_{\text{proj}}(F^S)\|_2^2$ aligns hidden representations across mismatched widths.
-> - **Offline Caching:** Pre-compute $z^T$ once to eliminate teacher GPU memory during student epochs (note: incompatible with heavy random augmentations).
->
-> ### 3. Distillation Verification Checklist
-> - [ ] Freeze teacher (`teacher.eval()`, `requires_grad = False`, `torch.no_grad()`)
-> - [ ] Pass `F.log_softmax(z_S / T, dim=-1)` as input and `F.softmax(z_T / T, dim=-1)` as target to `nn.KLDivLoss(reduction="batchmean")`
-> - [ ] Multiply KL loss by `T ** 2` so gradient magnitudes stay invariant to $T$
-> - [ ] Include `W_proj` parameters in the student optimizer when using FitNets
-
-### Try It Live (Browser Python)
-
-Run this pure-Python experiment to see how temperature $T$ exposes dark knowledge and why the $T^2$ factor preserves gradient magnitude:
-
-```python
-import math
-
-def softmax(logits, T=1.0):
-    scaled = [z / T for z in logits]
-    m = max(scaled)
-    exps = [math.exp(z - m) for z in scaled]
-    s = sum(exps)
-    return [e / s for e in exps]
-
-teacher_logits = [6.0, 2.0, -4.0]  # e.g. car, truck, carrot
-student_logits = [4.0, 1.5, -1.0]
-
-for T in [1.0, 4.0, 8.0]:
-    p_t = softmax(teacher_logits, T)
-    p_s = softmax(student_logits, T)
-    kl = sum(pt * math.log((pt + 1e-12) / (ps + 1e-12)) for pt, ps in zip(p_t, p_s))
-    raw_grad_norm = math.sqrt(sum(((ps - pt) / T) ** 2 for pt, ps in zip(p_t, p_s)))
-    t2_grad_norm = raw_grad_norm * (T ** 2)
-    print(f"T={T:<3.0f} | teacher_probs={[round(x, 4) for x in p_t]} | KL={kl:.4f} | ||grad||={raw_grad_norm:.4f} | ||T^2*grad||={t2_grad_norm:.4f}")
-```
-
----
-
-## Interview questions
+### Quick-Fire Interview Questions
 
 > [!interview]
 > **Why must the KL divergence distillation term be multiplied by $T^2$?**  

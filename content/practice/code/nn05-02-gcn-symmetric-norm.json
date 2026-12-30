@@ -1,0 +1,20 @@
+{
+  "title": "GCN Symmetric Normalization D^(-1/2) A_hat D^(-1/2)",
+  "topic": "ml",
+  "difficulty": "intermediate",
+  "module": "neural-networks/05-graph-neural-networks-and-vision-transformers/02-graph-convolutional-networks-gcn-and-graphsage/README.md",
+  "description": "Compute Kipf & Welling's symmetric normalized adjacency matrix with optional self-loops.",
+  "statement": "Implement `gcn_normalize(adj, add_self_loops=True)`:\n\n- `adj`: `N x N` adjacency matrix.\n- If `add_self_loops` is `True`, form `A_hat = A + I` (setting diagonal to `adj[i][i] + 1.0`, or if `adj[i][i] == 0` adding 1); specifically `A_hat[i][j] = float(adj[i][j]) + (1.0 if add_self_loops and i == j else 0.0)`.\n- Compute `d[i] = sum(A_hat[i])` and `inv_sqrt_d[i] = d[i] ** -0.5` if `d[i] > 0` else `0.0`.\n- Return `D^(-1/2) @ A_hat @ D^(-1/2)`, i.e. `out[i][j] = A_hat[i][j] * inv_sqrt_d[i] * inv_sqrt_d[j]`.\n\n**Example**\n\n```python\ngcn_normalize([[0, 1], [1, 0]], add_self_loops=False)   # [[0.0, 1.0], [1.0, 0.0]]\n```",
+  "starter": "import math\n\n\ndef gcn_normalize(adj, add_self_loops=True):\n    ...\n",
+  "tests": [
+    "assert gcn_normalize([[0, 1], [1, 0]], add_self_loops=False) == [[0.0, 1.0], [1.0, 0.0]]",
+    "res = gcn_normalize([[0, 1], [1, 0]], add_self_loops=True)\nassert abs(res[0][0] - 0.5) < 1e-12 and abs(res[0][1] - 0.5) < 1e-12",
+    "res2 = gcn_normalize([[0, 0], [0, 0]], add_self_loops=False)\nassert res2 == [[0.0, 0.0], [0.0, 0.0]]"
+  ],
+  "hints": [
+    "Use `1.0 / math.sqrt(d)` when `d > 0`, else `0.0`.",
+    "Symmetric normalization divides by `sqrt(deg_i * deg_j)` instead of `deg_i`, keeping the matrix symmetric."
+  ],
+  "solution": "import math\n\n\ndef gcn_normalize(adj, add_self_loops=True):\n    n = len(adj)\n    a_hat = [\n        [float(adj[i][j]) + (1.0 if add_self_loops and i == j else 0.0) for j in range(n)]\n        for i in range(n)\n    ]\n    inv_sqrt = []\n    for row in a_hat:\n        d = sum(row)\n        inv_sqrt.append(1.0 / math.sqrt(d) if d > 0.0 else 0.0)\n    return [\n        [a_hat[i][j] * inv_sqrt[i] * inv_sqrt[j] for j in range(n)]\n        for i in range(n)\n    ]\n",
+  "explanation": "Symmetric normalization prevents high-degree hub nodes from blowing up feature scales while keeping the propagation operator symmetric with eigenvalues bounded in `[-1, 1]`."
+}

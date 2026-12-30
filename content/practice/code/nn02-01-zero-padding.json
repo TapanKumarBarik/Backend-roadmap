@@ -1,0 +1,21 @@
+{
+  "title": "2D Zero Padding for Feature Maps",
+  "topic": "ml",
+  "difficulty": "beginner",
+  "module": "neural-networks/02-convolutional-neural-networks-and-vision/01-stride-padding-receptive-field-and-pooling/README.md",
+  "description": "Pad a 2D matrix symmetrically with zeros on all four borders.",
+  "statement": "Implement `zero_pad_2d(matrix, pad)`:\n\n- `matrix`: non-empty 2D list of shape `[H, W]`.\n- `pad`: non-negative integer (`pad >= 0`). Raise `ValueError` if `type(pad) is not int` or `pad < 0`.\n- Return a new `[H + 2 * pad, W + 2 * pad]` list of lists of floats with `0.0` around the border.\n\n**Example**\n\n```python\nzero_pad_2d([[1, 2], [3, 4]], 1)\n# [[0.0, 0.0, 0.0, 0.0], [0.0, 1.0, 2.0, 0.0], [0.0, 3.0, 4.0, 0.0], [0.0, 0.0, 0.0, 0.0]]\n```",
+  "starter": "def zero_pad_2d(matrix, pad):\n    ...\n",
+  "tests": [
+    "assert zero_pad_2d([[1, 2], [3, 4]], 1) == [[0.0, 0.0, 0.0, 0.0], [0.0, 1.0, 2.0, 0.0], [0.0, 3.0, 4.0, 0.0], [0.0, 0.0, 0.0, 0.0]]",
+    "assert zero_pad_2d([[5]], 0) == [[5.0]]",
+    "res = zero_pad_2d([[1]], 2)\nassert len(res) == 5 and len(res[0]) == 5 and res[2][2] == 1.0 and res[0][0] == 0.0",
+    "try:\n    zero_pad_2d([[1]], -1)\n    assert False\nexcept ValueError:\n    pass"
+  ],
+  "hints": [
+    "Total width is `W + 2 * pad`.",
+    "Create `pad` top rows of zeros, then for each row prepend and append `pad` zeros, then `pad` bottom rows of zeros."
+  ],
+  "solution": "def zero_pad_2d(matrix, pad):\n    if type(pad) is not int or pad < 0:\n        raise ValueError(\"pad must be a non-negative integer\")\n    w = len(matrix[0])\n    new_w = w + 2 * pad\n    out = [[0.0] * new_w for _ in range(pad)]\n    for row in matrix:\n        out.append([0.0] * pad + [float(v) for v in row] + [0.0] * pad)\n    out.extend([[0.0] * new_w for _ in range(pad)])\n    return out\n",
+  "explanation": "Zero padding preserves spatial resolution (`same` padding when `pad = (k - 1) // 2` for odd `k` and stride 1) and lets corner pixels participate in as many kernel evaluations as interior pixels."
+}

@@ -11,7 +11,7 @@
 > 5. **QAT uses FakeQuantize + Straight-Through Estimator (STE).** Forward pass simulates INT8 rounding noise; backward pass passes gradients straight through ($\frac{\partial \hat{x}}{\partial x} = 1$) within the clip range.
 
 > **Prerequisites:** [Track 06 Overview](../README.md), [Module 00: Mixed Precision Training](../00-mixed-precision-amp-fp16-bf16-and-grad-scaling/README.md), and numerical linear algebra (fixed-point arithmetic, histograms, information divergence).  
-> **Estimated Reading Time:** 50-60 minutes  
+> **Estimated Time:** 30–35 min reading · 20 min hands-on | **Hardware:** CPU-only for INT8 PTQ/QAT calibration and `fbgemm`/`qnnpack` execution; NVIDIA TensorRT GPU for hardware INT8 Tensor Core benchmarks
 > **Target Audience:** Principal Systems Engineers, Low-Precision Kernel Authors, and Inference Optimization Specialists targeting peak INT8 Tensor Core and VNNI hardware throughput.
 >
 > [!TIP]
@@ -30,11 +30,7 @@ After this lecture you will be able to:
 > [!key]
 > Use symmetric per-channel weights ($Z_W = 0$) for fast INT8 GEMMs, protect activations against outliers with KL/Percentile calibration, and use QAT with STE whenever PTQ degrades accuracy.
 
-<!-- play: nn-quant-amp-lab -->
-
----
-
-## Why This Matters
+## Why this matters
 
 While 16-bit floating point formats (FP16/BF16) halve memory consumption compared to FP32, **8-bit Integer (INT8) quantization** reduces memory footprint by an additional $2\times$ (a total $4\times$ reduction over FP32) and unlocks specialized hardware integer vector instructions. Modern server GPUs (NVIDIA Hopper/Blackwell INT8 Tensor Cores) and enterprise CPUs (Intel Xeon with AVX-512 VNNI / AMX) execute INT8 arithmetic at $2\times$ to $4\times$ the throughput of FP16 matrix engines while cutting memory bus energy consumption by up to $80\%$.
 
@@ -43,6 +39,25 @@ However, compressing real numbers from a 32-bit floating-point space of $4.29 \t
 1. **Quantization Noise & Dynamic Range Mismatch:** If a tensor's dynamic range spans $[-50.0, +50.0]$, each INT8 discrete step represents $\Delta = \frac{100}{255} \approx 0.392$. Subtle activation variations smaller than $0.19$ round to zero, obliterating fine features in attention matrices and deep convolutional channels.
 2. **Post-Training Quantization (PTQ) Pitfalls:** PTQ quantizes pre-trained FP32 weights and activations using a small calibration dataset without fine-tuning. If the calibration dataset fails to represent extreme outlier activations, activations clip aggressively, causing catastrophic degradation in edge-case accuracy.
 3. **The Non-Differentiability Barrier:** Quantization requires the integer rounding operation ($\lfloor x \rceil = \text{round}(x)$). The derivative of the rounding function is zero almost everywhere ($\frac{d\lfloor x \rceil}{dx} = 0$ for $x \notin \mathbb{Z} + 0.5$) and undefined at half-integers. In standard backpropagation, gradients vanish entirely. **Quantization-Aware Training (QAT)** overcomes this barrier via the **Straight-Through Estimator (STE)**, modeling quantization error directly during the forward pass while propagating gradients unimpeded during backward descent.
+
+## How it works
+
+Trace symmetric INT8 quantization on a 4-element weight vector $\mathbf{w} = [-1.20, 0.00, 0.65, 2.54]$ (`(4,)` in FP32, $16\text{ bytes}$):
+
+```text
+w_fp32: (4,) ──[ S = max(|w|) / 127 = 0.02 ]──▶ q_int8 = round(w / S): (4,) in [-127, 127] (4 bytes, 4x smaller)
+                                                      │
+w_dequant: (4,) ◀──[ q_int8 * S ]─────────────────────┘
+```
+
+1. **Scale factor:** $S = \frac{\max(|\mathbf{w}|)}{127} = \frac{2.54}{127} = 0.02$, zero-point $Z = 0$.
+2. **Quantize (`FP32 -> INT8`):** $\mathbf{q} = \operatorname{clip}(\operatorname{round}(\mathbf{w}/0.02), -127, 127) = [-60, 0, 32, 127]$.
+3. **Dequantize (`INT8 -> FP32`):** $\hat{\mathbf{w}} = [-1.20, 0.00, 0.64, 2.54]$—max error is only $0.01$ ($\le S/2$), while memory drops $4\times$!
+4. **Outlier trap:** A single activation outlier of $254.0$ inflates $S$ by $100\times$, crushing normal values $[-1.2, 0.65]$ into $[-1, 0, 1]$—which is why Percentile or KL-Entropy calibration is essential.
+
+**Predict before you slide:** In the lab below, toggle between FP32, FP16, and INT8 across batch sizes—predict where INT8 cuts memory/latency vs. where quantization overhead dominates at batch size 1.
+
+<!-- play: nn-quant-batch-lab -->
 
 ---
 
@@ -116,7 +131,7 @@ sequenceDiagram
 
 ---
 
-## Deep Mathematical Mental Model & Theoretical Foundations
+## The mathematics behind it
 
 > [!model]
 > Think of **INT8 quantization like digitizing an audio track onto an 8-bit ruler with only 256 tick marks**: if one thunderclap (an activation outlier) forces you to zoom the ruler out to $\pm 50$, quiet speech between $\pm 1$ falls between tick marks and turns into static; clipping the thunderclap or training the voice to stay in bounds (QAT) keeps the signal crisp.
@@ -314,7 +329,9 @@ Values within the active quantization range pass gradients through unmodified; v
 
 ---
 
-## Production-Grade Implementation from Scratch
+> **Digit Recognition Flagship Project (Stages 9–10 of 12):** In earlier tracks you built the NumPy MLP, PyTorch CNN, and Distilled Student for handwritten digits (`(B, 1, 28, 28)` $\to$ `10` classes). Here in **Stage 9 (PTQ)** you calibrate INT8 activation ranges on 500 held-out digit images using KL-Entropy/Percentile observers, and in **Stage 10 (QAT)** you insert `FakeQuantize` + STE fine-tuning for 3 epochs to recover any accuracy drop within $\le 0.3\%$ of the FP32 student.
+
+## Build it step by step
 
 > [!pitfall]
 > **Calibrating static INT8 PTQ with Min-Max on a tiny or synthetic dataset lets a single outlier activation destroy normal resolution.** Conversely, quantizing `Softmax` or `LayerNorm` to INT8 accumulates severe rounding error; always calibrate on $\ge 1{,}000$ representative samples with KL/Percentile observers and keep normalizations in FP16/FP32.
@@ -570,9 +587,61 @@ if __name__ == "__main__":
 
 ---
 
-## Senior Technical Interview Questions & Drill Scenarios
+## Check your understanding
 
-### Question 1: Quantization Noise Accumulation in Attention Softmax
+- [ ] **Quantization Range Assertions:** Confirm signed INT8 bounds are strictly $[-128, 127]$ or $[-127, 127]$ to prevent hardware undefined overflow.
+- [ ] **Symmetric Weights Enforced:** Verify that weight tensors have $Z_W = 0.0$ to ensure single-cycle DP4A/Tensor Core instruction execution.
+- [ ] **Representative Calibration Set:** In static PTQ, calibrate using at least 1,000 diverse production domain inputs, avoiding synthetic or single-token samples.
+- [ ] **Activation Outlier Isolation:** Check attention projections and LayerNorm outputs for channel-specific outliers; keep Softmax and normalizations in FP16/FP32.
+- [ ] **QAT Gradient Flow Validation:** Verify that parameters receive non-zero gradients under `FakeQuantize` by testing with `param.grad.abs().sum() > 0`.
+
+---
+
+> [!cheatsheet] INT8 Quantization (PTQ & QAT) — Master Cheat Sheet
+> ### 1. Affine Quantization Equations
+> - **Quantize:** $q = \operatorname{clamp}\!\left(\operatorname{round}(r / S) + Z,\, q_{\min},\, q_{\max}\right)$; **Dequantize:** $\hat{r} = S(q - Z)$.
+> - **Symmetric ($Z = 0$):** $S = \frac{\max(|\alpha|, |\beta|)}{127}$, $q \in [-127, 127]$ — standard for weights.
+> - **Asymmetric ($Z \neq 0$):** $S = \frac{\beta - \alpha}{255}$, $Z = \operatorname{round}(-\alpha / S) - 128$ — fits skewed ReLU activations.
+>
+> ### 2. Calibration & QAT
+> - **PTQ Observers:** Min-Max (outlier-sensitive), Percentile ($99.9\%$), KL Divergence / Entropy (minimizes $D_{\text{KL}}(P_{\text{FP32}} \parallel P_{\text{INT8}})$).
+> - **STE Backward:** $\frac{\partial \hat{x}}{\partial x} = \mathbb{I}(\alpha \le x \le \beta)$ (1 inside clip range, 0 outside).
+>
+> ### 3. INT8 Deployment Checklist
+> - [ ] Enforce symmetric weights ($Z_W = 0$) and per-channel weight scales for Conv/Linear
+> - [ ] Calibrate static PTQ on $\ge 1{,}000$ real production inputs (not random noise)
+> - [ ] Keep `Softmax`, `LayerNorm`, and final regression heads in FP16/FP32
+> - [ ] Validate `param.grad.abs().sum() > 0` during QAT to confirm STE gradient flow
+
+### Try It Live (Browser Python)
+
+Run this pure-Python experiment to see how a single `40.0` activation outlier inflates Min-Max quantization error on normal values by $>800\times$ compared to Percentile clipping:
+
+```python
+def calibrate_and_eval(xs, eval_xs, clip_max=None):
+    amax = max(abs(min(xs)), abs(max(xs))) if clip_max is None else clip_max
+    scale = amax / 127.0
+    errs = []
+    for x in eval_xs:
+        q = max(-127, min(127, round(x / scale)))
+        errs.append((x - q * scale) ** 2)
+    return scale, sum(errs) / len(errs)
+
+acts = [-0.9, -0.4, -0.1, 0.05, 0.2, 0.6, 0.95, 40.0]
+normal_acts = acts[:-1]
+
+for label, clip in [("Min-Max (with 40.0 outlier)", None), ("Percentile Clip (max=1.0)", 1.0)]:
+    s, mse_norm = calibrate_and_eval(acts, normal_acts, clip_max=clip)
+    print(f"{label:28s} | scale={s:.5f} | normal_MSE={mse_norm:.6f}")
+```
+
+---
+
+## Interview practice
+
+### Scenario Drills
+
+#### Question 1: Quantization Noise Accumulation in Attention Softmax
 **Scenario:** An inference engineer quantizes all operations of a transformer to INT8, including the scaled dot-product attention calculation $\text{Softmax}\left(\frac{Q K^T}{\sqrt{d_k}}\right)$. The model output degrades into repeating nonsensical tokens. When attention inputs $Q$ and $K$ are kept in INT8 but the Softmax calculation is forced back to FP32/FP16, accuracy is completely restored. What is the mathematical root cause?
 
 <details>
@@ -691,57 +760,7 @@ if __name__ == "__main__":
 
 ---
 
-## Architectural Verification & Diagnostics Checklist
-
-- [ ] **Quantization Range Assertions:** Confirm signed INT8 bounds are strictly $[-128, 127]$ or $[-127, 127]$ to prevent hardware undefined overflow.
-- [ ] **Symmetric Weights Enforced:** Verify that weight tensors have $Z_W = 0.0$ to ensure single-cycle DP4A/Tensor Core instruction execution.
-- [ ] **Representative Calibration Set:** In static PTQ, calibrate using at least 1,000 diverse production domain inputs, avoiding synthetic or single-token samples.
-- [ ] **Activation Outlier Isolation:** Check attention projections and LayerNorm outputs for channel-specific outliers; keep Softmax and normalizations in FP16/FP32.
-- [ ] **QAT Gradient Flow Validation:** Verify that parameters receive non-zero gradients under `FakeQuantize` by testing with `param.grad.abs().sum() > 0`.
-
----
-
-> [!cheatsheet] INT8 Quantization (PTQ & QAT) — Master Cheat Sheet
-> ### 1. Affine Quantization Equations
-> - **Quantize:** $q = \operatorname{clamp}\!\left(\operatorname{round}(r / S) + Z,\, q_{\min},\, q_{\max}\right)$; **Dequantize:** $\hat{r} = S(q - Z)$.
-> - **Symmetric ($Z = 0$):** $S = \frac{\max(|\alpha|, |\beta|)}{127}$, $q \in [-127, 127]$ — standard for weights.
-> - **Asymmetric ($Z \neq 0$):** $S = \frac{\beta - \alpha}{255}$, $Z = \operatorname{round}(-\alpha / S) - 128$ — fits skewed ReLU activations.
->
-> ### 2. Calibration & QAT
-> - **PTQ Observers:** Min-Max (outlier-sensitive), Percentile ($99.9\%$), KL Divergence / Entropy (minimizes $D_{\text{KL}}(P_{\text{FP32}} \parallel P_{\text{INT8}})$).
-> - **STE Backward:** $\frac{\partial \hat{x}}{\partial x} = \mathbb{I}(\alpha \le x \le \beta)$ (1 inside clip range, 0 outside).
->
-> ### 3. INT8 Deployment Checklist
-> - [ ] Enforce symmetric weights ($Z_W = 0$) and per-channel weight scales for Conv/Linear
-> - [ ] Calibrate static PTQ on $\ge 1{,}000$ real production inputs (not random noise)
-> - [ ] Keep `Softmax`, `LayerNorm`, and final regression heads in FP16/FP32
-> - [ ] Validate `param.grad.abs().sum() > 0` during QAT to confirm STE gradient flow
-
-### Try It Live (Browser Python)
-
-Run this pure-Python experiment to see how a single `40.0` activation outlier inflates Min-Max quantization error on normal values by $>800\times$ compared to Percentile clipping:
-
-```python
-def calibrate_and_eval(xs, eval_xs, clip_max=None):
-    amax = max(abs(min(xs)), abs(max(xs))) if clip_max is None else clip_max
-    scale = amax / 127.0
-    errs = []
-    for x in eval_xs:
-        q = max(-127, min(127, round(x / scale)))
-        errs.append((x - q * scale) ** 2)
-    return scale, sum(errs) / len(errs)
-
-acts = [-0.9, -0.4, -0.1, 0.05, 0.2, 0.6, 0.95, 40.0]
-normal_acts = acts[:-1]
-
-for label, clip in [("Min-Max (with 40.0 outlier)", None), ("Percentile Clip (max=1.0)", 1.0)]:
-    s, mse_norm = calibrate_and_eval(acts, normal_acts, clip_max=clip)
-    print(f"{label:28s} | scale={s:.5f} | normal_MSE={mse_norm:.6f}")
-```
-
----
-
-## Interview questions
+### Quick-Fire Interview Questions
 
 > [!interview]
 > **Why do production inference engines enforce symmetric quantization ($Z_W = 0$) for weights while allowing asymmetric quantization for activations?**  

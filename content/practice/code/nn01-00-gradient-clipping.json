@@ -1,0 +1,25 @@
+{
+  "title": "Gradient Clipping: Value vs L2 Global Norm",
+  "topic": "ml",
+  "difficulty": "beginner",
+  "module": "neural-networks/01-optimization-regularization-and-pytorch/00-vanishing-exploding-gradients-and-gradient-clipping/README.md",
+  "description": "Implement both elementwise value clipping and global L2-norm gradient clipping in pure Python.",
+  "statement": "Implement two gradient-clipping functions for a list of numeric gradients:\n\n- `clip_grad_value(grads, clip_value)`: returns a new list of floats where each element `g` is clamped to `[-clip_value, clip_value]`. Raises `ValueError` if `clip_value <= 0`.\n- `clip_grad_norm(grads, max_norm)`: computes the global L2 norm `norm = sqrt(sum(g * g for g in grads))`. If `norm > max_norm`, scales every element by `max_norm / norm` and returns `(clipped_list, norm)`; otherwise returns `(list_of_floats, norm)`. Raises `ValueError` if `max_norm <= 0`.\n\n**Example**\n\n```python\nclip_grad_value([-3.0, 0.5, 4.0], 2.0)   # [-2.0, 0.5, 2.0]\nclip_grad_norm([3.0, 4.0], 2.5)          # ([1.5, 2.0], 5.0)\n```",
+  "starter": "import math\n\n\ndef clip_grad_value(grads, clip_value):\n    ...\n\n\ndef clip_grad_norm(grads, max_norm):\n    ...\n",
+  "tests": [
+    "assert clip_grad_value([-3.0, 0.5, 4.0], 2.0) == [-2.0, 0.5, 2.0]",
+    "assert clip_grad_value([0.0, -0.1, 0.1], 1.0) == [0.0, -0.1, 0.1]",
+    "clipped, norm = clip_grad_norm([3.0, 4.0], 2.5)\nassert abs(norm - 5.0) < 1e-12 and abs(clipped[0] - 1.5) < 1e-12 and abs(clipped[1] - 2.0) < 1e-12",
+    "clipped2, norm2 = clip_grad_norm([1.0, 1.0], 5.0)\nassert abs(norm2 - 2.0 ** 0.5) < 1e-12 and clipped2 == [1.0, 1.0]",
+    "clipped0, norm0 = clip_grad_norm([0.0, 0.0], 1.0)\nassert norm0 == 0.0 and clipped0 == [0.0, 0.0]",
+    "try:\n    clip_grad_value([1.0], 0.0)\n    assert False\nexcept ValueError:\n    pass",
+    "try:\n    clip_grad_norm([1.0], -1.0)\n    assert False\nexcept ValueError:\n    pass"
+  ],
+  "hints": [
+    "For value clipping, `max(-clip_value, min(clip_value, float(g)))` clamps each element independently.",
+    "For norm clipping, compute `norm = math.sqrt(sum(g * g for g in grads))` first.",
+    "Only scale when `norm > max_norm`; if `norm == 0`, return `[0.0, ...]` without dividing by zero."
+  ],
+  "solution": "import math\n\n\ndef clip_grad_value(grads, clip_value):\n    if clip_value <= 0:\n        raise ValueError(\"clip_value must be positive\")\n    return [max(-float(clip_value), min(float(clip_value), float(g))) for g in grads]\n\n\ndef clip_grad_norm(grads, max_norm):\n    if max_norm <= 0:\n        raise ValueError(\"max_norm must be positive\")\n    vals = [float(g) for g in grads]\n    norm = math.sqrt(sum(g * g for g in vals))\n    if norm > max_norm:\n        scale = max_norm / norm\n        return [g * scale for g in vals], norm\n    return vals, norm\n",
+  "explanation": "Value clipping clamps each coordinate independently, which changes the direction of the gradient vector when one coordinate is large. Global L2-norm clipping rescales the entire vector uniformly by `max_norm / norm`, preserving the update direction while bounding step magnitude."
+}

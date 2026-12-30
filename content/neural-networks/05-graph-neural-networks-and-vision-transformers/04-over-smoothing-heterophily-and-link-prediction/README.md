@@ -1,7 +1,7 @@
 # GNN Failure Modes: Over-Smoothing, Heterophily, and Link Prediction
 
 <!-- hero: hld -->
-**Track 05: Graph Neural Networks & Vision Transformers · Lesson 5 of 9** · Prerequisites: Module 00 (Graphs as ML Data), Module 02 (GCN & GraphSAGE), and Module 03 (GAT)
+**Track 05 · Part A (Graph Neural Networks) · Lesson 5 of 9** · Prerequisites: Module 00 (Graphs as ML Data), Module 02 (GCN & GraphSAGE), and Module 03 (GAT)
 
 > [!sixty]
 > 1. **Over-smoothing collapses node embeddings.** Repeated low-pass propagation drives Dirichlet energy $\mathcal{E}(\mathbf{X}) \to 0$, making all nodes in a connected component indistinguishable after ~6–10 plain GCN layers.
@@ -10,7 +10,7 @@
 > 4. **Link prediction requires strict edge-split hygiene.** Leaving validation/test target edges inside the message-passing graph leaks labels directly across the target pairs.
 > 5. **Dot-product decoders fail on directed graphs.** $\mathbf{z}_u^T \mathbf{z}_v$ is symmetric and cannot distinguish $(u \to v)$ from $(v \to u)$ or count common neighbors without pair-aware features.
 > **Prerequisites:** [Module 00: Graphs as ML Data](../00-graphs-as-ml-data-molecules-social-and-fraud-nets/README.md), [Module 02: Graph Convolutional Networks & GraphSAGE](../02-graph-convolutional-networks-gcn-and-graphsage/README.md), [Module 03: Graph Attention Networks](../03-graph-attention-networks-gat/README.md).  
-> **Estimated Reading Time:** 50-60 minutes  
+> **Estimated Time:** 30–35 min reading · 20 min hands-on | **Hardware:** CPU-only (Dirichlet energy, H2GCN, and link-prediction evaluation run in seconds on CPU)  
 > **Target Audience:** Staff ML Engineers, Graph Systems Researchers, and Fraud Defense Architects debugging degradation in deep graph neural networks.
 
 This module is part of [Track 05: Graph Neural Networks & Vision Transformers](../README.md).
@@ -30,9 +30,7 @@ After this lecture you will be able to:
 > [!key]
 > Deep GNNs fail for three distinct reasons—Dirichlet energy collapse (over-smoothing), narrow-bridge compression (over-squashing), and low-pass smoothing across dissimilar neighbors (heterophily)—each requiring a targeted architectural remedy.
 
-<!-- play: nn-gnn-vit-lab -->
-
-## Executive Overview & Industry Context
+## Why this matters
 
 > [!model]
 > Think of **over-smoothing vs. over-squashing** like **coffee mixing vs. a highway tollbooth**: over-smoothing is stirring milk into black coffee until every sip has the exact same color (Dirichlet energy $\to 0$), whereas over-squashing is forcing 10,000 cars from a wide suburb through a single-lane bridge into one $D$-dimensional tollbooth.
@@ -79,6 +77,22 @@ flowchart TD
 Simultaneously, one of the most critical industrial applications of GNNs—**Link Prediction** (recommender systems, drug-target interaction, knowledge graph completion)—is fraught with statistical evaluation pitfalls: data leakage, negative sampling bias, and misleading AUC-ROC scores on highly sparse graphs.
 
 This module rigorously dissects the mathematical mechanics of over-smoothing, over-squashing, and heterophily, and formulates high-performance link prediction pipelines with ranking metrics (MRR, Hits@K).
+
+## How it works
+
+Trace Dirichlet energy decay on a 4-node cycle with uniform normalized adjacency $\mathbf{A}_{\text{norm}}$ (each entry $1/3$ for self + 2 neighbors):
+
+```text
+X^(0): (4, 1) = [2.0, -1.0, 3.0, -2.0]  ──[ A_norm @ X ]──▶  X^(l): (4, 1)  ──▶  E(X^(l)) = sum((x_u - x_v)^2)
+```
+
+1. **Initial energy ($l=0$):** $\mathcal{E}(\mathbf{X}^{(0)}) = (2 - (-1))^2 + (-1 - 3)^2 + (3 - (-2))^2 + (-2 - 2)^2 = 9 + 16 + 25 + 16 = 66.0$.
+2. **After 2 layers ($l=2$):** Repeated averaging pulls all 4 node features toward their mean $0.5$, dropping $\mathcal{E}(\mathbf{X}^{(2)})$ sharply.
+3. **After 10 layers ($l=10$):** $\mathbf{X}^{(10)} \approx [0.5, 0.5, 0.5, 0.5]^T$ and $\mathcal{E}(\mathbf{X}^{(10)}) \to 0.0$—every node has collapsed to the exact same vector!
+
+**Predict before you slide:** In the lab below, slide GNN depth from 2 to 12 layers and predict at which depth the Dirichlet energy drops below $5\%$ of its initial value.
+
+<!-- play: nn-gnn-vit-lab -->
 
 ---
 
@@ -324,7 +338,7 @@ sequenceDiagram
 
 ---
 
-## 6. Mathematical Mental Model & High-Performance Implementation
+## Build it step by step
 
 Below is a complete, production-grade PyTorch implementation containing:
 1. **Dirichlet Energy Diagnostic Suite** to quantitatively detect over-smoothing.
@@ -634,7 +648,7 @@ if __name__ == "__main__":
 
 ---
 
-## 7. Failure Modes, Edge Cases & Antipatterns
+## Common mistakes and debugging
 
 > [!pitfall]
 > **Leaving test/validation edges in the message-passing adjacency matrix or training link prediction with purely random negatives invalidates offline metrics.** Passing messages over target edges leaks the ground truth, while easy random negatives inflate ROC-AUC even when the model fails on realistic 2-hop hard negatives.
@@ -656,60 +670,9 @@ if __name__ == "__main__":
 
 ---
 
-## 8. Senior Technical Interview Drills
+## Check your understanding
 
-### Question 1: Over-Smoothing vs. Over-Squashing
-**Interviewer:** *"Distinguish clearly between over-smoothing and over-squashing in GNNs. If you double the width (channel dimension $D$) of your GNN layers, which problem is partially mitigated, and which is unaffected? Explain why."*
-
-**Candidate Model Answer:**
-"**1. Fundamental Differences:**
-- **Over-Smoothing** is a phenomenon of **spectral low-pass diffusion**. It occurs when repeated neighborhood averaging drives all node representations $\mathbf{h}_v$ toward the stationary subspace ($\mathbf{h}_v \to \sqrt{d_v} \mathbf{c}$). It causes the Dirichlet energy $\mathcal{E}(\mathbf{H})$ to decay exponentially to 0. It is a function of graph connectivity and depth $L$.
-- **Over-Squashing** is an **information-theoretic channel capacity bottleneck**. It occurs when an exponentially growing volume of receptive field nodes ($|\mathcal{N}_L(v)| \approx \bar{d}^L$) is compressed into a fixed-size vector $\mathbf{h}_v \in \mathbb{R}^D$ across graph bridges with negative Ricci curvature. It causes the Jacobian sensitivity $\|\partial \mathbf{h}_v / \partial \mathbf{x}_u\|$ to vanish.
-
-**2. Effect of Doubling Hidden Dimension $D$:**
-- **Over-Squashing is partially mitigated:** Expanding $D$ directly increases the vector channel capacity of the hidden states, allowing more independent features from the $L$-hop neighborhood to be preserved without mutual collision. (However, because neighborhood size grows exponentially $\bar{d}^L$, increasing $D$ linearly offers only logarithmic relief).
-- **Over-Smoothing is completely unaffected:** Over-smoothing is governed by the eigenvalues of the propagation matrix $\mathbf{P} = \tilde{\mathbf{D}}^{-1/2} \tilde{\mathbf{A}} \tilde{\mathbf{D}}^{-1/2}$. Because $\mathbf{P}$ acts identically on each of the $D$ channels independently ($\mathbf{P} \mathbf{H} \mathbf{W}$), every single dimension decays toward the stationary subspace at the exact same exponential rate $(1 - \lambda_2)^L$ regardless of whether $D = 32$ or $D = 4096$. Over-smoothing can only be solved via architectural modifications (skip connections, DropEdge, APPNP, or decoupling)."
-
----
-
-### Question 2: Proving Over-Smoothing on a Bipartite Graph
-**Interviewer:** *"Does Kipf-Welling GCN over-smooth on a connected bipartite graph? What is the role of self-loops in preventing periodic oscillation?"*
-
-**Candidate Model Answer:**
-"Let $\mathcal{G} = (\mathcal{V}_1 \cup \mathcal{V}_2, \mathcal{E})$ be a connected bipartite graph. 
-
-**Case 1: Without Self-Loops ($\mathbf{A}$):**
-In a bipartite graph without self-loops, the normalized adjacency $\mathbf{P} = \mathbf{D}^{-1/2} \mathbf{A} \mathbf{D}^{-1/2}$ has symmetric eigenvalues: if $\lambda$ is an eigenvalue, $-\lambda$ is also an eigenvalue. In particular, the spectrum includes both $\lambda_1 = 1$ and $\lambda_N = -1$.
-- As powers $\mathbf{P}^l$ increase, the term $(-1)^l$ does not converge to a stationary matrix; instead, it **oscillates infinitely** between partitions $\mathcal{V}_1$ and $\mathcal{V}_2$. Signal on $\mathcal{V}_1$ bounces to $\mathcal{V}_2$ on odd steps and returns to $\mathcal{V}_1$ on even steps.
-
-**Case 2: With Self-Loops ($\tilde{\mathbf{A}} = \mathbf{A} + \mathbf{I}$):**
-Adding self-loops destroys the bipartite structure because self-loops form odd cycles (cycles of length 1). 
-- In the renormalized matrix $\tilde{\mathbf{P}} = \tilde{\mathbf{D}}^{-1/2} (\mathbf{A} + \mathbf{I}) \tilde{\mathbf{D}}^{-1/2}$, the smallest eigenvalue is strictly bounded away from $-1$: $\lambda_{\min} > -1$.
-- Because the graph is now aperiodic, the Markov chain is ergodic. All eigenvalues strictly satisfy $|\lambda_i| < 1$ for all $i \ge 2$.
-- Consequently, as $l \to \infty$, the oscillating component vanishes, and the representations strictly converge to the unique stationary equilibrium $\tilde{\mathbf{D}}^{1/2} \mathbf{1}_N$. Thus, Kipf-Welling GCN **does strictly over-smooth** on bipartite graphs precisely because the self-loop renormalization trick eliminates bipartite periodicity."
-
----
-
-### Question 3: Why Hits@K Beats AUC-ROC in Recommender Graphs
-**Interviewer:** *"In a corporate recommender system with 10 million products and 5 million users, why will your team reject a link prediction pull request that reports an AUC-ROC of 0.98 but has a Hits@10 of 0.01?"*
-
-**Candidate Model Answer:**
-"**1. The False Positive Inflation of AUC-ROC:**  
-AUC-ROC measures the probability that a randomly chosen true positive link is scored higher than a randomly chosen negative pair:
-$$\text{AUC-ROC} = P(\hat{y}_{\text{pos}} > \hat{y}_{\text{neg}})$$
-In a graph with $5\text{M}$ users and $10\text{M}$ items, the total negative candidate pool is $5 \times 10^{13}$ pairs.
-If a model achieves an AUC-ROC of $0.98$, its False Positive Rate is $2\%$. 
-$2\%$ of $5 \times 10^{13}$ non-links is **$1 \times 10^{12}$ false positive recommendations**! 
-For any individual user facing 10 recommended items on a mobile screen, the top of the recommendation list will be completely saturated with false positives.
-
-**2. The Reality of Hits@10:**  
-Hits@10 measures the actual customer experience: whether the true ground-truth item that the user actually purchased was ranked in the **top 10 slots** among competitive candidates.
-A Hits@10 of $0.01$ means that in $99\%$ of user sessions, the correct item is buried beyond the first page of results. 
-AUC-ROC is overwhelmingly inflated by millions of trivial easy-negatives (e.g., distinguishing a tractor buyer from baby diapers), hiding the fact that the model cannot rank relevant items within the candidate consideration set. In production recommender systems, ranking metrics (Hits@K, MRR, NDCG) are the only acceptable validation criteria."
-
----
-
-## 9. Practical Exercises & Self-Assessment Drills
+### Practical Exercises & Self-Assessment Drills
 
 ### Drill 1: Manual Calculation of Graph Homophily Ratio
 Consider a 5-node graph with binary labels $y \in \{0, 1\}$:
@@ -780,7 +743,62 @@ for step in [0, 2, 5, 10]:
 
 ---
 
-## Interview questions
+## Interview practice
+
+### Scenario Drills
+
+#### Question 1: Over-Smoothing vs. Over-Squashing
+**Interviewer:** *"Distinguish clearly between over-smoothing and over-squashing in GNNs. If you double the width (channel dimension $D$) of your GNN layers, which problem is partially mitigated, and which is unaffected? Explain why."*
+
+**Candidate Model Answer:**
+"**1. Fundamental Differences:**
+- **Over-Smoothing** is a phenomenon of **spectral low-pass diffusion**. It occurs when repeated neighborhood averaging drives all node representations $\mathbf{h}_v$ toward the stationary subspace ($\mathbf{h}_v \to \sqrt{d_v} \mathbf{c}$). It causes the Dirichlet energy $\mathcal{E}(\mathbf{H})$ to decay exponentially to 0. It is a function of graph connectivity and depth $L$.
+- **Over-Squashing** is an **information-theoretic channel capacity bottleneck**. It occurs when an exponentially growing volume of receptive field nodes ($|\mathcal{N}_L(v)| \approx \bar{d}^L$) is compressed into a fixed-size vector $\mathbf{h}_v \in \mathbb{R}^D$ across graph bridges with negative Ricci curvature. It causes the Jacobian sensitivity $\|\partial \mathbf{h}_v / \partial \mathbf{x}_u\|$ to vanish.
+
+**2. Effect of Doubling Hidden Dimension $D$:**
+- **Over-Squashing is partially mitigated:** Expanding $D$ directly increases the vector channel capacity of the hidden states, allowing more independent features from the $L$-hop neighborhood to be preserved without mutual collision. (However, because neighborhood size grows exponentially $\bar{d}^L$, increasing $D$ linearly offers only logarithmic relief).
+- **Over-Smoothing is completely unaffected:** Over-smoothing is governed by the eigenvalues of the propagation matrix $\mathbf{P} = \tilde{\mathbf{D}}^{-1/2} \tilde{\mathbf{A}} \tilde{\mathbf{D}}^{-1/2}$. Because $\mathbf{P}$ acts identically on each of the $D$ channels independently ($\mathbf{P} \mathbf{H} \mathbf{W}$), every single dimension decays toward the stationary subspace at the exact same exponential rate $(1 - \lambda_2)^L$ regardless of whether $D = 32$ or $D = 4096$. Over-smoothing can only be solved via architectural modifications (skip connections, DropEdge, APPNP, or decoupling)."
+
+---
+
+#### Question 2: Proving Over-Smoothing on a Bipartite Graph
+**Interviewer:** *"Does Kipf-Welling GCN over-smooth on a connected bipartite graph? What is the role of self-loops in preventing periodic oscillation?"*
+
+**Candidate Model Answer:**
+"Let $\mathcal{G} = (\mathcal{V}_1 \cup \mathcal{V}_2, \mathcal{E})$ be a connected bipartite graph. 
+
+**Case 1: Without Self-Loops ($\mathbf{A}$):**
+In a bipartite graph without self-loops, the normalized adjacency $\mathbf{P} = \mathbf{D}^{-1/2} \mathbf{A} \mathbf{D}^{-1/2}$ has symmetric eigenvalues: if $\lambda$ is an eigenvalue, $-\lambda$ is also an eigenvalue. In particular, the spectrum includes both $\lambda_1 = 1$ and $\lambda_N = -1$.
+- As powers $\mathbf{P}^l$ increase, the term $(-1)^l$ does not converge to a stationary matrix; instead, it **oscillates infinitely** between partitions $\mathcal{V}_1$ and $\mathcal{V}_2$. Signal on $\mathcal{V}_1$ bounces to $\mathcal{V}_2$ on odd steps and returns to $\mathcal{V}_1$ on even steps.
+
+**Case 2: With Self-Loops ($\tilde{\mathbf{A}} = \mathbf{A} + \mathbf{I}$):**
+Adding self-loops destroys the bipartite structure because self-loops form odd cycles (cycles of length 1). 
+- In the renormalized matrix $\tilde{\mathbf{P}} = \tilde{\mathbf{D}}^{-1/2} (\mathbf{A} + \mathbf{I}) \tilde{\mathbf{D}}^{-1/2}$, the smallest eigenvalue is strictly bounded away from $-1$: $\lambda_{\min} > -1$.
+- Because the graph is now aperiodic, the Markov chain is ergodic. All eigenvalues strictly satisfy $|\lambda_i| < 1$ for all $i \ge 2$.
+- Consequently, as $l \to \infty$, the oscillating component vanishes, and the representations strictly converge to the unique stationary equilibrium $\tilde{\mathbf{D}}^{1/2} \mathbf{1}_N$. Thus, Kipf-Welling GCN **does strictly over-smooth** on bipartite graphs precisely because the self-loop renormalization trick eliminates bipartite periodicity."
+
+---
+
+#### Question 3: Why Hits@K Beats AUC-ROC in Recommender Graphs
+**Interviewer:** *"In a corporate recommender system with 10 million products and 5 million users, why will your team reject a link prediction pull request that reports an AUC-ROC of 0.98 but has a Hits@10 of 0.01?"*
+
+**Candidate Model Answer:**
+"**1. The False Positive Inflation of AUC-ROC:**  
+AUC-ROC measures the probability that a randomly chosen true positive link is scored higher than a randomly chosen negative pair:
+$$\text{AUC-ROC} = P(\hat{y}_{\text{pos}} > \hat{y}_{\text{neg}})$$
+In a graph with $5\text{M}$ users and $10\text{M}$ items, the total negative candidate pool is $5 \times 10^{13}$ pairs.
+If a model achieves an AUC-ROC of $0.98$, its False Positive Rate is $2\%$. 
+$2\%$ of $5 \times 10^{13}$ non-links is **$1 \times 10^{12}$ false positive recommendations**! 
+For any individual user facing 10 recommended items on a mobile screen, the top of the recommendation list will be completely saturated with false positives.
+
+**2. The Reality of Hits@10:**  
+Hits@10 measures the actual customer experience: whether the true ground-truth item that the user actually purchased was ranked in the **top 10 slots** among competitive candidates.
+A Hits@10 of $0.01$ means that in $99\%$ of user sessions, the correct item is buried beyond the first page of results. 
+AUC-ROC is overwhelmingly inflated by millions of trivial easy-negatives (e.g., distinguishing a tractor buyer from baby diapers), hiding the fact that the model cannot rank relevant items within the candidate consideration set. In production recommender systems, ranking metrics (Hits@K, MRR, NDCG) are the only acceptable validation criteria."
+
+---
+
+### Quick-Fire Interview Questions
 
 > [!interview]
 > **How do you distinguish over-smoothing from over-squashing in a GNN?**  

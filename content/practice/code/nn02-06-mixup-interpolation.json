@@ -1,0 +1,21 @@
+{
+  "title": "Mixup Data Augmentation Interpolation",
+  "topic": "ml",
+  "difficulty": "beginner",
+  "module": "neural-networks/02-convolutional-neural-networks-and-vision/06-data-augmentation-mixup-cutmix-and-randaugment/README.md",
+  "description": "Convex-combine two input feature vectors and their one-hot label vectors with mixing coefficient lambda.",
+  "statement": "Implement `mixup(x1, y1, x2, y2, lam)`:\n\n- `x1, x2`: equal-length lists of floats.\n- `y1, y2`: equal-length lists of floats (e.g., one-hot class labels).\n- `lam`: float in `[0.0, 1.0]`. Raise `ValueError` if `lam < 0` or `lam > 1`, or if lengths mismatch.\n- Return `(mixed_x, mixed_y)` where each element is `lam * a + (1 - lam) * b`.\n\n**Example**\n\n```python\nmixup([1.0, 0.0], [1.0, 0.0], [0.0, 2.0], [0.0, 1.0], 0.25)\n# ([0.25, 1.5], [0.25, 0.75])\n```",
+  "starter": "def mixup(x1, y1, x2, y2, lam):\n    ...\n",
+  "tests": [
+    "mx, my = mixup([1.0, 0.0], [1.0, 0.0], [0.0, 2.0], [0.0, 1.0], 0.25)\nassert mx == [0.25, 1.5] and my == [0.25, 0.75]",
+    "assert mixup([1.0], [1.0, 0.0], [3.0], [0.0, 1.0], 1.0) == ([1.0], [1.0, 0.0])",
+    "assert mixup([1.0], [1.0, 0.0], [3.0], [0.0, 1.0], 0.0) == ([3.0], [0.0, 1.0])",
+    "try:\n    mixup([1.0], [1.0], [2.0], [0.0], 1.5)\n    assert False\nexcept ValueError:\n    pass"
+  ],
+  "hints": [
+    "Validate `0.0 <= lam <= 1.0`, `len(x1) == len(x2)`, and `len(y1) == len(y2)`.",
+    "Apply the exact same convex combination `lam * a + (1.0 - lam) * b` to both `x` and `y`."
+  ],
+  "solution": "def mixup(x1, y1, x2, y2, lam):\n    if not (0.0 <= lam <= 1.0):\n        raise ValueError(\"lam must be in [0, 1]\")\n    if len(x1) != len(x2) or len(y1) != len(y2):\n        raise ValueError(\"input and label lengths must match\")\n    mx = [lam * a + (1.0 - lam) * b for a, b in zip(x1, x2)]\n    my = [lam * a + (1.0 - lam) * b for a, b in zip(y1, y2)]\n    return mx, my\n",
+  "explanation": "Mixup regularizes neural networks to behave linearly between training examples, softening overconfident predictions and improving calibration and robustness."
+}

@@ -25,7 +25,7 @@ const FAMILIES = {
   backend: ['backend-coding', 'caching-and-limits', 'apis-and-data', 'distributed-systems', 'data-processing', 'databases-and-indexing',
     'concurrency-and-locking', 'fault-tolerance', 'security', 'debugging'],
   data: ['sql-querying', 'sql-joins-aggregates', 'sql-subqueries-windows', 'sql-genai-ml-data', 'cypher-querying'],
-  ml: ['ml-from-scratch', 'llm-and-genai']
+  ml: ['ml', 'ml-from-scratch', 'llm-and-genai']
 };
 const FAMILY_OF = Object.fromEntries(Object.entries(FAMILIES).flatMap(([family, topics]) => topics.map((topic) => [topic, family])));
 /** @param {string} topic @returns {string | undefined} */

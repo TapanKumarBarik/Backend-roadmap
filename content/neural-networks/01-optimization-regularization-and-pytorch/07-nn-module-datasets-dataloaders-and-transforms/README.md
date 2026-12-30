@@ -11,7 +11,7 @@
 > 5. **Size `/dev/shm` in Docker for DataLoader IPC.** PyTorch workers pass tensors via POSIX shared memory (`/dev/shm`), which defaults to 64 MB in Docker and crashes multi-worker loaders unless expanded.
 
 > **Prerequisites:** [Module 06: PyTorch Tensors, Memory Layout, Broadcasting Semantics, and Dynamic Autograd Engine](../06-pytorch-tensors-broadcasting-and-autograd/README.md)  
-> **Estimated Reading Time:** 45-55 minutes  
+> **Estimated Time:** 35–40 min reading · 25 min hands-on · **Compute:** CPU-first (all `nn.Module` and `DataLoader` patterns run on CPU; optional CUDA GPU for `pin_memory` DMA benchmarks)  
 > **Target Audience:** Senior Deep Learning Engineers, Backend Systems Architects, and Distributed ML Infrastructure Developers.
 
 ## Roadmap
@@ -27,11 +27,9 @@ After this lecture you will be able to:
 > [!key]
 > Keep `Dataset.__getitem__` strictly on CPU backed by contiguous/memmap arrays, transfer pinned batches asynchronously with `non_blocking=True`, and register ephemeral `nn.Module` tensors with `persistent=False`.
 
-<!-- play: nn-init-gradient-lab -->
-
 ---
 
-## Executive Overview & Industry Context
+## Why this matters
 
 In production deep learning pipelines, computing the forward and backward passes on modern accelerators (e.g., NVIDIA H100, A100, or L40S) is rarely the system bottleneck. Tensor Cores execute matrix multiplications at hundreds of teraflops. The true bottleneck in production clusters is almost always **data starvation**: the inability of host CPUs, memory buses, and NVMe drives to preprocess and feed batches fast enough to keep GPU compute engines saturated.
 
@@ -45,6 +43,25 @@ To build robust, high-throughput training and inference systems, engineers must 
 2. **`torch.utils.data.{Dataset, DataLoader}`:** The multi-processing data ingestion engine that coordinates zero-copy memory mapping, POSIX inter-process communication (IPC), page-locked (pinned) DMA transfers, and deterministic worker synchronization.
 
 This module deconstructs the internal state dictionaries and hook mechanics of `nn.Module`, analyzes the systems architecture of high-throughput `DataLoader` multi-processing, and provides production-grade implementations of memory-mapped streaming datasets and custom activation monitoring hooks.
+
+---
+
+## How it works
+
+Trace 4 samples moving from a CPU `Dataset` through `DataLoader` into an `nn.Module` with explicit device setup and deterministic seeding:
+
+1. **CPU-first vs. GPU setup & deterministic seeds:**
+   - Set `device = torch.device("cuda" if torch.cuda.is_available() else "cpu")` so the exact same code runs on a laptop CPU or a cloud GPU.
+   - Seed `random`, `numpy`, and `torch.manual_seed(42)`—and pass `generator=torch.Generator().manual_seed(42)` + `worker_init_fn` to `DataLoader` so batch shuffling is reproducible across runs.
+2. **Shape flow from `Dataset` to `nn.Module` (`batch_size = 2`):**
+   - `Dataset.__getitem__(i)` returns `(x_i, y_i)` on CPU: `x_i` has `shape (4,)`, `y_i` has `shape ()`.
+   - `DataLoader(batch_size=2)` stacks 2 items via `collate_fn`: `xb` has `shape (2, 4)`, `yb` has `shape (2,)`.
+   - `xb.to(device, non_blocking=True)` moves the batch, and `model(xb)` maps `shape (2, 4) -> Linear(4, 8) -> (2, 8) -> ReLU -> Linear(8, 2) -> (2, 2)` logits.
+3. **Checkpoints & learning curves:** Once your pipeline feeds `xb, yb` cleanly, log per-epoch train/val loss curves to verify convergence before saving `model.state_dict()` checkpoints.
+
+**Predict before you slide:** Predict what happens to activation variance across 10 layers when a custom `nn.Module` uses default initialization vs. Kaiming initialization. Test your prediction in the interactive lab:
+
+<!-- play: nn-init-gradient-lab -->
 
 ---
 
@@ -345,7 +362,7 @@ def seed_worker(worker_id: int) -> None:
 
 ---
 
-## 4. Production Implementation: Memory-Mapped Dataset, Dynamic Padding Collate, and Activation Hooks
+## Build it step by step: Memory-Mapped Dataset, Dynamic Padding Collate, and Activation Hooks
 
 Below is an industrial-strength, production-grade PyTorch pipeline that demonstrates:
 1. Zero-copy binary memory mapping for high-throughput dataset loading.
@@ -606,7 +623,7 @@ if __name__ == "__main__":
 
 ---
 
-## 5. Failure Modes, Edge Cases & Antipatterns
+## Common mistakes and debugging
 
 ### 1. In-Worker CUDA Calls Inside `__getitem__`
 
@@ -754,7 +771,7 @@ When `DataLoader` spawned child workers via `os.fork()`, the child processes inh
 
 ---
 
-## 7. Senior Technical Interview Questions & Model Answers
+## Interview practice
 
 ### Question 1: Explain why `pin_memory=True` accelerates GPU training. What happens at the OS virtual memory, DMA controller, and CUDA driver levels?
 
@@ -884,6 +901,8 @@ Hooks are callbacks managed directly by `nn.Module.__call__` and the PyTorch C++
 > - [ ] Back large metadata/datasets with `np.memmap`, Arrow, or primitive arrays (avoid huge Python dicts across `fork`)
 > - [ ] Mount sufficient `/dev/shm` (`--shm-size=8g` or `ipc=host`) in Docker/Kubernetes training pods
 
+## Check your understanding
+
 ### Try It Live (Browser Python)
 
 Run this pure-Python simulation of `nn.Module` parameter/buffer registration and dynamic-padding `collate_fn` batching:
@@ -930,7 +949,7 @@ print("Dynamic padded batch:", x_pad, "labels:", y)
 
 ---
 
-## Interview questions
+### Quick Interview Checks
 
 > [!interview]
 > **What is the difference between `nn.Parameter`, a persistent buffer, and a non-persistent buffer in `nn.Module`?**  

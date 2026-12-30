@@ -12,6 +12,8 @@
 
 > **Prerequisites:** [Track 00: Perceptrons, MLPs & Backpropagation](../../00-perceptrons-mlps-and-backpropagation/README.md), [Track 01: Optimization & Regularization](../../01-optimization-regularization-and-pytorch/README.md), [Track 02: CNNs & Spatial Representations](../../02-convolutional-neural-networks-and-vision/README.md), and [Track 04 Overview](../README.md).  
 > **Estimated Reading Time:** 45 minutes  
+> **Hands-On Time:** 25-35 minutes  
+> **Compute Requirements:** CPU-only (TwoNN & 2D PCA/AE walkthroughs run in < 5 seconds)  
 > **Target Audience:** Principal Systems Architects, Generative AI Engineers, Computer Vision Researchers, and Backend Infrastructure Engineers designing high-dimensional representation pipelines and generative latent spaces.
 >
 > [!IMPORTANT]
@@ -30,11 +32,33 @@ After this lecture you will be able to:
 > [!key]
 > Representation learning replaces raw ambient coordinates in $\mathbb{R}^D$ with compact intrinsic coordinates in $\mathbb{R}^d$ ($d \ll D$) that unfold curved manifolds and preserve local neighborhoods.
 
+---
+
+## How it works
+
+An autoencoder compresses an input $\mathbf{x}$ `(B, D)` through an encoder $f_\theta$ into a low-dimensional latent code $\mathbf{z}$ `(B, d)` and reconstructs $\hat{\mathbf{x}} = g_\phi(\mathbf{z})$ `(B, D)` by minimizing $\|\mathbf{x} - \hat{\mathbf{x}}\|_2^2$.
+
+```text
+Input x (B, 784) ──▶ Encoder f_θ ──▶ 2D Latent z (B, 2) ──▶ Decoder g_φ ──▶ Recon x_hat (B, 784)
+```
+
+### Numerical Walkthrough: 2D Latent Space & Why a Plain AE Can't Sample
+
+Suppose a plain autoencoder maps handwritten digits `(1, 784)` to a 2D latent space `(1, 2)`:
+- Digit `"1"` clusters around $\mathbf{z}_1 = [-4.2, 3.1]$
+- Digit `"7"` clusters around $\mathbf{z}_7 = [5.8, -2.4]$
+- The origin $\mathbf{z}_{\text{void}} = [0.0, 0.0]$ lies in an empty gap between clusters.
+
+1. **Reconstruction works on encoded points:** Feeding $\mathbf{z}_1 = [-4.2, 3.1]$ into $g_\phi$ outputs a sharp `"1"`.
+2. **Sampling fails in the voids:** If you sample $\mathbf{z} \sim \mathcal{N}(0, I)$ and land at $[0.0, 0.0]$, the decoder has never seen coordinates near the origin during training, so $g_\phi([0.0, 0.0])$ produces distorted static—motivating VAEs to pack all codes smoothly around $\mathcal{N}(0, I)$.
+
+**Predict before you slide:** Before using the interactive lab below, predict what happens to the latent space when the KL penalty weight $\beta = 0$ (plain AE behavior) versus $\beta = 1$ (VAE regularization).
+
 <!-- play: nn-vae-elbo-lab -->
 
 ---
 
-## Executive Overview & Industry Context
+## Why this matters
 
 In modern machine learning architectures, high-dimensional observations are deceptive. A standard $256 \times 256$ RGB image resides in an ambient vector space of $D = 256 \times 256 \times 3 = 196,608$ dimensions. If every pixel were independently and uniformly distributed across $[0, 255]$, the probability of randomly sampling an image that humans recognize as a coherent entity—such as a face, an MRI scan, or an invoice—is mathematically indistinguishable from zero ($\approx 256^{-196608}$).
 
@@ -119,7 +143,7 @@ If $f_\theta$ fails to be isometric, linear paths in latent space traverse empty
 
 ---
 
-## 2. Mathematical Formulations & Theoretical Foundations
+## The mathematics behind it
 
 ### 2.1 The Manifold Hypothesis
 
@@ -447,7 +471,7 @@ These structural flaws provide the explicit theoretical motivation for **Variati
 
 ---
 
-## 5. From-Scratch Production Implementation
+## Build it step by step
 
 ### Try It Live (Browser Python)
 
@@ -727,7 +751,7 @@ if __name__ == "__main__":
 
 ---
 
-## 6. Failure Modes, Edge Cases & Antipatterns
+## Common mistakes and debugging
 
 > [!pitfall]
 > Setting latent dimension $d \ge D$ without sparsity or denoising penalties lets the network learn a trivial identity shortcut $g_\phi(f_\theta(x)) = x$, while overly aggressive INT8 quantization on unnormalized bottlenecks collapses distinct manifold clusters into a single quantized cell.
@@ -815,7 +839,7 @@ def slerp(z_a: torch.Tensor, z_b: torch.Tensor, alpha: float) -> torch.Tensor:
 
 ---
 
-## 7. Senior Technical Interview Questions & Model Answers
+## Interview practice
 
 ### Question 1: Mathematical Foundations & Linear Autoencoders
 **Interviewer:** *"Prove why a linear autoencoder trained with mean squared error cannot learn arbitrary orthogonal coordinate rotations like PCA, and explain the exact relationship between the linear autoencoder's weight matrices and the principal components of the data covariance matrix."*
@@ -920,7 +944,7 @@ In an unregularized autoencoder:
 
 ---
 
-## 8. Practical Exercises & Verification Drills
+## Check your understanding
 
 ### Drill 1: Manual Calculation of Eckart-Young Residual Loss
 Given a centered data matrix $X \in \mathbb{R}^{3 \times 3}$ whose singular values are $\sigma_1 = 12.0, \sigma_2 = 5.0, \sigma_3 = 1.2$:
@@ -1012,7 +1036,7 @@ assert abs(estimated_d - 5.0) < 0.6, "TwoNN estimation error exceeded tolerance!
 
 ---
 
-## Interview questions
+### Quick-Fire Interview Checks
 
 > [!interview]
 > Why can a linear autoencoder with MSE loss never outperform PCA, and when does it fail?

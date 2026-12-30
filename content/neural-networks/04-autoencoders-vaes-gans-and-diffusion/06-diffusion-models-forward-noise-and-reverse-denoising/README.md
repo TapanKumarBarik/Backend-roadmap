@@ -12,6 +12,8 @@
 
 > **Prerequisites:** [Module 00: Representation Learning & Latent Spaces](../00-representation-learning-and-latent-spaces/README.md), [Module 01: Vanilla, Sparse, and Denoising Autoencoders](../01-vanilla-sparse-and-denoising-autoencoders/README.md), [Module 02: Variational Autoencoders & ELBO](../02-variational-autoencoders-elbo-and-reparameterization/README.md), and [Probability & Multimodal Distributions](../../../ml/02-math-for-machine-learning/06-probability-distributions-and-bayes-theorem/README.md).  
 > **Estimated Reading Time:** 50 minutes  
+> **Hands-On Time:** 30-40 minutes  
+> **Compute Requirements:** CPU-only for forward-schedule & 1D/2D diffusion walkthroughs; single GPU recommended for image training  
 > **Target Audience:** Principal Machine Learning Engineers, Generative AI Researchers, and Foundation Model Architects designing score-based generative models, diffusion backbones, and continuous stochastic dynamics.
 >
 > [!IMPORTANT]
@@ -32,11 +34,35 @@ After this lecture you will be able to:
 > [!key]
 > Diffusion models trade single-step adversarial fragility for a closed-form forward noising jump and a tractable Gaussian reverse posterior conditioned on $x_0$.
 
-<!-- play: nn-vae-elbo-lab -->
+---
+
+## How it works
+
+The forward process jumps directly from clean $x_0$ `(B, C, H, W)` to any noisy state $x_t$ `(B, C, H, W)` in one closed-form equation $x_t = \sqrt{\bar{\alpha}_t} x_0 + \sqrt{1 - \bar{\alpha}_t}\,\epsilon$, while the reverse process uses predicted noise $\epsilon_\theta(x_t, t)$ `(B, C, H, W)` to step back from $x_t$ to $x_{t-1}$.
+
+```text
+Forward (O(1)):  x_0 (B, C, H, W) + ε ~ N(0, I) ──▶ √(ᾱ_t) x_0 + √(1-ᾱ_t) ε ──▶ x_t (B, C, H, W)
+Reverse (step):  x_t (B, C, H, W) ──▶ ε_θ(x_t, t) ──▶ x_0_hat ──▶ μ̃_t(x_t, x_0_hat) + σ_t z ──▶ x_{t-1}
+```
+
+### Numerical Walkthrough: Forward Noising & Reverse Denoising Step
+
+Let $x_0 = 2.0$ (scalar pixel), $\epsilon = -1.0$, and at timestep $t$, $\alpha_t = 0.90$, $\bar{\alpha}_t = 0.64$ (so $\sqrt{\bar{\alpha}_t} = 0.80$ and $\sqrt{1 - \bar{\alpha}_t} = 0.60$):
+1. **Forward jump ($t=0 \to t$):**
+   $$x_t = 0.80(2.0) + 0.60(-1.0) = 1.60 - 0.60 = 1.00$$
+2. **Reverse $x_0$ estimate** (suppose the network predicts $\epsilon_\theta(x_t, t) = -0.95$):
+   $$\hat{x}_0 = \frac{x_t - \sqrt{1 - \bar{\alpha}_t}\,\epsilon_\theta}{\sqrt{\bar{\alpha}_t}} = \frac{1.00 - 0.60(-0.95)}{0.80} = \frac{1.57}{0.80} = 1.9625$$
+3. **Reverse denoising step ($t \to t-1$):**
+   $$\mu_\theta(x_t, t) = \frac{1}{\sqrt{\alpha_t}}\left(x_t - \frac{1 - \alpha_t}{\sqrt{1 - \bar{\alpha}_t}}\epsilon_\theta\right) = \frac{1}{0.9487}\left(1.00 - \frac{0.10}{0.60}(-0.95)\right) = 1.221$$
+   Adding small variance $\sigma_t z$ nudges $x_t = 1.00$ back toward the clean value $x_0 = 2.0$.
+
+**Predict before you slide:** Before opening the interactive lab below, predict how Signal-to-Noise Ratio ($\text{SNR} = \bar{\alpha}_t / (1 - \bar{\alpha}_t)$) decays across timesteps $t$ under a linear vs. cosine noise schedule.
+
+<!-- play: nn-diffusion-gan-lab -->
 
 ---
 
-## Executive Overview & Industry Context
+## Why this matters
 
 Throughout the deep learning revolution, generative modeling was dominated by two paradigms:
 1. **VAEs:** Theoretically sound and fast to sample, but hampered by posterior collapse and blurry, low-frequency outputs.
@@ -89,7 +115,7 @@ $$p(x_T) \approx \mathcal{N}(\mathbf{0}, I)$$
 
 ---
 
-## 2. Mathematical Formulations & Theoretical Foundations
+## The mathematics behind it
 
 ### 2.1 The Analytical Jump: Closed-Form Sampling $q(x_t \mid x_0)$
 
@@ -428,7 +454,7 @@ Static Precomputed Buffer (Registered via register_buffer):
 
 ---
 
-## 5. From-Scratch Production Implementation
+## Build it step by step
 
 ### Try It Live (Browser Python)
 
@@ -623,7 +649,7 @@ if __name__ == "__main__":
 
 ---
 
-## 6. Failure Modes, Edge Cases & Antipatterns
+## Common mistakes and debugging
 
 > [!pitfall]
 > Using a Linear $\beta_t$ schedule without zero-terminal-SNR rescaling leaves residual low-frequency signal at $t = T$ ($\bar{\alpha}_T > 0$), creating a train-inference mismatch where pure $\mathcal{N}(0, I)$ sampling produces biased brightness or washed-out contrast.
@@ -658,7 +684,7 @@ x_good = (raw_image / 127.5) - 1.0 # Bounded in [-1, 1], Mean ~0.0, Var ~0.33
 
 ---
 
-## 7. Senior Technical Interview Questions & Model Answers
+## Interview practice
 
 ### Question 1: Mathematical Foundations of Closed-Form Forward Jump
 **Interviewer:** *"Prove by mathematical induction that for the Gaussian Markov forward diffusion process $q(x_t \mid x_{t-1}) = \mathcal{N}(x_t \mid \sqrt{1 - \beta_t} x_{t-1}, \beta_t I)$, the distribution of $x_t$ given clean input $x_0$ can be written directly as $q(x_t \mid x_0) = \mathcal{N}(x_t \mid \sqrt{\bar{\alpha}_t} x_0, (1 - \bar{\alpha}_t) I)$."*
@@ -758,7 +784,7 @@ $$\nabla_x \log p_t(x) \approx -\frac{\epsilon_\theta(x_t, t)}{\sqrt{1 - \bar{\a
 
 ---
 
-## 8. Practical Exercises & Verification Drills
+## Check your understanding
 
 ### Drill 1: Manual Calculation of $\bar{\alpha}_t$ and SNR
 Given a 3-step toy diffusion process with variance schedule $\beta_1 = 0.1, \beta_2 = 0.2, \beta_3 = 0.3$:
@@ -848,7 +874,7 @@ verify_markov_vs_jump()
 
 ---
 
-## Interview questions
+### Quick-Fire Interview Checks
 
 > [!interview]
 > How can diffusion training sample $x_t$ at an arbitrary timestep $t$ in $\mathcal{O}(1)$ time without unrolling $t$ Markov steps?

@@ -1,0 +1,21 @@
+{
+  "title": "Sparse Autoencoder KL Sparsity Penalty",
+  "topic": "ml",
+  "difficulty": "beginner",
+  "module": "neural-networks/04-autoencoders-vaes-gans-and-diffusion/01-vanilla-sparse-and-denoising-autoencoders/README.md",
+  "description": "Compute the Bernoulli KL divergence penalty between target sparsity rho and observed average activations.",
+  "statement": "Implement `sparse_kl_penalty(rho, rho_hat)`:\n\n- `rho`: target average activation probability in `(0, 1)`.\n- `rho_hat`: list of observed average activations per hidden unit, each in `(0, 1)`.\n- Raise `ValueError` if `rho` or any entry in `rho_hat` is not strictly in `(0, 1)`.\n- Return `sum(rho * log(rho / rh) + (1 - rho) * log((1 - rho) / (1 - rh)) for rh in rho_hat)`.\n\n**Example**\n\n```python\nsparse_kl_penalty(0.05, [0.05, 0.05])   # 0.0\n```",
+  "starter": "import math\n\n\ndef sparse_kl_penalty(rho, rho_hat):\n    ...\n",
+  "tests": [
+    "assert abs(sparse_kl_penalty(0.05, [0.05, 0.05])) < 1e-12",
+    "assert sparse_kl_penalty(0.1, [0.5]) > 0.0",
+    "import math\nexpected = 0.2 * math.log(0.2 / 0.4) + 0.8 * math.log(0.8 / 0.6)\nassert abs(sparse_kl_penalty(0.2, [0.4]) - expected) < 1e-12",
+    "try:\n    sparse_kl_penalty(0.1, [0.0])\n    assert False\nexcept ValueError:\n    pass"
+  ],
+  "hints": [
+    "Use `math.log` (natural log).",
+    "Validate `0 < rho < 1` and `0 < rh < 1` for every `rh`."
+  ],
+  "solution": "import math\n\n\ndef sparse_kl_penalty(rho, rho_hat):\n    if not (0.0 < rho < 1.0):\n        raise ValueError(\"rho must be strictly in (0, 1)\")\n    total = 0.0\n    for rh in rho_hat:\n        if not (0.0 < rh < 1.0):\n            raise ValueError(\"each rho_hat must be strictly in (0, 1)\")\n        total += rho * math.log(rho / rh) + (1.0 - rho) * math.log((1.0 - rho) / (1.0 - rh))\n    return total\n",
+  "explanation": "Adding a Bernoulli KL penalty forces most hidden units to remain inactive most of the time, encouraging overcomplete autoencoders to discover sparse, monosemantic features."
+}

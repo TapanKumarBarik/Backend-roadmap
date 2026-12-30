@@ -11,7 +11,7 @@
 > 5. **ONNX Runtime `IOBinding` enables zero-copy GPU serving.** Binding GPU input/output pointers directly avoids hidden host-device copies on every request.
 
 > **Prerequisites:** [Track 06 Overview](../README.md), [Module 01: Operator Fusion and Profiling](../01-torch-compile-operator-fusion-and-profiling/README.md), and standard operating system concepts (shared memory, dynamic linking, C++ ABI).  
-> **Estimated Reading Time:** 45-55 minutes  
+> **Estimated Time:** 30–35 min reading · 20 min hands-on | **Hardware:** CPU-only for PyTorch save/load, ONNX export, ONNX Runtime, and FastAPI inference; NVIDIA GPU required for TensorRT engine builds
 > **Target Audience:** Principal Systems Engineers, Inference Platform Architects, and High-Throughput Serving Engineers deploying neural networks into mission-critical C++ runtimes and GPU clusters.
 >
 > [!TIP]
@@ -30,11 +30,7 @@ After this lecture you will be able to:
 > [!key]
 > Export cleanly to ONNX with explicit `dynamic_axes`, validate protobuf structure and numerical parity against eager PyTorch, and let TensorRT or ONNX Runtime fuse and auto-tune kernels for your target GPU.
 
-<!-- play: nn-quant-amp-lab -->
-
----
-
-## Why This Matters
+## Why this matters
 
 Training deep neural networks in Python via PyTorch provides unmatched developer flexibility, dynamic debugging, and rapid prototyping. However, deploying a raw PyTorch Python model into production serving environments introduces catastrophic engineering liabilities:
 
@@ -43,6 +39,24 @@ Training deep neural networks in Python via PyTorch provides unmatched developer
 3. **Absence of Hardware-Specific Kernel Tuning:** PyTorch eager kernels are compiled for generic GPU compute capabilities. In contrast, target deployment hardware (e.g., NVIDIA TensorRT running on a specific Hopper H100 or edge Orin chip) can synthesize custom fused kernels, optimize cache residency, and eliminate intermediate DRAM roundtrips via kernel auto-tuning.
 
 Exporting neural networks to serialized, framework-agnostic intermediate representations—such as **ONNX (Open Neural Network Exchange)**—and compiling them into hardware-tuned runtimes like **ONNX Runtime (ORT)** and **NVIDIA TensorRT** is the standard for production-grade deep learning deployment.
+
+## How it works
+
+Trace exporting a digit/tabular classifier `Linear(784, 128) -> ReLU -> Linear(128, 10)` from PyTorch to ONNX Runtime with dynamic batch axis `B`:
+
+```text
+PyTorch nn.Module ──[ torch.onnx.export(dynamic_axes={'x': {0: 'batch'}}) ]──▶ model.onnx (Protobuf DAG)
+                                                                                      │
+FastAPI POST /predict ──[ onnxruntime.InferenceSession.run(x_np: (B, 784)) ]◀─────────┘
+```
+
+1. **Dynamic batch shape:** Tracing with a dummy `(1, 784)` tensor without `dynamic_axes` hardcodes `B = 1`—sending a `(32, 784)` batch at runtime crashes! Declaring `{0: "batch"}` makes the shape symbolic: `(batch, 784) -> (batch, 10)`.
+2. **Graph fusion:** ONNX Runtime's `ORT_ENABLE_ALL` fuses `MatMul + Add + ReLU` into a single C++ kernel, eliminating intermediate buffer writes.
+3. **Numerical parity gate:** Before serving, verify `np.allclose(pt_out, ort_out, atol=1e-5)` across batch sizes $B \in \{1, 8, 32\}$.
+
+**Predict before you slide:** In the lab below, increase batch size from 1 to 64 and predict how ONNX Runtime throughput (samples/sec) scales relative to single-sample latency.
+
+<!-- play: nn-quant-batch-lab -->
 
 ---
 
@@ -122,7 +136,7 @@ sequenceDiagram
 
 ---
 
-## Deep Mathematical Mental Model & Theoretical Foundations
+## The mathematics behind it
 
 > [!model]
 > Think of **tracing vs. scripting like recording a GPS route vs. reading the turn-by-turn rulebook**: tracing drives the car once with a single dummy passenger and records only the turns it happened to take (missing `else` branches and baking road lengths as constants); scripting reads the full rulebook (AST) so every conditional fork survives export.
@@ -278,7 +292,38 @@ Inference Serving Runtime Hierarchy:
 
 ---
 
-## Production-Grade Implementation: Export, Dynamic Axes, and Verification Pipeline
+> **Digit Recognition Flagship Project (Stages 11–12 of 12):** Complete the flagship journey by saving the quantized digit classifier (`state_dict`), exporting it to `digits_int8.onnx` with dynamic batch axes (**Stage 11**), verifying `max |y_pt - y_ort| < 1e-4` parity, and serving it behind a FastAPI `/predict` endpoint (**Stage 12**).
+
+### Simple Model Save / Load & FastAPI Inference Pattern
+
+Before diving into zero-copy `IOBinding` and TensorRT profiles, every production export starts with clean weight persistence and a minimal FastAPI wrapper:
+
+```python
+import torch, onnxruntime as ort
+from fastapi import FastAPI
+from pydantic import BaseModel
+
+# 1. Save & reload PyTorch weights safely (never pickle full model objects)
+torch.save(model.state_dict(), "digits_student.pt")
+model.load_state_dict(torch.load("digits_student.pt", map_location="cpu", weights_only=True))
+model.eval()
+
+# 2. Load ONNX Runtime once at startup and serve via FastAPI
+app = FastAPI()
+session = ort.InferenceSession("digits_student.onnx", providers=["CPUExecutionProvider"])
+
+class PredictRequest(BaseModel):
+    features: list[list[float]]  # shape: (batch, 784)
+
+@app.post("/predict")
+def predict(req: PredictRequest):
+    import numpy as np
+    x = np.asarray(req.features, dtype=np.float32)
+    logits = session.run(None, {"input": x})[0]
+    return {"predictions": logits.argmax(axis=1).tolist()}
+```
+
+## Build it step by step
 
 Below is a complete, self-contained production export module that:
 1. Implements a representative Transformer block in PyTorch.
@@ -478,9 +523,59 @@ if __name__ == "__main__":
 
 ---
 
-## Senior Technical Interview Questions & Drill Scenarios
+## Check your understanding
 
-### Question 1: Debugging Dynamic Control Flow in PyTorch Export
+- [ ] **Protobuf Graph Verification:** Always call `onnx.checker.check_model()` on exported `.onnx` files to catch malformed value infos and opset incompatibilities before serving.
+- [ ] **Dynamic Axes Contract Check:** Verify that all variable dimensions (batch size, token length, bounding box proposals) are explicitly parameterized in `dynamic_axes`.
+- [ ] **Numerical Parity Invariant:** Benchmark PyTorch eager output against exported ONNX Runtime and TensorRT engine outputs using `np.allclose(atol=1e-4)` across multiple random shapes.
+- [ ] **Zero-Copy Memory Binding:** In high-throughput GPU environments, use ONNX Runtime `IOBinding` to eliminate host-device memory copies.
+- [ ] **Optimization Profile Coverage:** Ensure TensorRT dynamic shape profiles cover the full spectrum of production traffic: $\text{Min} \le \text{Expected} \le \text{Max}$.
+
+---
+
+> [!cheatsheet] TorchScript, ONNX & TensorRT Export — Master Cheat Sheet
+> ### 1. Export Modes & IR
+> - **Tracing (`torch.jit.trace` / `onnx.export`):** Records ops for one dummy input; ignores unvisited Python branches and bakes `.item()` / Python `int` shapes as constants.
+> - **Scripting (`torch.jit.script`):** Compiles Python AST directly to TorchScript IR, preserving `if`/`for` control flow.
+> - **ONNX:** Protobuf DAG (`ModelProto` $\to$ `GraphProto` $\to$ `NodeProto`) with explicit `opset_version` and `dynamic_axes`.
+>
+> ### 2. TensorRT & ONNX Runtime Optimizations
+> - **TensorRT Passes:** Constant folding, vertical fusion (`Conv + Bias + ReLU`), horizontal fusion, FP16/INT8 calibration, and hardware kernel auto-tuning.
+> - **Dynamic Profiles:** Specify `(Min, Opt, Max)` shapes; TensorRT tunes kernels for `Opt` and falls back outside `[Min, Max]`.
+> - **ORT `IOBinding`:** Pre-binds CUDA device pointers to avoid CPU-GPU round-trips on `session.run()`.
+>
+> ### 3. Export Verification Checklist
+> - [ ] Run `onnx.checker.check_model(proto)` after every export
+> - [ ] Declare `dynamic_axes` for batch and sequence dimensions
+> - [ ] Assert `np.allclose(eager_out, ort_out, atol=1e-4)` across at least 3 distinct input shapes
+> - [ ] Call `model.eval()` before exporting so Dropout and BatchNorm freeze properly
+
+### Try It Live (Browser Python)
+
+Run this pure-Python simulation demonstrating how tracing bakes a dummy sequence length into a static slice while dynamic-axes export handles variable lengths within a TensorRT `[Min, Max]` profile:
+
+```python
+def traced_model_buggy(seq_len_baked, actual_seq_len):
+    tokens = list(range(actual_seq_len))
+    return tokens[:seq_len_baked]  # baked constant truncates longer inputs
+
+def dynamic_onnx_export(tokens, min_s=1, max_s=512):
+    assert min_s <= len(tokens) <= max_s, f"Outside TensorRT profile [{min_s}, {max_s}]"
+    return len(tokens), tokens[-1]
+
+for actual in [5, 10, 25]:
+    baked = traced_model_buggy(10, actual)
+    dyn_len, last_tok = dynamic_onnx_export(list(range(actual)))
+    print(f"actual_len={actual:<2d} | baked_trace_out_len={len(baked):<2d} (BUG!) | dynamic_onnx_out_len={dyn_len:<2d} (last={last_tok})")
+```
+
+---
+
+## Interview practice
+
+### Scenario Drills
+
+#### Question 1: Debugging Dynamic Control Flow in PyTorch Export
 **Scenario:** You are tasked with exporting a recursive autoregressive decoder that uses dynamic while-loops (`while token != EOS_TOKEN:`) and data-dependent length checks into ONNX. When exporting using `torch.onnx.export`, the resulting ONNX graph produces only a single token output. How do you explain this failure, and what are the two production architectural solutions?
 
 <details>
@@ -619,55 +714,7 @@ if __name__ == "__main__":
 
 ---
 
-## Architectural Verification & Diagnostics Checklist
-
-- [ ] **Protobuf Graph Verification:** Always call `onnx.checker.check_model()` on exported `.onnx` files to catch malformed value infos and opset incompatibilities before serving.
-- [ ] **Dynamic Axes Contract Check:** Verify that all variable dimensions (batch size, token length, bounding box proposals) are explicitly parameterized in `dynamic_axes`.
-- [ ] **Numerical Parity Invariant:** Benchmark PyTorch eager output against exported ONNX Runtime and TensorRT engine outputs using `np.allclose(atol=1e-4)` across multiple random shapes.
-- [ ] **Zero-Copy Memory Binding:** In high-throughput GPU environments, use ONNX Runtime `IOBinding` to eliminate host-device memory copies.
-- [ ] **Optimization Profile Coverage:** Ensure TensorRT dynamic shape profiles cover the full spectrum of production traffic: $\text{Min} \le \text{Expected} \le \text{Max}$.
-
----
-
-> [!cheatsheet] TorchScript, ONNX & TensorRT Export — Master Cheat Sheet
-> ### 1. Export Modes & IR
-> - **Tracing (`torch.jit.trace` / `onnx.export`):** Records ops for one dummy input; ignores unvisited Python branches and bakes `.item()` / Python `int` shapes as constants.
-> - **Scripting (`torch.jit.script`):** Compiles Python AST directly to TorchScript IR, preserving `if`/`for` control flow.
-> - **ONNX:** Protobuf DAG (`ModelProto` $\to$ `GraphProto` $\to$ `NodeProto`) with explicit `opset_version` and `dynamic_axes`.
->
-> ### 2. TensorRT & ONNX Runtime Optimizations
-> - **TensorRT Passes:** Constant folding, vertical fusion (`Conv + Bias + ReLU`), horizontal fusion, FP16/INT8 calibration, and hardware kernel auto-tuning.
-> - **Dynamic Profiles:** Specify `(Min, Opt, Max)` shapes; TensorRT tunes kernels for `Opt` and falls back outside `[Min, Max]`.
-> - **ORT `IOBinding`:** Pre-binds CUDA device pointers to avoid CPU-GPU round-trips on `session.run()`.
->
-> ### 3. Export Verification Checklist
-> - [ ] Run `onnx.checker.check_model(proto)` after every export
-> - [ ] Declare `dynamic_axes` for batch and sequence dimensions
-> - [ ] Assert `np.allclose(eager_out, ort_out, atol=1e-4)` across at least 3 distinct input shapes
-> - [ ] Call `model.eval()` before exporting so Dropout and BatchNorm freeze properly
-
-### Try It Live (Browser Python)
-
-Run this pure-Python simulation demonstrating how tracing bakes a dummy sequence length into a static slice while dynamic-axes export handles variable lengths within a TensorRT `[Min, Max]` profile:
-
-```python
-def traced_model_buggy(seq_len_baked, actual_seq_len):
-    tokens = list(range(actual_seq_len))
-    return tokens[:seq_len_baked]  # baked constant truncates longer inputs
-
-def dynamic_onnx_export(tokens, min_s=1, max_s=512):
-    assert min_s <= len(tokens) <= max_s, f"Outside TensorRT profile [{min_s}, {max_s}]"
-    return len(tokens), tokens[-1]
-
-for actual in [5, 10, 25]:
-    baked = traced_model_buggy(10, actual)
-    dyn_len, last_tok = dynamic_onnx_export(list(range(actual)))
-    print(f"actual_len={actual:<2d} | baked_trace_out_len={len(baked):<2d} (BUG!) | dynamic_onnx_out_len={dyn_len:<2d} (last={last_tok})")
-```
-
----
-
-## Interview questions
+### Quick-Fire Interview Questions
 
 > [!interview]
 > **What is the "constant-baking" hazard in `torch.jit.trace` and `torch.onnx.export`, and how do you prevent it?**  
