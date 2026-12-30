@@ -1,7 +1,7 @@
 # Module 00: Mixed Precision Training (FP16, BF16) and Dynamic Gradient Scaling
 
 <!-- hero: hld -->
-**Track 06: Neural Network Performance & Deployment · Lesson 1 of 9** · Prerequisites: [Track 06 Overview](../README.md), [Module 01: Optimization & Regularization](../../01-optimization-regularization-and-pytorch/03-optimizers-sgd-momentum-rmsprop-adam-adamw/README.md), and IEEE 754 floating-point arithmetic
+> **Estimated Time:** ~25 min reading · 30–45 min hands-on · **Compute:** CPU-compatible (GPU optional for larger runs)
 
 > [!sixty]
 > 1. **Mixed precision targets memory bandwidth and Tensor Cores.** Casting weights and activations to 16 bits halves HBM traffic and unlocks $4\times$–$16\times$ faster Tensor Core GEMMs.
@@ -361,7 +361,7 @@ Casting weights and activations to 16 bits only cuts *part* of GPU VRAM. For a m
 - **Total static training memory:** $16\Phi$–$18\Phi$ bytes (e.g., $\approx 16\text{ GB}$ per billion parameters before activations!).
 - **Activation memory & gradient checkpointing:** Activations scale as $\mathcal{O}(B \cdot L \cdot S \cdot H)$ across batch $B$, layers $L$, sequence $S$, and hidden dim $H$. `torch.utils.checkpoint.checkpoint` drops intermediate activations during the forward pass and recomputes them during backward, trading $\sim 33\%$ extra compute for $\mathcal{O}(\sqrt{L})$ or $\mathcal{O}(1)$ activation VRAM.
 
-## High-Performance Architecture & Implementation Patterns
+## Improving performance & Implementation Patterns
 
 > [!pitfall]
 > **Calling `torch.nn.utils.clip_grad_norm_` before `scaler.unscale_(optimizer)` or logging `loss > threshold` for `NaN` detection silently corrupts training.** Clipping scaled gradients shrinks legitimate updates by $1/S$, while `float('nan') > threshold` evaluates to `False` in Python and lets corrupted checkpoints overwrite healthy ones.
@@ -952,6 +952,12 @@ Under IEEE 754, any ordered comparison (`>`, `<`, `==`) involving `NaN` evaluate
 
 False: storing FP32 master weights ($4B$ bytes) plus FP32 AdamW states $m_t, v_t$ ($8B$ bytes) alongside 16-bit weight/gradient copies requires $16$ bytes per parameter, though activation memory is still halved.
 </details>
+
+## References
+
+- [PyTorch Automatic Mixed Precision (	orch.amp)](https://pytorch.org/docs/stable/amp.html)
+- [PyTorch DistributedDataParallel (DDP)](https://pytorch.org/docs/stable/notes/ddp.html)
+- [ONNX Runtime Quantization & Performance Tuning](https://onnxruntime.ai/docs/performance/quantization.html)
 
 ## Summary
 

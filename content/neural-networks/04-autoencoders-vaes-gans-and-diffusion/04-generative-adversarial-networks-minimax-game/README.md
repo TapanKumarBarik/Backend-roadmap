@@ -929,6 +929,12 @@ No—it has the same fixed point $p_g = p_{\text{data}}$ ($D^* = 0.5$), while pr
 
 ---
 
+## References
+
+- [Kingma & Welling (2013), *Auto-Encoding Variational Bayes*](https://arxiv.org/abs/1312.6114)
+- [Gulrajani et al. (2017), *Improved Training of Wasserstein GANs (WGAN-GP)*](https://arxiv.org/abs/1704.00028)
+- [Ho et al. (2020), *Denoising Diffusion Probabilistic Models*](https://arxiv.org/abs/2006.11239)
+
 ## Summary
 
 - GANs frame generation as a two-player minimax game between Generator $G$ and Discriminator $D$ without explicit density evaluation.

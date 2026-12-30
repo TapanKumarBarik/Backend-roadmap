@@ -1,7 +1,7 @@
 # Multimodal Contrastive Learning: CLIP and SigLIP
 
 <!-- hero: hld -->
-**Track 05 · Part B (Vision Transformers & Multimodal Learning) · Lesson 7 of 9** · Prerequisites: Module 05 (ViT), Track 03 (Attention & Transformers), and Track 01 (Optimization & Loss Functions)
+> **Estimated Time:** ~25 min reading · 30–45 min hands-on · **Compute:** CPU-compatible (GPU optional for larger runs)
 
 > [!sixty]
 > 1. **CLIP aligns vision and language on a unit hypersphere.** Dual encoders project images and captions to L2-normalized vectors so dot products equal cosine similarity in $[-1, 1]$.
@@ -865,6 +865,12 @@ Dual encoders decouple image and text passes, letting you index precomputed imag
 
 False: standard `all_gather` detaches tensors, so the local slice must retain its autograd graph or use differentiable `all_gather`.
 </details>
+
+## References
+
+- [Kipf & Welling (2017), *Semi-Supervised Classification with Graph Convolutional Networks*](https://arxiv.org/abs/1609.02907)
+- [Dosovitskiy et al. (2020), *An Image is Worth 16x16 Words: Vision Transformers*](https://arxiv.org/abs/2010.11929)
+- [Radford et al. (2021), *Learning Transferable Visual Models From Natural Language Supervision (CLIP)*](https://arxiv.org/abs/2103.00020)
 
 ## Summary
 

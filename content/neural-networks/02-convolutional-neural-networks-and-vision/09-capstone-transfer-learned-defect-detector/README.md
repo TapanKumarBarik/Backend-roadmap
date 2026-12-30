@@ -1,7 +1,7 @@
 # Module 09: Capstone: Industrial Visual Quality Inspection and Defect Localization
 
 <!-- hero: hld -->
-**Track 02: Convolutional Neural Networks & Vision · Lesson 10 of 10** · Prerequisites: [Module 08: Semantic and Instance Segmentation: U-Net, Transposed Convolutions, and SAM](../08-semantic-and-instance-segmentation-unet-sam/README.md)
+> **Estimated Time:** ~25 min reading · 30–45 min hands-on · **Compute:** CPU-compatible (GPU optional for larger runs)
 
 > [!sixty]
 > 1. **Industrial AOI demands both part-level classification and pixel-level localization.** Defective parts are rare ($<1$–$3\%$), so false negatives carry massive recall liability while false positives stall factory throughput.
@@ -831,6 +831,12 @@ Exact preprocessing parity (normalization mean/std, resize/interpolation, `NHWC`
 
 $\tau$ should shift **lower** (e.g., `0.20`–`0.30`) to maximize defect recall and minimize costly false negatives.
 </details>
+
+## References
+
+- [PyTorch 	orch.nn Convolution & Pooling Docs](https://pytorch.org/docs/stable/nn.html#convolution-layers)
+- [He et al. (2015), *Deep Residual Learning for Image Recognition*](https://arxiv.org/abs/1512.03385)
+- [Selvaraju et al. (2017), *Grad-CAM: Visual Explanations from Deep Networks*](https://arxiv.org/abs/1610.02391)
 
 ## Summary
 

@@ -1,7 +1,7 @@
 # Module 02: Distributed Data Parallel (DDP), Ring AllReduce, and Gradient Accumulation
 
 <!-- hero: hld -->
-**Track 06: Neural Network Performance & Deployment · Lesson 3 of 9** · Prerequisites: [Track 06 Overview](../README.md), [Module 00: Mixed Precision Training](../00-mixed-precision-amp-fp16-bf16-and-grad-scaling/README.md), and basic IPC/networking concepts
+> **Estimated Time:** ~25 min reading · 30–45 min hands-on · **Compute:** CPU-compatible (GPU optional for larger runs)
 
 > [!sixty]
 > 1. **`DataParallel` (DP) bottlenecks on the GIL and Rank 0.** Single-process DP forces Rank 0 to gather outputs and scatter gradients; multi-process `DDP` gives every GPU its own Python process.
@@ -918,6 +918,12 @@ The accumulated gradient is $N_{\text{accum}}\times$ larger than the true mini-b
 
 False: standard `BatchNorm2d` computes statistics per-GPU (local microbatch). You must convert layers with `torch.nn.SyncBatchNorm.convert_sync_batchnorm(model)` if cross-GPU batch statistics are required.
 </details>
+
+## References
+
+- [PyTorch Automatic Mixed Precision (	orch.amp)](https://pytorch.org/docs/stable/amp.html)
+- [PyTorch DistributedDataParallel (DDP)](https://pytorch.org/docs/stable/notes/ddp.html)
+- [ONNX Runtime Quantization & Performance Tuning](https://onnxruntime.ai/docs/performance/quantization.html)
 
 ## Summary
 

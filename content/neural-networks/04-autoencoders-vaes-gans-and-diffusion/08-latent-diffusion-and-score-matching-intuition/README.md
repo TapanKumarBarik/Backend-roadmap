@@ -891,6 +891,12 @@ In low-density regions between disconnected modes, the clean data score is ill-d
 
 ---
 
+## References
+
+- [Kingma & Welling (2013), *Auto-Encoding Variational Bayes*](https://arxiv.org/abs/1312.6114)
+- [Gulrajani et al. (2017), *Improved Training of Wasserstein GANs (WGAN-GP)*](https://arxiv.org/abs/1704.00028)
+- [Ho et al. (2020), *Denoising Diffusion Probabilistic Models*](https://arxiv.org/abs/2006.11239)
+
 ## Summary
 
 - Latent Diffusion Models run diffusion inside a $64\times$ spatially compressed VAE latent space, slashing compute while preserving perceptual quality.

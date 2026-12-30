@@ -923,6 +923,12 @@ It prevents the decoder from getting stuck in degenerate self-reinforcing loops 
 
 ---
 
+## References
+
+- [Hochreiter & Schmidhuber (1997), *Long Short-Term Memory*](https://www.bioinf.jku.at/publications/older/2604.pdf)
+- [Bahdanau et al. (2015), *Neural Machine Translation by Jointly Learning to Align and Translate*](https://arxiv.org/abs/1409.0473)
+- [Vaswani et al. (2017), *Attention Is All You Need*](https://arxiv.org/abs/1706.03762)
+
 ## Summary
 
 - Fixed-vector Seq2Seq suffers from an information bottleneck on long inputs; Bahdanau attention resolves it by computing a dynamic context vector $\mathbf{c}_i$ over all encoder states.

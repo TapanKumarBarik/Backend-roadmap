@@ -1,7 +1,7 @@
 # Message Passing Neural Networks (MPNN)
 
 <!-- hero: hld -->
-**Track 05 · Part A (Graph Neural Networks) · Lesson 2 of 9** · Prerequisites: Module 00 (Graphs as ML Data) and Track 00 (Perceptrons, MLPs & Backpropagation)
+> **Estimated Time:** ~25 min reading · 30–45 min hands-on · **Compute:** CPU-compatible (GPU optional for larger runs)
 
 > [!sixty]
 > 1. **MPNNs unify spatial GNNs into three steps.** Every layer executes directional **Message** generation ($M_t$), permutation-invariant **Aggregation** ($\bigoplus$), and node **Update** ($U_t$), followed by global **Readout** ($R$).
@@ -849,6 +849,12 @@ By packing them as disconnected components into a single block-diagonal sparse g
 
 True.
 </details>
+
+## References
+
+- [Kipf & Welling (2017), *Semi-Supervised Classification with Graph Convolutional Networks*](https://arxiv.org/abs/1609.02907)
+- [Dosovitskiy et al. (2020), *An Image is Worth 16x16 Words: Vision Transformers*](https://arxiv.org/abs/2010.11929)
+- [Radford et al. (2021), *Learning Transferable Visual Models From Natural Language Supervision (CLIP)*](https://arxiv.org/abs/2103.00020)
 
 ## Summary
 

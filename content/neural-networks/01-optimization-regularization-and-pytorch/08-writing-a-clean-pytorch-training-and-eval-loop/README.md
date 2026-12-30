@@ -1,7 +1,7 @@
 # Module 08: Structuring Production-Clean PyTorch Training and Evaluation Loops with AMP and Fault Tolerance
 
 <!-- hero: hld -->
-**Track 01: Optimization, Regularization & PyTorch · Lesson 9 of 11** · Prerequisites: [Module 07: nn.Module, Datasets & DataLoaders](../07-nn-module-datasets-dataloaders-and-transforms/README.md)
+> **Estimated Time:** ~25 min reading · 30–45 min hands-on · **Compute:** CPU-compatible (GPU optional for larger runs)
 
 > [!sixty]
 > 1. **Use `zero_grad(set_to_none=True)` to save memory and bandwidth.** Deallocating `.grad` instead of writing `0.0f` lets `backward()` assign directly rather than read-modify-write.
@@ -946,6 +946,12 @@ If a spot instance or node is preempted mid-write, writing directly overwrites t
 
 False: `model.eval()` only switches layer behavior (Dropout, BatchNorm); you still need `with torch.inference_mode():` (or `torch.no_grad()`) to disable autograd graph construction.
 </details>
+
+## References
+
+- [PyTorch Automatic Differentiation (	orch.autograd)](https://pytorch.org/docs/stable/autograd.html)
+- [He et al. (2015), *Delving Deep into Rectifiers*](https://arxiv.org/abs/1502.01852)
+- [Loshchilov & Hutter (2019), *Decoupled Weight Decay Regularization (AdamW)*](https://arxiv.org/abs/1711.05101)
 
 ## Summary
 

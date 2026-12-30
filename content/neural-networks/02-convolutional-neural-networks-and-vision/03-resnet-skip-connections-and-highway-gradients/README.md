@@ -1,7 +1,7 @@
 # ResNet, Residual Skip Connections, and Deep Gradient Flow
 
 <!-- hero: hld -->
-**Track 02: Convolutional Neural Networks & Vision · Lesson 4 of 10** · Prerequisites: [Module 00: Images as Tensors, Spatial Convolutions, and Edge Kernels](../00-images-as-tensors-convolutions-and-kernels/README.md), [Module 01: Stride, Padding, Dilated Convolutions, and Receptive Fields](../01-stride-padding-receptive-field-and-pooling/README.md), [Module 02: Classic CNNs: LeNet, AlexNet, VGG](../02-classic-cnns-lenet-alexnet-vgg/README.md)
+> **Estimated Time:** ~25 min reading · 30–45 min hands-on · **Compute:** CPU-compatible (GPU optional for larger runs)
 
 > [!sixty]
 > 1. **Deep plain networks suffer from optimization degradation, not overfitting.** A 56-layer plain CNN has higher *training* error than a 20-layer one because SGD struggles to push multi-layer non-linear blocks to approximate the identity mapping.
@@ -924,6 +924,12 @@ Setting $\gamma = 0$ makes $\mathcal{F}(\mathbf{x}) = 0$ at step 0, so every res
 
 The identity signal shrinks by $0.5^{50} \approx 8.9 \times 10^{-16}$, destroying the gradient highway and reintroducing vanishing gradients.
 </details>
+
+## References
+
+- [PyTorch 	orch.nn Convolution & Pooling Docs](https://pytorch.org/docs/stable/nn.html#convolution-layers)
+- [He et al. (2015), *Deep Residual Learning for Image Recognition*](https://arxiv.org/abs/1512.03385)
+- [Selvaraju et al. (2017), *Grad-CAM: Visual Explanations from Deep Networks*](https://arxiv.org/abs/1610.02391)
 
 ## Summary
 

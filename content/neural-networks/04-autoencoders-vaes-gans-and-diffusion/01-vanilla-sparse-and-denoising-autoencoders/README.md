@@ -972,6 +972,12 @@ A vanilla AE's behavior off-manifold is unconstrained, whereas a DAE learns a co
 
 ---
 
+## References
+
+- [Kingma & Welling (2013), *Auto-Encoding Variational Bayes*](https://arxiv.org/abs/1312.6114)
+- [Gulrajani et al. (2017), *Improved Training of Wasserstein GANs (WGAN-GP)*](https://arxiv.org/abs/1704.00028)
+- [Ho et al. (2020), *Denoising Diffusion Probabilistic Models*](https://arxiv.org/abs/2006.11239)
+
 ## Summary
 
 - Regularized autoencoders prevent identity memorization without shrinking latent width $d < D$.

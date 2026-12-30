@@ -1,7 +1,7 @@
 # Module 03: Deep Optimizers: SGD+Momentum, RMSprop, Adam, and AdamW
 
 <!-- hero: hld -->
-**Track 01: Optimization, Regularization & PyTorch · Lesson 4 of 11** · Prerequisites: [Module 02: Normalization Layers](../02-normalization-batchnorm-layernorm-and-rmsnorm/README.md), multivariable calculus (Hessians, Taylor series), and exponential moving averages
+> **Estimated Time:** ~25 min reading · 30–45 min hands-on · **Compute:** CPU-compatible (GPU optional for larger runs)
 
 > [!sixty]
 > 1. **Anisotropic curvature breaks vanilla SGD.** When Hessian condition number $\kappa = \lambda_{\max} / \lambda_{\min} \gg 1$, SGD oscillates violently across steep ravine walls while crawling along the valley floor.
@@ -954,6 +954,12 @@ $8$ bytes per parameter ($4$ bytes for FP32 first moment $m$ + $4$ bytes for FP3
 
 True: the decoupled decay step is $-\eta_t \lambda \theta_t$, so as $\eta_t$ decays via a schedule, weight decay scales down proportionally.
 </details>
+
+## References
+
+- [PyTorch Automatic Differentiation (	orch.autograd)](https://pytorch.org/docs/stable/autograd.html)
+- [He et al. (2015), *Delving Deep into Rectifiers*](https://arxiv.org/abs/1502.01852)
+- [Loshchilov & Hutter (2019), *Decoupled Weight Decay Regularization (AdamW)*](https://arxiv.org/abs/1711.05101)
 
 ## Summary
 

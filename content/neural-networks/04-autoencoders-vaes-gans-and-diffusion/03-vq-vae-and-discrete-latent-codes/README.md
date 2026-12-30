@@ -1000,6 +1000,12 @@ It replaces gradient-descent updates on the codebook loss $\|\text{sg}[z_e] - e_
 
 ---
 
+## References
+
+- [Kingma & Welling (2013), *Auto-Encoding Variational Bayes*](https://arxiv.org/abs/1312.6114)
+- [Gulrajani et al. (2017), *Improved Training of Wasserstein GANs (WGAN-GP)*](https://arxiv.org/abs/1704.00028)
+- [Ho et al. (2020), *Denoising Diffusion Probabilistic Models*](https://arxiv.org/abs/2006.11239)
+
 ## Summary
 
 - VQ-VAE maps continuous encoder outputs $z_e(x)$ to discrete codebook vectors $e_k$ via nearest-neighbor lookup, eliminating posterior collapse and Gaussian blur.

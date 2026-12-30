@@ -1,7 +1,7 @@
 # GNN Failure Modes: Over-Smoothing, Heterophily, and Link Prediction
 
 <!-- hero: hld -->
-**Track 05 · Part A (Graph Neural Networks) · Lesson 5 of 9** · Prerequisites: Module 00 (Graphs as ML Data), Module 02 (GCN & GraphSAGE), and Module 03 (GAT)
+> **Estimated Time:** ~25 min reading · 30–45 min hands-on · **Compute:** CPU-compatible (GPU optional for larger runs)
 
 > [!sixty]
 > 1. **Over-smoothing collapses node embeddings.** Repeated low-pass propagation drives Dirichlet energy $\mathcal{E}(\mathbf{X}) \to 0$, making all nodes in a connected component indistinguishable after ~6–10 plain GCN layers.
@@ -853,6 +853,12 @@ Dot product is symmetric ($\mathbf{z}_u^T \mathbf{z}_v = \mathbf{z}_v^T \mathbf{
 
 True.
 </details>
+
+## References
+
+- [Kipf & Welling (2017), *Semi-Supervised Classification with Graph Convolutional Networks*](https://arxiv.org/abs/1609.02907)
+- [Dosovitskiy et al. (2020), *An Image is Worth 16x16 Words: Vision Transformers*](https://arxiv.org/abs/2010.11929)
+- [Radford et al. (2021), *Learning Transferable Visual Models From Natural Language Supervision (CLIP)*](https://arxiv.org/abs/2103.00020)
 
 ## Summary
 

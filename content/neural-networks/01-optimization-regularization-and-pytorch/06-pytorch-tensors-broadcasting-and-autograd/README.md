@@ -1,7 +1,7 @@
 # Module 06: PyTorch Tensors, Memory Layout, Broadcasting Semantics, and Dynamic Autograd Engine
 
 <!-- hero: hld -->
-**Track 01: Optimization, Regularization & PyTorch · Lesson 7 of 11** · Prerequisites: [Module 05: Neural Regularization](../05-regularization-dropout-weight-decay-label-smoothing/README.md), linear algebra, and multivariable calculus
+> **Estimated Time:** ~25 min reading · 30–45 min hands-on · **Compute:** CPU-compatible (GPU optional for larger runs)
 
 > [!sixty]
 > 1. **A Tensor is a lightweight metadata view over a flat 1D `UntypedStorage`.** Shape, `stride`, and `storage_offset` map logical indices $I(\mathbf{i}) = \text{offset} + \sum i_k S_k$ into raw bytes—so `.t()` and slicing are $O(1)$ zero-copy operations.
@@ -1055,6 +1055,12 @@ A monotonic `_version` counter on the tensor's storage; if the version at `backw
 
 False: `stride = 0` is a zero-copy metadata trick that reads the same physical address for all $M$ indices.
 </details>
+
+## References
+
+- [PyTorch Automatic Differentiation (	orch.autograd)](https://pytorch.org/docs/stable/autograd.html)
+- [He et al. (2015), *Delving Deep into Rectifiers*](https://arxiv.org/abs/1502.01852)
+- [Loshchilov & Hutter (2019), *Decoupled Weight Decay Regularization (AdamW)*](https://arxiv.org/abs/1711.05101)
 
 ## Summary
 

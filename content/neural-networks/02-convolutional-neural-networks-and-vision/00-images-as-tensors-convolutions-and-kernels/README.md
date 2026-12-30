@@ -1,7 +1,7 @@
 # Images as Tensors, Spatial Convolutions, and Edge Kernels
 
 <!-- hero: hld -->
-**Track 02: Convolutional Neural Networks & Vision · Lesson 1 of 10** · Prerequisites: [Track 00: Perceptrons, MLPs & Backpropagation](../../00-perceptrons-mlps-and-backpropagation/README.md), [Vector and Matrix Linear Algebra](../../../ml/02-math-for-machine-learning/00-vectors-matrices-and-linear-transformations/README.md)
+> **Estimated Time:** ~25 min reading · 30–45 min hands-on · **Compute:** CPU-compatible (GPU optional for larger runs)
 
 > [!sixty]
 > 1. **CNNs replace $O(HWC \cdot D)$ dense weights with $O(C_{out} C_{in} K^2)$ local weight sharing.** A 4K RGB image into a 1024-unit dense layer needs 25.5B parameters (102 GB FP32), whereas a $3 \times 3$ conv bank uses 27 weights per input/output pair and preserves 2D topology.
@@ -1162,6 +1162,12 @@ The `[1, 2, 1]` vertical weights act as a discrete Gaussian smoothing filter ort
 
 `.view()` raises a `RuntimeError` because the tensor's stride vector is non-contiguous (gaps exist between rows in DRAM); `.contiguous()` allocates a dense copy first.
 </details>
+
+## References
+
+- [PyTorch 	orch.nn Convolution & Pooling Docs](https://pytorch.org/docs/stable/nn.html#convolution-layers)
+- [He et al. (2015), *Deep Residual Learning for Image Recognition*](https://arxiv.org/abs/1512.03385)
+- [Selvaraju et al. (2017), *Grad-CAM: Visual Explanations from Deep Networks*](https://arxiv.org/abs/1610.02391)
 
 ## Summary
 

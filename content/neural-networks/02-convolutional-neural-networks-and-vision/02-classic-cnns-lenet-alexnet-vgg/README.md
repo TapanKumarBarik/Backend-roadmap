@@ -1,7 +1,7 @@
 # Classic CNNs: LeNet-5, AlexNet, VGG, and Parameter Budgets
 
 <!-- hero: hld -->
-**Track 02: Convolutional Neural Networks & Vision · Lesson 3 of 10** · Prerequisites: [Module 00: Images as Tensors, Spatial Convolutions, and Edge Kernels](../00-images-as-tensors-convolutions-and-kernels/README.md), [Module 01: Stride, Padding, Dilated Convolutions, and Receptive Fields](../01-stride-padding-receptive-field-and-pooling/README.md)
+> **Estimated Time:** ~25 min reading · 30–45 min hands-on · **Compute:** CPU-compatible (GPU optional for larger runs)
 
 > [!sixty]
 > 1. **Two $3 \times 3$ convs beat one $5 \times 5$ conv on every axis.** They match its $5 \times 5$ receptive field while cutting parameters by 28% ($18C^2$ vs $25C^2$) and doubling non-linear ReLU capacity.
@@ -835,6 +835,12 @@ Doubling input resolution doubles the final feature map to $14 \times 14 \times 
 
 In 1998, smooth bounded activations were standard and the constants were chosen to keep output variance near 1 at initialization; ReLU's non-saturating positive gradient wasn't popularized for deep vision until AlexNet (2012).
 </details>
+
+## References
+
+- [PyTorch 	orch.nn Convolution & Pooling Docs](https://pytorch.org/docs/stable/nn.html#convolution-layers)
+- [He et al. (2015), *Deep Residual Learning for Image Recognition*](https://arxiv.org/abs/1512.03385)
+- [Selvaraju et al. (2017), *Grad-CAM: Visual Explanations from Deep Networks*](https://arxiv.org/abs/1610.02391)
 
 ## Summary
 

@@ -1,7 +1,7 @@
 # Transfer Learning, Feature Extraction, and Backbone Fine-Tuning
 
 <!-- hero: hld -->
-**Track 02: Convolutional Neural Networks & Vision · Lesson 6 of 10** · Prerequisites: [Module 04: Efficient CNNs: Depthwise Separable Convolutions, MobileNet, and ConvNeXt](../04-efficient-cnns-depthwise-separable-convnext-mobilenet/README.md)
+> **Estimated Time:** ~25 min reading · 30–45 min hands-on · **Compute:** CPU-compatible (GPU optional for larger runs)
 
 > [!sixty]
 > 1. **CNN depth forms a transferability gradient.** Early layers learn domain-agnostic Gabor edges and color blobs; deep layers encode task-specific semantics (dog breeds, wafer defects).
@@ -893,6 +893,12 @@ First-layer convolutional weights and BatchNorm running means expect zero-center
 
 Phase 1 trains only the linear head with the backbone frozen until convergence; Phase 2 unfreezes the backbone and fine-tunes both jointly with a small learning rate (often with LLRD).
 </details>
+
+## References
+
+- [PyTorch 	orch.nn Convolution & Pooling Docs](https://pytorch.org/docs/stable/nn.html#convolution-layers)
+- [He et al. (2015), *Deep Residual Learning for Image Recognition*](https://arxiv.org/abs/1512.03385)
+- [Selvaraju et al. (2017), *Grad-CAM: Visual Explanations from Deep Networks*](https://arxiv.org/abs/1610.02391)
 
 ## Summary
 

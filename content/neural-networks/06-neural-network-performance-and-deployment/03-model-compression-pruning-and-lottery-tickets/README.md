@@ -1,7 +1,7 @@
 # Module 03: Neural Network Pruning, Structured Sparsity, and the Lottery Ticket Hypothesis
 
 <!-- hero: hld -->
-**Track 06: Neural Network Performance & Deployment · Lesson 4 of 9** · Prerequisites: [Track 06 Overview](../README.md), [Module 00: Mixed Precision Training](../00-mixed-precision-amp-fp16-bf16-and-grad-scaling/README.md), and linear algebra (vector norms, tensor shapes)
+> **Estimated Time:** ~25 min reading · 30–45 min hands-on · **Compute:** CPU-compatible (GPU optional for larger runs)
 
 > [!sixty]
 > 1. **Unstructured sparsity rarely speeds up dense hardware.** Zeroing random weights with binary masks causes CSR pointer indirection and cache thrashing, often making inference *slower* than dense GEMMs.
@@ -801,6 +801,12 @@ $(1 - 0.2)^3 = 0.8^3 = 0.512$ (**51.2%** remaining, or 48.8% pruned).
 
 False: deep networks require **late rewinding** to an early post-warmup step $k$ ($1\%$–$5\%$ of training) to match full-network accuracy.
 </details>
+
+## References
+
+- [PyTorch Automatic Mixed Precision (	orch.amp)](https://pytorch.org/docs/stable/amp.html)
+- [PyTorch DistributedDataParallel (DDP)](https://pytorch.org/docs/stable/notes/ddp.html)
+- [ONNX Runtime Quantization & Performance Tuning](https://onnxruntime.ai/docs/performance/quantization.html)
 
 ## Summary
 

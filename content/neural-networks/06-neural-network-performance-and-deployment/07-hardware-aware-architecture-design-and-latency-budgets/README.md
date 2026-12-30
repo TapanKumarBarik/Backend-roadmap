@@ -1,7 +1,7 @@
 # Module 07: Hardware-Aware Architecture Design, Roofline Modeling, and SLA Budgeting
 
 <!-- hero: hld -->
-**Track 06: Neural Network Performance & Deployment · Lesson 8 of 9** · Prerequisites: [Track 06 Overview](../README.md), [Module 01: Operator Fusion and Profiling](../01-torch-compile-operator-fusion-and-profiling/README.md), and queueing theory basics
+> **Estimated Time:** ~25 min reading · 30–45 min hands-on · **Compute:** CPU-compatible (GPU optional for larger runs)
 
 > [!sixty]
 > 1. **FLOPs do not equal latency—memory traffic does.** Compute capacity has scaled $3.1\times$/2yr while memory bandwidth scaled $1.4\times$/2yr, leaving most layers stalled on DRAM/HBM.
@@ -819,6 +819,12 @@ $L = 2{,}000 \times 0.015 = \mathbf{30}$ concurrent in-flight requests.
 
 True: static batching pads all sequences to the batch max length, causing severe head-of-line blocking and P99 spikes; **continuous (iteration-level) batching** resolves this.
 </details>
+
+## References
+
+- [PyTorch Automatic Mixed Precision (	orch.amp)](https://pytorch.org/docs/stable/amp.html)
+- [PyTorch DistributedDataParallel (DDP)](https://pytorch.org/docs/stable/notes/ddp.html)
+- [ONNX Runtime Quantization & Performance Tuning](https://onnxruntime.ai/docs/performance/quantization.html)
 
 ## Summary
 

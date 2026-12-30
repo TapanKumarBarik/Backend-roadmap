@@ -864,6 +864,12 @@ Sample the dropout mask once per sequence and apply that exact same locked mask 
 
 ---
 
+## References
+
+- [Hochreiter & Schmidhuber (1997), *Long Short-Term Memory*](https://www.bioinf.jku.at/publications/older/2604.pdf)
+- [Bahdanau et al. (2015), *Neural Machine Translation by Jointly Learning to Align and Translate*](https://arxiv.org/abs/1409.0473)
+- [Vaswani et al. (2017), *Attention Is All You Need*](https://arxiv.org/abs/1706.03762)
+
 ## Summary
 
 - The GRU simplifies the LSTM into a single state $\mathbf{h}_t$ controlled by an update gate $\mathbf{z}_t$ and reset gate $\mathbf{r}_t$, saving 25% of parameters and memory traffic.

@@ -1,7 +1,7 @@
 # Tabular Deep Learning: Entity Embeddings and FT-Transformer
 
 <!-- hero: hld -->
-**Track 05 · Part C (Tabular Deep Learning) · Lesson 8 of 9** · Prerequisites: Track 00 (Perceptrons & MLPs), Module 05 (ViT), and Track 03 (Transformers)
+> **Estimated Time:** ~25 min reading · 30–45 min hands-on · **Compute:** CPU-compatible (GPU optional for larger runs)
 
 > [!sixty]
 > 1. **Vanilla MLPs struggle on tabular data due to smooth-function and rotational bias.** GBDTs dominate small/medium CSVs with axis-aligned splits that ignore uninformative columns.
@@ -802,6 +802,12 @@ Self-attention across $M$ feature tokens scales as $\mathcal{O}(M^2 D)$ per row,
 
 True.
 </details>
+
+## References
+
+- [Kipf & Welling (2017), *Semi-Supervised Classification with Graph Convolutional Networks*](https://arxiv.org/abs/1609.02907)
+- [Dosovitskiy et al. (2020), *An Image is Worth 16x16 Words: Vision Transformers*](https://arxiv.org/abs/2010.11929)
+- [Radford et al. (2021), *Learning Transferable Visual Models From Natural Language Supervision (CLIP)*](https://arxiv.org/abs/2103.00020)
 
 ## Summary
 

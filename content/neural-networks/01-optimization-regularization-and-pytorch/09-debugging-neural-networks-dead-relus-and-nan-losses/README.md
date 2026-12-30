@@ -1,7 +1,7 @@
 # Module 09: Debugging Neural Networks: Systematic Triage of Dead ReLUs, Exploding Gradients, and NaN Losses
 
 <!-- hero: hld -->
-**Track 01: Optimization, Regularization & PyTorch · Lesson 10 of 11** · Prerequisites: [Module 08: Production Training & Eval Loops](../08-writing-a-clean-pytorch-training-and-eval-loop/README.md)
+> **Estimated Time:** ~25 min reading · 30–45 min hands-on · **Compute:** CPU-compatible (GPU optional for larger runs)
 
 > [!sixty]
 > 1. **Dead ReLUs lock neurons at zero permanently.** Once a large LR step pushes $w^T x + b \le 0$ for all data, both forward output and backward gradient equal $0$, making recovery impossible without LeakyReLU/GELU or lower LR.
@@ -807,6 +807,12 @@ It records full Python/C++ stack traces on every forward operation, adding ~300%
 
 False: extreme clipping masks the underlying initialization or learning-rate bug and cripples convergence instead of fixing the root cause.
 </details>
+
+## References
+
+- [PyTorch Automatic Differentiation (	orch.autograd)](https://pytorch.org/docs/stable/autograd.html)
+- [He et al. (2015), *Delving Deep into Rectifiers*](https://arxiv.org/abs/1502.01852)
+- [Loshchilov & Hutter (2019), *Decoupled Weight Decay Regularization (AdamW)*](https://arxiv.org/abs/1711.05101)
 
 ## Summary
 

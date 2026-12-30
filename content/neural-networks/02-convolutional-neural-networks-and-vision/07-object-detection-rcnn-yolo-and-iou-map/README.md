@@ -1,7 +1,7 @@
 # Object Detection: Two-Stage (R-CNN) vs One-Stage (YOLO), Bounding Box Regressions, NMS, and mAP
 
 <!-- hero: hld -->
-**Track 02: Convolutional Neural Networks & Vision · Lesson 8 of 10** · Prerequisites: [Module 06: Vision Augmentation: Albumentations, Mixup, CutMix, and RandAugment](../06-data-augmentation-mixup-cutmix-and-randaugment/README.md)
+> **Estimated Time:** ~25 min reading · 30–45 min hands-on · **Compute:** CPU-compatible (GPU optional for larger runs)
 
 > [!sixty]
 > 1. **Two-stage detectors trade latency for high-IoU precision; one-stage detectors optimize real-time FPS.** Faster R-CNN proposes regions via RPN + RoIAlign, while YOLO/FCOS predict boxes densely in a single pass.
@@ -1045,6 +1045,12 @@ Deep $32\times$-downsampled feature maps collapse small objects to less than hal
 
 $\tau \in \{0.50, 0.55, 0.60, 0.65, 0.70, 0.75, 0.80, 0.85, 0.90, 0.95\}$.
 </details>
+
+## References
+
+- [PyTorch 	orch.nn Convolution & Pooling Docs](https://pytorch.org/docs/stable/nn.html#convolution-layers)
+- [He et al. (2015), *Deep Residual Learning for Image Recognition*](https://arxiv.org/abs/1512.03385)
+- [Selvaraju et al. (2017), *Grad-CAM: Visual Explanations from Deep Networks*](https://arxiv.org/abs/1610.02391)
 
 ## Summary
 

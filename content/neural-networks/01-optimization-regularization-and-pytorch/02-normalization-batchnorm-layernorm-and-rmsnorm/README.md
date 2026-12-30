@@ -1,7 +1,7 @@
 # Module 02: Normalization Layers: BatchNorm, LayerNorm, GroupNorm, and RMSNorm
 
 <!-- hero: hld -->
-**Track 01: Optimization, Regularization & PyTorch · Lesson 3 of 11** · Prerequisites: [Module 01: Weight Initialization](../01-weight-initialization-xavier-and-kaiming/README.md), multivariable calculus (partial derivatives), and basic probability
+> **Estimated Time:** ~25 min reading · 30–45 min hands-on · **Compute:** CPU-compatible (GPU optional for larger runs)
 
 > [!sixty]
 > 1. **Normalization layers differ strictly by which axes they reduce.** BatchNorm reduces `(N, H, W)` per channel; LayerNorm reduces `(C, H, W)` (or `D`) per sample; GroupNorm reduces channel groups `(C/G, H, W)` per sample.
@@ -998,6 +998,12 @@ Mean centering ($\mu$ subtraction) and the learnable shift parameter ($\beta$).
 
 False: it is the exact opposite—training normalizes the batch using biased variance ($1/m$) and updates `running_var` using Bessel-corrected unbiased variance ($1/(m-1)$).
 </details>
+
+## References
+
+- [PyTorch Automatic Differentiation (	orch.autograd)](https://pytorch.org/docs/stable/autograd.html)
+- [He et al. (2015), *Delving Deep into Rectifiers*](https://arxiv.org/abs/1502.01852)
+- [Loshchilov & Hutter (2019), *Decoupled Weight Decay Regularization (AdamW)*](https://arxiv.org/abs/1711.05101)
 
 ## Summary
 

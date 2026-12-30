@@ -988,6 +988,12 @@ At each step it clips $\hat{x}_0$ to a high percentile $p$ (e.g., 99.5%) and div
 
 ---
 
+## References
+
+- [Kingma & Welling (2013), *Auto-Encoding Variational Bayes*](https://arxiv.org/abs/1312.6114)
+- [Gulrajani et al. (2017), *Improved Training of Wasserstein GANs (WGAN-GP)*](https://arxiv.org/abs/1704.00028)
+- [Ho et al. (2020), *Denoising Diffusion Probabilistic Models*](https://arxiv.org/abs/2006.11239)
+
 ## Summary
 
 - DDPM simplifies the diffusion ELBO to unweighted noise-prediction MSE $\mathbb{E}[\|\epsilon - \epsilon_\theta(x_t, t)\|_2^2]$ using a time-conditioned U-Net.

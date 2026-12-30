@@ -1,7 +1,7 @@
 # Graph Attention Networks (GAT) and GATv2
 
 <!-- hero: hld -->
-**Track 05 · Part A (Graph Neural Networks) · Lesson 4 of 9** · Prerequisites: Module 00 (Graphs as ML Data), Module 02 (GCN & GraphSAGE), and Track 03 (Attention Mechanisms)
+> **Estimated Time:** ~25 min reading · 30–45 min hands-on · **Compute:** CPU-compatible (GPU optional for larger runs)
 
 > [!sixty]
 > 1. **GAT replaces static degree weights with anisotropic learned attention.** Instead of $1/\sqrt{d_i d_j}$, each neighbor $j \in \mathcal{N}(i)$ receives a feature-conditioned coefficient $\alpha_{ij}$ via edge-masked softmax.
@@ -811,6 +811,12 @@ Dropping normalized $\alpha_{ij}$ coefficients during training acts like stochas
 
 False: GATv2 runs in $\mathcal{O}(N D^2 + M D)$ sparse memory using `edge_index`.
 </details>
+
+## References
+
+- [Kipf & Welling (2017), *Semi-Supervised Classification with Graph Convolutional Networks*](https://arxiv.org/abs/1609.02907)
+- [Dosovitskiy et al. (2020), *An Image is Worth 16x16 Words: Vision Transformers*](https://arxiv.org/abs/2010.11929)
+- [Radford et al. (2021), *Learning Transferable Visual Models From Natural Language Supervision (CLIP)*](https://arxiv.org/abs/2103.00020)
 
 ## Summary
 

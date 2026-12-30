@@ -1,7 +1,7 @@
 # Module 05: Neural Regularization: Dropout, Decoupled Weight Decay, and Label Smoothing
 
 <!-- hero: hld -->
-**Track 01: Optimization, Regularization & PyTorch · Lesson 6 of 11** · Prerequisites: [Module 04: Learning Rate Schedules](../04-learning-rate-schedules-warmup-cosine-onecycle/README.md), probability (Bernoulli, KL divergence), and linear algebra (SVD)
+> **Estimated Time:** ~25 min reading · 30–45 min hands-on · **Compute:** CPU-compatible (GPU optional for larger runs)
 
 > [!sixty]
 > 1. **L2 weight decay acts as a spectral SVD filter.** Shrinking weights by $\frac{\sigma_i^2}{\sigma_i^2 + \lambda}$ preserves high-signal principal directions ($\sigma_i^2 \gg \lambda$) while suppressing low-variance noise directions.
@@ -912,6 +912,12 @@ Training error hits zero while the Hessian becomes near-singular, causing test r
 
 False: calling `model.train()` globally switches BatchNorm to batch statistics, corrupting single-sample inference; only Dropout modules should be set to `.train()`.
 </details>
+
+## References
+
+- [PyTorch Automatic Differentiation (	orch.autograd)](https://pytorch.org/docs/stable/autograd.html)
+- [He et al. (2015), *Delving Deep into Rectifiers*](https://arxiv.org/abs/1502.01852)
+- [Loshchilov & Hutter (2019), *Decoupled Weight Decay Regularization (AdamW)*](https://arxiv.org/abs/1711.05101)
 
 ## Summary
 

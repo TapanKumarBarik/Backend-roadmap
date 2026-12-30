@@ -1,7 +1,7 @@
 # Module 07: PyTorch nn.Module Architecture, Custom Datasets, High-Throughput DataLoaders, and Worker Multiprocessing
 
 <!-- hero: hld -->
-**Track 01: Optimization, Regularization & PyTorch · Lesson 8 of 11** · Prerequisites: [Module 06: PyTorch Tensors & Autograd](../06-pytorch-tensors-broadcasting-and-autograd/README.md)
+> **Estimated Time:** ~25 min reading · 30–45 min hands-on · **Compute:** CPU-compatible (GPU optional for larger runs)
 
 > [!sixty]
 > 1. **`nn.Module` tracks state via `_parameters`, `_modules`, and `_buffers`.** Plain Python attributes are ignored by `.to(device)` and `state_dict()`; use `register_buffer(..., persistent=False)` for large recomputable caches like causal masks.
@@ -1004,6 +1004,12 @@ It keeps worker processes alive across epochs instead of tearing down and re-spa
 
 False: without inspecting `torch.utils.data.get_worker_info()` inside `__iter__`, every worker yields the exact same duplicate stream of examples.
 </details>
+
+## References
+
+- [PyTorch Automatic Differentiation (	orch.autograd)](https://pytorch.org/docs/stable/autograd.html)
+- [He et al. (2015), *Delving Deep into Rectifiers*](https://arxiv.org/abs/1502.01852)
+- [Loshchilov & Hutter (2019), *Decoupled Weight Decay Regularization (AdamW)*](https://arxiv.org/abs/1711.05101)
 
 ## Summary
 

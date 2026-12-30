@@ -1,7 +1,7 @@
 # Vision Augmentation: Albumentations, Mixup, CutMix, and RandAugment
 
 <!-- hero: hld -->
-**Track 02: Convolutional Neural Networks & Vision · Lesson 7 of 10** · Prerequisites: [Module 05: Transfer Learning, Feature Extraction, and Backbone Fine-Tuning](../05-transfer-learning-and-fine-tuning-backbones/README.md)
+> **Estimated Time:** ~25 min reading · 30–45 min hands-on · **Compute:** CPU-compatible (GPU optional for larger runs)
 
 > [!sixty]
 > 1. **Augmentation shifts ERM into Vicinal Risk Minimization (VRM).** Instead of memorizing Dirac point masses, the model trains on continuous vicinal neighborhoods that smooth decision boundaries.
@@ -903,6 +903,12 @@ Only two integer hyperparameters: $N$ (number of sequential transforms per image
 
 Polarity/color-inverting operations like `Invert`, `Solarize`, and aggressive `Hue`/`ColorJitter` (plus `HorizontalFlip` for directional signs/text).
 </details>
+
+## References
+
+- [PyTorch 	orch.nn Convolution & Pooling Docs](https://pytorch.org/docs/stable/nn.html#convolution-layers)
+- [He et al. (2015), *Deep Residual Learning for Image Recognition*](https://arxiv.org/abs/1512.03385)
+- [Selvaraju et al. (2017), *Grad-CAM: Visual Explanations from Deep Networks*](https://arxiv.org/abs/1610.02391)
 
 ## Summary
 

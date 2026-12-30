@@ -824,6 +824,12 @@ They are static (context-independent) lookup tables: a polysemous word like *"ba
 
 ---
 
+## References
+
+- [Hochreiter & Schmidhuber (1997), *Long Short-Term Memory*](https://www.bioinf.jku.at/publications/older/2604.pdf)
+- [Bahdanau et al. (2015), *Neural Machine Translation by Jointly Learning to Align and Translate*](https://arxiv.org/abs/1409.0473)
+- [Vaswani et al. (2017), *Attention Is All You Need*](https://arxiv.org/abs/1706.03762)
+
 ## Summary
 
 - Dense embeddings replace orthogonal one-hot vectors with continuous $\mathbb{R}^d$ spaces where semantic similarity corresponds to vector geometry.

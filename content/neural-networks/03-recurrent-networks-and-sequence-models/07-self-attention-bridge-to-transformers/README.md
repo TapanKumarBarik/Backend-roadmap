@@ -1,7 +1,7 @@
 # From Recurrent Attention to Self-Attention: The Architectural Bridge to Transformers
 
 <!-- hero: hld -->
-**Track 03: Recurrent Networks & Sequence Models · Lesson 8 of 9** · Prerequisites: [Module 05: 1D Convolutions & TCN](../05-1d-convolutions-and-tcn-for-sequences/README.md), [Module 06: Encoder-Decoder & Attention Mechanisms](../06-encoder-decoder-and-bahdanau-attention/README.md), [Track 01: PyTorch Tensors & Broadcasting](../../01-optimization-regularization-and-pytorch/06-pytorch-tensors-broadcasting-and-autograd/README.md)
+> **Estimated Time:** ~25 min reading · 30–45 min hands-on · **Compute:** CPU-compatible (GPU optional for larger runs)
 
 > [!sixty]
 > 1. **Self-attention discards recurrence entirely.** Every token queries every other token in $\mathcal{O}(1)$ sequential depth and $\mathcal{O}(1)$ maximum path length, unlocking massive GPU parallelism.
@@ -63,7 +63,7 @@ This module deconstructs the mathematical, geometric, and hardware-level mechani
 
 ---
 
-## 1. How Self-Attention Works
+## How it works
 
 ### 1.1 Query, Key, and Value
 
@@ -654,7 +654,7 @@ if __name__ == "__main__":
 
 ---
 
-## Interview Questions
+## Interview practice
 
 ### Question 1: Derive mathematically why the variance of $\mathbf{q} \cdot \mathbf{k}$ equals $d_k$ when elements are independent random variables with mean 0 and variance 1.
 <details>
@@ -888,6 +888,12 @@ The previously computed Key ($\mathbf{K}$) and Value ($\mathbf{V}$) tensors for 
 </details>
 
 ---
+
+## References
+
+- [Hochreiter & Schmidhuber (1997), *Long Short-Term Memory*](https://www.bioinf.jku.at/publications/older/2604.pdf)
+- [Bahdanau et al. (2015), *Neural Machine Translation by Jointly Learning to Align and Translate*](https://arxiv.org/abs/1409.0473)
+- [Vaswani et al. (2017), *Attention Is All You Need*](https://arxiv.org/abs/1706.03762)
 
 ## Summary
 

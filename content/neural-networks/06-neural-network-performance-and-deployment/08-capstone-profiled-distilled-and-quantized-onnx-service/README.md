@@ -1,7 +1,7 @@
 # Capstone: Profiled, Distilled, and Quantized ONNX Service
 
 <!-- hero: hld -->
-**Track 06: Neural Network Performance & Deployment · Lesson 9 of 9** · Prerequisites: [Track 06 Overview](../README.md), Modules 00–07, and AsyncIO/FastAPI serving basics
+> **Estimated Time:** ~25 min reading · 30–45 min hands-on · **Compute:** CPU-compatible (GPU optional for larger runs)
 
 > [!sixty]
 > 1. **Production optimization is a multiplicative stack.** Knowledge distillation ($8\times$–$10\times$ fewer FLOPs) $\times$ INT8 quantization ($4\times$ smaller memory) $\times$ ONNX Runtime graph fusion compounds into $>10\times$ end-to-end speedup.
@@ -141,7 +141,7 @@ sequenceDiagram
 
 ---
 
-## How the Optimization Stack Compounds
+## How it works
 
 > [!model]
 > Think of **the end-to-end serving pipeline like an express airport security lane**: distillation shrinks each passenger's luggage from a steamer trunk to a carry-on, INT8 quantization packs it into uniform bins, ONNX fusion merges three checkpoints into one scanner, and `asyncio.to_thread` keeps the ticket counter open while bags are scanned in parallel.
@@ -742,7 +742,7 @@ if __name__ == "__main__":
 
 ---
 
-## Interview Questions
+## Interview practice
 
 ### Question 1: Eliminating Cold-Start Latency in Production ONNX Runtimes
 **Scenario:** You deploy an ONNX Runtime microservice on a Kubernetes cluster with Horizontal Pod Autoscaling (HPA). When traffic spikes and new pods spin up, the first 50 incoming requests to a new pod experience a $350\text{ ms}$ latency penalty (causing SLA breaches), after which latency stabilizes at $2\text{ ms}$. Detail the micro-architectural causes of this cold-start spike and provide the zero-downtime remediation.

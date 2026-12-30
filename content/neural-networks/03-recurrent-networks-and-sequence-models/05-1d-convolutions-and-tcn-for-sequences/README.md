@@ -813,6 +813,12 @@ By maintaining a fixed-size circular FIFO ring buffer of length $RF$ (the recept
 
 ---
 
+## References
+
+- [Hochreiter & Schmidhuber (1997), *Long Short-Term Memory*](https://www.bioinf.jku.at/publications/older/2604.pdf)
+- [Bahdanau et al. (2015), *Neural Machine Translation by Jointly Learning to Align and Translate*](https://arxiv.org/abs/1409.0473)
+- [Vaswani et al. (2017), *Attention Is All You Need*](https://arxiv.org/abs/1706.03762)
+
 ## Summary
 
 - TCNs replace sequential recurrence with parallel 1D convolutions, unlocking full GPU utilization during training.

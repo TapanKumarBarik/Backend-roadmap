@@ -1112,6 +1112,12 @@ Euclidean distances $\|f_\theta(x_1) - f_\theta(x_2)\|_{\mathcal{Z}}$ in latent 
 
 ---
 
+## References
+
+- [Kingma & Welling (2013), *Auto-Encoding Variational Bayes*](https://arxiv.org/abs/1312.6114)
+- [Gulrajani et al. (2017), *Improved Training of Wasserstein GANs (WGAN-GP)*](https://arxiv.org/abs/1704.00028)
+- [Ho et al. (2020), *Denoising Diffusion Probabilistic Models*](https://arxiv.org/abs/2006.11239)
+
 ## Summary
 
 - High-dimensional data concentrates on low-dimensional manifolds $\mathcal{M} \subset \mathbb{R}^D$, whose intrinsic dimension $d$ can be estimated via TwoNN.

@@ -1,7 +1,7 @@
 # Module 08: Semantic and Instance Segmentation: U-Net, Transposed Convolutions, and SAM
 
 <!-- hero: hld -->
-**Track 02: Convolutional Neural Networks & Vision · Lesson 9 of 10** · Prerequisites: [Module 07: Object Detection: Two-Stage (R-CNN) vs One-Stage (YOLO), Bounding Box Regressions, NMS, and mAP](../07-object-detection-rcnn-yolo-and-iou-map/README.md)
+> **Estimated Time:** ~25 min reading · 30–45 min hands-on · **Compute:** CPU-compatible (GPU optional for larger runs)
 
 > [!sixty]
 > 1. **Segmentation partitions every pixel $(u, v) \in \Omega$.** Semantic segmentation predicts per-pixel class IDs; instance segmentation separates overlapping objects; panoptic segmentation unifies both ("things" + "stuff").
@@ -780,6 +780,12 @@ A standard conv expands channels from $C$ to $r^2 C_{\text{out}}$ at low resolut
 
 The heavyweight ViT Image Encoder runs once per image; the Prompt Encoder and lightweight Mask Decoder run per click/box prompt.
 </details>
+
+## References
+
+- [PyTorch 	orch.nn Convolution & Pooling Docs](https://pytorch.org/docs/stable/nn.html#convolution-layers)
+- [He et al. (2015), *Deep Residual Learning for Image Recognition*](https://arxiv.org/abs/1512.03385)
+- [Selvaraju et al. (2017), *Grad-CAM: Visual Explanations from Deep Networks*](https://arxiv.org/abs/1610.02391)
 
 ## Summary
 

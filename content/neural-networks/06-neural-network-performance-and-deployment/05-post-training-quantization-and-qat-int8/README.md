@@ -1,7 +1,7 @@
 # Module 05: Post-Training Quantization (PTQ) and Quantization-Aware Training (QAT) in INT8
 
 <!-- hero: hld -->
-**Track 06: Neural Network Performance & Deployment · Lesson 6 of 9** · Prerequisites: [Track 06 Overview](../README.md), [Module 00: Mixed Precision Training](../00-mixed-precision-amp-fp16-bf16-and-grad-scaling/README.md), and numerical linear algebra
+> **Estimated Time:** ~25 min reading · 30–45 min hands-on · **Compute:** CPU-compatible (GPU optional for larger runs)
 
 > [!sixty]
 > 1. **INT8 cuts weight/activation memory $4\times$ vs. FP32 and $2\times$ vs. FP16.** It unlocks $2\times$–$4\times$ faster INT8 Tensor Core and AVX-512 VNNI/AMX instructions while slashing DRAM energy.
@@ -815,6 +815,12 @@ Dynamic PTQ computes activation min/max and scale $S_X$ on the fly per input at 
 
 False: multiplying two 8-bit integers can reach $128 \times 128 = 16{,}384$, so hardware accumulates dot products into **INT32** registers before requantizing back to INT8.
 </details>
+
+## References
+
+- [PyTorch Automatic Mixed Precision (	orch.amp)](https://pytorch.org/docs/stable/amp.html)
+- [PyTorch DistributedDataParallel (DDP)](https://pytorch.org/docs/stable/notes/ddp.html)
+- [ONNX Runtime Quantization & Performance Tuning](https://onnxruntime.ai/docs/performance/quantization.html)
 
 ## Summary
 

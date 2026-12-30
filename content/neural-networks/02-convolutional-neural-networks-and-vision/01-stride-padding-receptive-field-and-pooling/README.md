@@ -1,7 +1,7 @@
 # Stride, Padding, Dilated Convolutions, and Receptive Fields
 
 <!-- hero: hld -->
-**Track 02: Convolutional Neural Networks & Vision · Lesson 2 of 10** · Prerequisites: [Module 00: Images as Tensors, Spatial Convolutions, and Edge Kernels](../00-images-as-tensors-convolutions-and-kernels/README.md), [Vector and Matrix Linear Algebra](../../../ml/02-math-for-machine-learning/00-vectors-matrices-and-linear-transformations/README.md)
+> **Estimated Time:** ~25 min reading · 30–45 min hands-on · **Compute:** CPU-compatible (GPU optional for larger runs)
 
 > [!sixty]
 > 1. **One equation governs every spatial shape:** $W_{\text{out}} = \lfloor (W_{\text{in}} + 2P - d(K - 1) - 1) / S \rfloor + 1$ unifies kernel size, padding, stride, and dilation.
@@ -1015,6 +1015,12 @@ Zero-padding injects artificial dark borders that create spurious high-contrast 
 
 Coprime dilation rates (Hybrid Dilated Convolution) ensure that the union of sampled positions covers every pixel densely without periodic blind holes.
 </details>
+
+## References
+
+- [PyTorch 	orch.nn Convolution & Pooling Docs](https://pytorch.org/docs/stable/nn.html#convolution-layers)
+- [He et al. (2015), *Deep Residual Learning for Image Recognition*](https://arxiv.org/abs/1512.03385)
+- [Selvaraju et al. (2017), *Grad-CAM: Visual Explanations from Deep Networks*](https://arxiv.org/abs/1610.02391)
 
 ## Summary
 

@@ -1,7 +1,7 @@
 # Module 10: Capstone: Architecting and Deploying a Production-Grade Deep Multimodal Classifier in PyTorch
 
 <!-- hero: hld -->
-**Track 01: Optimization, Regularization & PyTorch · Lesson 11 of 11** · Prerequisites: [Module 09: Debugging Neural Networks](../09-debugging-neural-networks-dead-relus-and-nan-losses/README.md)
+> **Estimated Time:** ~25 min reading · 30–45 min hands-on · **Compute:** CPU-compatible (GPU optional for larger runs)
 
 > [!sixty]
 > 1. **Entity embeddings beat one-hot encoding for high-cardinality categoricals.** Sizing each embedding as $D_k = \min(50, \max(4, \lceil C_k^{0.5} \rceil))$ and reserving index $C_k$ for Out-of-Vocabulary (OOV) tokens prevents memory blowups and runtime `IndexError` crashes.
@@ -966,6 +966,12 @@ Tracing only records the single execution path taken by the dummy input, permane
 
 True: $\frac{\partial h_{l+1}}{\partial h_l} = \mathbf{I} + \frac{\partial \mathcal{F}}{\partial \tilde{h}_l}\mathbf{J}_{\text{LN}}$, enabling stable gradient flow from the output head to early embeddings.
 </details>
+
+## References
+
+- [PyTorch Automatic Differentiation (	orch.autograd)](https://pytorch.org/docs/stable/autograd.html)
+- [He et al. (2015), *Delving Deep into Rectifiers*](https://arxiv.org/abs/1502.01852)
+- [Loshchilov & Hutter (2019), *Decoupled Weight Decay Regularization (AdamW)*](https://arxiv.org/abs/1711.05101)
 
 ## Summary
 

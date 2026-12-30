@@ -1,7 +1,7 @@
 # Graph Convolutional Networks (GCN) and GraphSAGE
 
 <!-- hero: hld -->
-**Track 05 · Part A (Graph Neural Networks) · Lesson 3 of 9** · Prerequisites: Module 00 (Graphs as ML Data), Module 01 (MPNN), and Track 02 (CNNs & Vision)
+> **Estimated Time:** ~25 min reading · 30–45 min hands-on · **Compute:** CPU-compatible (GPU optional for larger runs)
 
 > [!sixty]
 > 1. **Kipf-Welling GCN is a 1st-order spectral approximation.** Truncating Chebyshev polynomials at $K=1$ collapses $\mathcal{O}(N^3)$ spectral eigendecomposition into localized $\mathcal{O}(M)$ message passing.
@@ -868,6 +868,12 @@ Because LSTMs are order-sensitive sequence models, whereas graph neighborhoods a
 
 False: full-batch GCN is transductive over a fixed adjacency matrix.
 </details>
+
+## References
+
+- [Kipf & Welling (2017), *Semi-Supervised Classification with Graph Convolutional Networks*](https://arxiv.org/abs/1609.02907)
+- [Dosovitskiy et al. (2020), *An Image is Worth 16x16 Words: Vision Transformers*](https://arxiv.org/abs/2010.11929)
+- [Radford et al. (2021), *Learning Transferable Visual Models From Natural Language Supervision (CLIP)*](https://arxiv.org/abs/2103.00020)
 
 ## Summary
 

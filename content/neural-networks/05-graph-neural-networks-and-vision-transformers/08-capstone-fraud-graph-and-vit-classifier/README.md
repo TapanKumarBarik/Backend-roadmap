@@ -1,7 +1,7 @@
 # Capstone: Multi-Relational Fraud Graph & Document ViT Classifier
 
 <!-- hero: hld -->
-**Track 05 · Capstone (Parts A + B + C) · Lesson 9 of 9** · Prerequisites: Module 00 (Graphs as ML Data), Module 03 (GAT), Module 05 (ViT), and Module 07 (Tabular DL)
+> **Estimated Time:** ~25 min reading · 30–45 min hands-on · **Compute:** CPU-compatible (GPU optional for larger runs)
 
 > [!sixty]
 > 1. **Production fraud requires both relational graphs and visual inspection.** RGAT captures multi-relational rings (`TransfersTo`, `SharesDevice`, `SharesIP`), while a Document ViT catches tampered KYC IDs/receipts.
@@ -1149,6 +1149,12 @@ RGAT edge attention weights $\alpha_{ij}$ highlight suspicious transfers/devices
 
 False: bounded-fanout sampling or cached embeddings are required to meet real-time p99 latency SLAs.
 </details>
+
+## References
+
+- [Kipf & Welling (2017), *Semi-Supervised Classification with Graph Convolutional Networks*](https://arxiv.org/abs/1609.02907)
+- [Dosovitskiy et al. (2020), *An Image is Worth 16x16 Words: Vision Transformers*](https://arxiv.org/abs/2010.11929)
+- [Radford et al. (2021), *Learning Transferable Visual Models From Natural Language Supervision (CLIP)*](https://arxiv.org/abs/2103.00020)
 
 ## Summary
 

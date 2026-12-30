@@ -1,7 +1,7 @@
 # Module 00: Vanishing & Exploding Gradients and Gradient Clipping
 
 <!-- hero: hld -->
-**Track 01: Optimization, Regularization & PyTorch · Lesson 1 of 11** · Prerequisites: Multivariable calculus (Jacobian matrices, chain rule), linear algebra (SVD, operator norms), and basic PyTorch autograd mechanics
+> **Estimated Time:** ~25 min reading · 30–45 min hands-on · **Compute:** CPU-compatible (GPU optional for larger runs)
 
 > [!sixty]
 > 1. **Backpropagation is an exponential Jacobian product.** Chaining $L$ layer Jacobians multiplies their transition matrices; operator norms $\|J\|_2 < 1$ force every direction to vanish, whereas $\|J\|_2 > 1$ is only an upper bound—explosion occurs along expanding singular directions (directions with singular values $< 1$ still decay).
@@ -1175,6 +1175,12 @@ It compares the layer gradient Frobenius norm $\|G_l\|_F$ against $\lambda (\|W_
 
 True: $\frac{\partial x_{l+1}}{\partial x_l} = I + \frac{\partial F(x_l)}{\partial x_l}$, providing a direct highway for gradients to flow backward without exponential attenuation.
 </details>
+
+## References
+
+- [PyTorch Automatic Differentiation (	orch.autograd)](https://pytorch.org/docs/stable/autograd.html)
+- [He et al. (2015), *Delving Deep into Rectifiers*](https://arxiv.org/abs/1502.01852)
+- [Loshchilov & Hutter (2019), *Decoupled Weight Decay Regularization (AdamW)*](https://arxiv.org/abs/1711.05101)
 
 ## Summary
 

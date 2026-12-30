@@ -1,7 +1,7 @@
 # Module 06: Production Model Export: TorchScript, ONNX Runtime, and NVIDIA TensorRT
 
 <!-- hero: hld -->
-**Track 06: Neural Network Performance & Deployment · Lesson 7 of 9** · Prerequisites: [Track 06 Overview](../README.md), [Module 01: Operator Fusion and Profiling](../01-torch-compile-operator-fusion-and-profiling/README.md), and C++/ABI runtime basics
+> **Estimated Time:** ~25 min reading · 30–45 min hands-on · **Compute:** CPU-compatible (GPU optional for larger runs)
 
 > [!sixty]
 > 1. **Production serving removes Python and the GIL.** Exporting to ONNX Runtime or TensorRT eliminates CPython overhead, shrinks container images from $>4\text{ GB}$ to $<200\text{ MB}$, and unlocks C++ concurrency.
@@ -269,7 +269,7 @@ flowchart TD
 
 ---
 
-## High-Performance Architecture & Implementation Patterns
+## Improving performance & Implementation Patterns
 
 > [!pitfall]
 > **Exporting a model with `torch.onnx.export` without `dynamic_axes`—or using `if x.size(1) > 10:` Python control flow during tracing—silently bakes static dimensions into the ONNX graph.** Always validate exported `.onnx` models across *multiple* batch sizes and sequence lengths with `np.allclose(atol=1e-4)` before serving.
@@ -769,6 +769,12 @@ In `train()` mode, `Dropout` randomly zeros activations and `BatchNorm` uses bat
 
 False: inputs outside `[Min, Max]` violate the compiled engine's workspace/buffer bounds and will fail or require falling back to a separate profile.
 </details>
+
+## References
+
+- [PyTorch Automatic Mixed Precision (	orch.amp)](https://pytorch.org/docs/stable/amp.html)
+- [PyTorch DistributedDataParallel (DDP)](https://pytorch.org/docs/stable/notes/ddp.html)
+- [ONNX Runtime Quantization & Performance Tuning](https://onnxruntime.ai/docs/performance/quantization.html)
 
 ## Summary
 

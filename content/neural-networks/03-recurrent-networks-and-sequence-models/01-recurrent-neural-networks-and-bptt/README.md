@@ -897,6 +897,12 @@ It severs the backward `grad_fn` link to previous chunks while keeping the numer
 
 ---
 
+## References
+
+- [Hochreiter & Schmidhuber (1997), *Long Short-Term Memory*](https://www.bioinf.jku.at/publications/older/2604.pdf)
+- [Bahdanau et al. (2015), *Neural Machine Translation by Jointly Learning to Align and Translate*](https://arxiv.org/abs/1409.0473)
+- [Vaswani et al. (2017), *Attention Is All You Need*](https://arxiv.org/abs/1706.03762)
+
 ## Summary
 
 - A Vanilla RNN unrolls into a $T$-layer weight-tied network whose BPTT gradients are governed by products of transition Jacobians.

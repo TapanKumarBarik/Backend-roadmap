@@ -1105,6 +1105,12 @@ By Alain & Bengio's theorem and Tweedie's formula, both learn a denoising residu
 
 ---
 
+## References
+
+- [Kingma & Welling (2013), *Auto-Encoding Variational Bayes*](https://arxiv.org/abs/1312.6114)
+- [Gulrajani et al. (2017), *Improved Training of Wasserstein GANs (WGAN-GP)*](https://arxiv.org/abs/1704.00028)
+- [Ho et al. (2020), *Denoising Diffusion Probabilistic Models*](https://arxiv.org/abs/2006.11239)
+
 ## Summary
 
 - The Capstone integrates a composite-noise Convolutional DAE for manifold restoration and a cyclically annealed $\beta$-VAE for smooth latent generation.

@@ -1,7 +1,7 @@
 # Graphs as ML Data: Representations, Laplacians, and Symmetries
 
 <!-- hero: hld -->
-**Track 05 · Part A (Graph Neural Networks) · Lesson 1 of 9** · Prerequisites: Track 00 (Perceptrons, MLPs & Backpropagation) and Vector/Matrix Linear Algebra
+> **Estimated Time:** ~25 min reading · 30–45 min hands-on · **Compute:** CPU-compatible (GPU optional for larger runs)
 
 > [!sixty]
 > 1. **Graphs lack canonical node ordering.** An $N$-node graph has up to $N!$ equivalent adjacency matrices $\mathbf{P}\mathbf{A}\mathbf{P}^T$; flattening $\mathbf{A}$ into an MLP breaks immediately under node re-indexing.
@@ -912,6 +912,12 @@ Real-world graphs are sparse ($M \ll N^2$); COO/CSR uses $\mathcal{O}(N + M)$ me
 
 True: $1 / \sqrt{0}$ divides by zero unless self-loops ($\mathbf{A} + \mathbf{I}$) or zero-degree masks are applied.
 </details>
+
+## References
+
+- [Kipf & Welling (2017), *Semi-Supervised Classification with Graph Convolutional Networks*](https://arxiv.org/abs/1609.02907)
+- [Dosovitskiy et al. (2020), *An Image is Worth 16x16 Words: Vision Transformers*](https://arxiv.org/abs/2010.11929)
+- [Radford et al. (2021), *Learning Transferable Visual Models From Natural Language Supervision (CLIP)*](https://arxiv.org/abs/2103.00020)
 
 ## Summary
 

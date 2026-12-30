@@ -1,7 +1,7 @@
 # Module 01: Weight Initialization: Symmetry Breaking, Xavier, and Kaiming
 
 <!-- hero: hld -->
-**Track 01: Optimization, Regularization & PyTorch · Lesson 2 of 11** · Prerequisites: [Module 00: Vanishing & Exploding Gradients](../00-vanishing-exploding-gradients-and-gradient-clipping/README.md), multivariable calculus, probability (variance of products), and linear algebra
+> **Estimated Time:** ~25 min reading · 30–45 min hands-on · **Compute:** CPU-compatible (GPU optional for larger runs)
 
 > [!sixty]
 > 1. **Constant initialization traps layers at rank 1.** If all weights start equal (e.g., all zeros), every neuron in a layer computes the identical activation and receives the identical gradient forever.
@@ -936,6 +936,12 @@ With $b_f = 0$, $\sigma(0) = 0.5$ forgets half the cell memory at every step ($0
 
 An orthogonal matrix ($W^T W = I$) has all singular values equal to $1.0$, preserving Euclidean norms and preventing spectral explosion or collapse across depth.
 </details>
+
+## References
+
+- [PyTorch Automatic Differentiation (	orch.autograd)](https://pytorch.org/docs/stable/autograd.html)
+- [He et al. (2015), *Delving Deep into Rectifiers*](https://arxiv.org/abs/1502.01852)
+- [Loshchilov & Hutter (2019), *Decoupled Weight Decay Regularization (AdamW)*](https://arxiv.org/abs/1711.05101)
 
 ## Summary
 

@@ -1,7 +1,7 @@
 # Module 01: PyTorch 2.x Compilation Stack, Operator Fusion, and Hardware Profiling
 
 <!-- hero: hld -->
-**Track 06: Neural Network Performance & Deployment · Lesson 2 of 9** · Prerequisites: [Track 06 Overview](../README.md), [Module 00: Mixed Precision Training](../00-mixed-precision-amp-fp16-bf16-and-grad-scaling/README.md), and GPU memory hierarchy (SRAM vs. HBM)
+> **Estimated Time:** ~25 min reading · 30–45 min hands-on · **Compute:** CPU-compatible (GPU optional for larger runs)
 
 > [!sixty]
 > 1. **Eager PyTorch is launch- and bandwidth-bound.** Dispatching hundreds of tiny CUDA kernels incurs $3$–$10\,\mu\text{s}$ CPU overhead each and forces every intermediate tensor through HBM.
@@ -332,7 +332,7 @@ flowchart TD
 
 ---
 
-## High-Performance Architecture & Implementation Patterns
+## Improving performance & Implementation Patterns
 
 > [!pitfall]
 > **Deploying `torch.compile(model)` on variable-length or variable-batch production traffic without `dynamic=True` or warmup causes 400+ ms JIT recompilation stalls on the live request path.** Always run `torch._dynamo.explain` offline, pre-warm expected shapes, and never call `.item()` or `print(tensor)` inside compiled regions.
@@ -870,6 +870,12 @@ Because elementwise ops are **memory-bandwidth bound**; fusion eliminates interm
 
 False: `.item()` forces a synchronous GPU-to-CPU copy and causes a TorchDynamo **graph break**, blocking fusion across that point.
 </details>
+
+## References
+
+- [PyTorch Automatic Mixed Precision (	orch.amp)](https://pytorch.org/docs/stable/amp.html)
+- [PyTorch DistributedDataParallel (DDP)](https://pytorch.org/docs/stable/notes/ddp.html)
+- [ONNX Runtime Quantization & Performance Tuning](https://onnxruntime.ai/docs/performance/quantization.html)
 
 ## Summary
 

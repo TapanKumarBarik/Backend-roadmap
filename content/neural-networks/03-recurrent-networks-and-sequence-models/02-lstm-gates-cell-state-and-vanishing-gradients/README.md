@@ -841,6 +841,12 @@ When $\mathbf{f}_t = \mathbf{1}$, $\mathbf{C}_t = \mathbf{C}_{t-1} + \mathbf{i}_
 
 ---
 
+## References
+
+- [Hochreiter & Schmidhuber (1997), *Long Short-Term Memory*](https://www.bioinf.jku.at/publications/older/2604.pdf)
+- [Bahdanau et al. (2015), *Neural Machine Translation by Jointly Learning to Align and Translate*](https://arxiv.org/abs/1409.0473)
+- [Vaswani et al. (2017), *Attention Is All You Need*](https://arxiv.org/abs/1706.03762)
+
 ## Summary
 
 - The LSTM introduces an additive Cell State $\mathbf{C}_t$ regulated by forget, input, and output gates, creating a Constant Error Carousel that preserves gradients across long horizons.

@@ -1,7 +1,7 @@
 # Efficient CNNs: Depthwise Separable Convolutions, MobileNet, and ConvNeXt
 
 <!-- hero: hld -->
-**Track 02: Convolutional Neural Networks & Vision · Lesson 5 of 10** · Prerequisites: [Module 00: Images as Tensors, Spatial Convolutions, and Edge Kernels](../00-images-as-tensors-convolutions-and-kernels/README.md), [Module 01: Stride, Padding, Dilated Convolutions, and Receptive Fields](../01-stride-padding-receptive-field-and-pooling/README.md), [Module 03: ResNet, Residual Skip Connections, and Deep Gradient Flow](../03-resnet-skip-connections-and-highway-gradients/README.md)
+> **Estimated Time:** ~25 min reading · 30–45 min hands-on · **Compute:** CPU-compatible (GPU optional for larger runs)
 
 > [!sixty]
 > 1. **DRAM traffic, not FLOPs, is the real latency bottleneck.** On 45nm silicon, a 32-bit DRAM read costs 640 pJ versus 3.7 pJ for an FP32 multiply (173x more); low-FLOP layers with low arithmetic intensity stall on memory bandwidth.
@@ -883,6 +883,12 @@ LayerNorm removes batch-size dependence and aligns with Transformer training rec
 
 The operator is **memory-bandwidth bound**, meaning peak GFLOPS cannot be reached because execution stalls waiting on DRAM/HBM reads and writes.
 </details>
+
+## References
+
+- [PyTorch 	orch.nn Convolution & Pooling Docs](https://pytorch.org/docs/stable/nn.html#convolution-layers)
+- [He et al. (2015), *Deep Residual Learning for Image Recognition*](https://arxiv.org/abs/1512.03385)
+- [Selvaraju et al. (2017), *Grad-CAM: Visual Explanations from Deep Networks*](https://arxiv.org/abs/1610.02391)
 
 ## Summary
 

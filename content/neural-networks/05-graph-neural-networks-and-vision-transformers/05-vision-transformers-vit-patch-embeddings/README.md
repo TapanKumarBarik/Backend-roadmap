@@ -1,7 +1,7 @@
 # Vision Transformers (ViT): Patch Embeddings and Self-Attention
 
 <!-- hero: hld -->
-**Track 05 · Part B (Vision Transformers & Multimodal Learning) · Lesson 6 of 9** · Prerequisites: Track 02 (CNNs & Vision) and Track 03 (Attention Mechanisms & Transformers)
+> **Estimated Time:** ~25 min reading · 30–45 min hands-on · **Compute:** CPU-compatible (GPU optional for larger runs)
 
 > [!sixty]
 > 1. **ViT treats an image as a sequence of $P \times P$ patches.** A $224 \times 224$ RGB image with $P=16$ becomes $N = 196$ flattened patches of dim $768$, projected in one fused `Conv2d(3, D, kernel_size=P, stride=P)`.
@@ -937,6 +937,12 @@ All image patches are available simultaneously, so every patch should attend to 
 
 True: self-attention is permutation equivariant over unordered token sets.
 </details>
+
+## References
+
+- [Kipf & Welling (2017), *Semi-Supervised Classification with Graph Convolutional Networks*](https://arxiv.org/abs/1609.02907)
+- [Dosovitskiy et al. (2020), *An Image is Worth 16x16 Words: Vision Transformers*](https://arxiv.org/abs/2010.11929)
+- [Radford et al. (2021), *Learning Transferable Visual Models From Natural Language Supervision (CLIP)*](https://arxiv.org/abs/2103.00020)
 
 ## Summary
 

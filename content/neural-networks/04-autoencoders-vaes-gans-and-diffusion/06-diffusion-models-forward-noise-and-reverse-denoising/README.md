@@ -950,6 +950,12 @@ They automatically move to the model's GPU device and save in `state_dict` witho
 
 ---
 
+## References
+
+- [Kingma & Welling (2013), *Auto-Encoding Variational Bayes*](https://arxiv.org/abs/1312.6114)
+- [Gulrajani et al. (2017), *Improved Training of Wasserstein GANs (WGAN-GP)*](https://arxiv.org/abs/1704.00028)
+- [Ho et al. (2020), *Denoising Diffusion Probabilistic Models*](https://arxiv.org/abs/2006.11239)
+
 ## Summary
 
 - Diffusion models destroy data via a fixed Gaussian Markov chain and learn to invert it step-by-step without adversarial minimax instability.

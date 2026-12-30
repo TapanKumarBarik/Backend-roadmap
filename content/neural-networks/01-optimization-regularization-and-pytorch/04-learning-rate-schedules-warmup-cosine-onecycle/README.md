@@ -1,7 +1,7 @@
 # Module 04: Learning Rate Schedules: Warmup, Cosine Decay, and 1Cycle
 
 <!-- hero: hld -->
-**Track 01: Optimization, Regularization & PyTorch · Lesson 5 of 11** · Prerequisites: [Module 03: Deep Optimizers](../03-optimizers-sgd-momentum-rmsprop-adam-adamw/README.md), multivariable calculus, and optimization theory
+> **Estimated Time:** ~25 min reading · 30–45 min hands-on · **Compute:** CPU-compatible (GPU optional for larger runs)
 
 > [!sixty]
 > 1. **Learning rate controls optimizer "temperature."** High $\eta / B$ injects kinetic energy to escape sharp, poorly generalizing minima; decaying $\eta \to \eta_{\min}$ cools the trajectory into broad, flat basins.
@@ -811,6 +811,12 @@ At every **optimizer step** (iteration), not once per epoch (unless `T_max` was 
 
 False: near $t = T$, $\eta_t \approx 0$, so both gradient updates and AdamW weight decay shrink to near zero, wasting GPU compute.
 </details>
+
+## References
+
+- [PyTorch Automatic Differentiation (	orch.autograd)](https://pytorch.org/docs/stable/autograd.html)
+- [He et al. (2015), *Delving Deep into Rectifiers*](https://arxiv.org/abs/1502.01852)
+- [Loshchilov & Hutter (2019), *Decoupled Weight Decay Regularization (AdamW)*](https://arxiv.org/abs/1711.05101)
 
 ## Summary
 

@@ -1,7 +1,7 @@
 # Module 04: Knowledge Distillation: Soft Targets, Logit Matching, and Feature Distillation
 
 <!-- hero: hld -->
-**Track 06: Neural Network Performance & Deployment · Lesson 5 of 9** · Prerequisites: [Track 06 Overview](../README.md), [Module 00: Mixed Precision Training](../00-mixed-precision-amp-fp16-bf16-and-grad-scaling/README.md), and information theory (Entropy, KL Divergence)
+> **Estimated Time:** ~25 min reading · 30–45 min hands-on · **Compute:** CPU-compatible (GPU optional for larger runs)
 
 > [!sixty]
 > 1. **Soft teacher probabilities carry "dark knowledge."** Relative probabilities among non-target classes (e.g., car vs. truck vs. carrot) teach the student rich inter-class geometry that one-hot labels discard.
@@ -290,7 +290,7 @@ $$\mathcal{L}_{\text{unified}} = \alpha T^2 \mathcal{D}_{\text{KL}}(p^T \paralle
 
 ---
 
-## High-Performance Architecture & Implementation Patterns
+## Improving performance & Implementation Patterns
 
 > [!pitfall]
 > **Omitting the $T^2$ multiplier on `KLDivLoss` or forgetting `teacher.eval()` with `torch.no_grad()` silently cripples distillation.** Without $T^2$ (e.g., $T=8 \implies 64\times$ gradient attenuation), the student ignores the teacher and trains only on hard labels; without `log_softmax` on student inputs to `nn.KLDivLoss`, loss values become numerically invalid.
@@ -749,6 +749,12 @@ Distilling a model into an identical-capacity architecture (teacher and student 
 
 False: cached teacher logits correspond to the unaugmented (or fixed) input; random spatial crops or mixup change the true input semantics and cause teacher-student target mismatch.
 </details>
+
+## References
+
+- [PyTorch Automatic Mixed Precision (	orch.amp)](https://pytorch.org/docs/stable/amp.html)
+- [PyTorch DistributedDataParallel (DDP)](https://pytorch.org/docs/stable/notes/ddp.html)
+- [ONNX Runtime Quantization & Performance Tuning](https://onnxruntime.ai/docs/performance/quantization.html)
 
 ## Summary
 

@@ -999,6 +999,12 @@ It groups sequences of similar lengths into the same mini-batch, minimizing the 
 
 ---
 
+## References
+
+- [Hochreiter & Schmidhuber (1997), *Long Short-Term Memory*](https://www.bioinf.jku.at/publications/older/2604.pdf)
+- [Bahdanau et al. (2015), *Neural Machine Translation by Jointly Learning to Align and Translate*](https://arxiv.org/abs/1409.0473)
+- [Vaswani et al. (2017), *Attention Is All You Need*](https://arxiv.org/abs/1706.03762)
+
 ## Summary
 
 - Sequence models replace fixed i.i.d. assumptions with autoregressive factorization $P(\mathbf{X}) = \prod_t P(\mathbf{x}_t \mid \mathbf{x}_{<t})$ and parameter-shared hidden states $\mathbf{h}_t$.
