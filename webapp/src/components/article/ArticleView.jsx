@@ -34,6 +34,7 @@ import { enhanceDataLesson, LessonNotebook } from './DataLesson.jsx';
 import ProgressBar from '../common/ProgressBar.jsx';
 // The discussion is below the lesson, so it loads after it: the first page does not carry it.
 const lessonWorkshops = {
+  'genai/22-model-compression-and-on-device-inference/03-pruning-and-sparsity/README.md': lazy(() => import('./workshops/PruningWorkshop.jsx')),
   'genai/22-model-compression-and-on-device-inference/04-distillation-for-smaller-serving-models/README.md': lazy(() => import('./workshops/DistillationWorkshop.jsx')),
   'genai/22-model-compression-and-on-device-inference/01-weight-quantisation-in-depth/README.md': lazy(() => import('./workshops/QuantizationWorkshop.jsx')),
   'genai/03-landmark-models-bert-gpt-and-moe/17-mixture-of-experts-explained/README.md': lazy(() => import('./workshops/MoeWorkshop.jsx')),

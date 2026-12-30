@@ -53,4 +53,6 @@ In **Serving**, try a fallback that sends 20% of tickets to the teacher. At one 
 
 Use [the guide](/downloads/genai/kd17/Guide.pdf#page=34) to calculate the first gradient, [the formula sheet](/downloads/genai/kd17/Cheat-sheet.pdf) to review and [the Python example](/downloads/genai/kd17/Python-project.zip) to reproduce the numbers. Compare this approach with [quantization](../01-weight-quantisation-in-depth/README.md), which changes how individual values are represented.
 
+Continue with [Pruning and Sparsity](../03-pruning-and-sparsity/README.md) to see which connections you can remove and when that actually speeds up a request.
+
 [Return to Model Compression and On-Device Inference](../README.md)

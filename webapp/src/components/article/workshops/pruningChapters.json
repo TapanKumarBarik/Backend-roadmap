@@ -1,0 +1,82 @@
+[
+  {
+    "title": "Half the weights, twice the speed?",
+    "start": 0,
+    "exercise": "In Timing, which change moves the total from 99 ms to 70 ms? What stays fixed?"
+  },
+  {
+    "title": "Follow one parcel through a layer",
+    "start": 250.8,
+    "exercise": "In Connections, find the first whole retry count at which the dense parcel goes to inspection."
+  },
+  {
+    "title": "Make a mask and count the zeros",
+    "start": 506.0,
+    "exercise": "Turn off only the negative wire. Why did the score go up?"
+  },
+  {
+    "title": "Magnitude pruning and its blind spot",
+    "start": 761.4,
+    "exercise": "Switch from Dense to Magnitude. Which input can no longer affect the score?"
+  },
+  {
+    "title": "Wanda and the size of an input",
+    "start": 1016.4,
+    "exercise": "Select Wanda and change the calibration sample. Which two wires exchange places?"
+  },
+  {
+    "title": "Remove a neuron without breaking the layer",
+    "start": 1271.4,
+    "exercise": "For a 3 → 4 → 2 network, mark all the weights that touch hidden unit three."
+  },
+  {
+    "title": "The two out of four rule",
+    "start": 1526.6,
+    "exercise": "Split eight weights into two groups. Can you keep three in the first and one in the second?"
+  },
+  {
+    "title": "Recover accuracy after pruning",
+    "start": 1779.4,
+    "exercise": "After fitting a single parcel, try a parcel with no retries. Which input has the model lost?"
+  },
+  {
+    "title": "The lottery ticket experiment",
+    "start": 2034.8,
+    "exercise": "Which snapshot would you restore to test the original lottery ticket hypothesis?"
+  },
+  {
+    "title": "SparseGPT and local compensation",
+    "start": 2290.2,
+    "exercise": "Construct a third observation that breaks the relationship between the calibration columns."
+  },
+  {
+    "title": "Why a sparse file can be larger",
+    "start": 2545.6,
+    "exercise": "In Storage, try the four by four matrix with two-byte indices. When does the payload shrink?"
+  },
+  {
+    "title": "How hardware skips the work",
+    "start": 2801.2,
+    "exercise": "How many bits do you save by packing eight groups together instead of rounding each to a whole byte?"
+  },
+  {
+    "title": "Why the stopwatch barely moves",
+    "start": 3056.6,
+    "exercise": "In Timing, use Erase the gain. How much overhead can the faster kernel afford?"
+  },
+  {
+    "title": "Which mistakes can you afford?",
+    "start": 3312.2,
+    "exercise": "If missed inspections cost twice as much as extra checks, which model would you choose?"
+  },
+  {
+    "title": "Pruning plus quantization and distillation",
+    "start": 3567.6,
+    "exercise": "At a zero point of three, which stored integer should represent a pruned weight?"
+  },
+  {
+    "title": "Three experiments and a verdict",
+    "start": 3823.4,
+    "exercise": "Choose a mask, a layout and a timing assumption. Which claims still need an experiment?"
+  }
+]

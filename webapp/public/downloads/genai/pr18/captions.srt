@@ -1,0 +1,4124 @@
+1
+00:00:00,350 --> 00:00:05,620
+You spent all weekend removing half
+the connections in a neural network.
+
+2
+00:00:05,620 --> 00:00:11,040
+On Monday morning you show
+your team a beautiful picture.
+
+3
+00:00:11,040 --> 00:00:13,220
+Half the squares are empty.
+
+4
+00:00:13,220 --> 00:00:15,460
+Then somebody opens a stopwatch.
+
+5
+00:00:15,460 --> 00:00:20,060
+Before the change,
+a request took a hundred milliseconds.
+
+6
+00:00:20,060 --> 00:00:22,980
+After the change, ninety nine.
+
+7
+00:00:22,980 --> 00:00:25,200
+Where did all that work go?
+
+8
+00:00:25,200 --> 00:00:29,860
+And why is the model file
+still exactly the same size?
+
+9
+00:00:34,920 --> 00:00:39,880
+Imagine a truck carrying sixteen
+boxes to sixteen addresses.
+
+10
+00:00:39,880 --> 00:00:44,610
+We take the contents out of eight boxes,
+seal them again,
+
+11
+00:00:44,610 --> 00:00:48,260
+and leave every address
+on the driver's list.
+
+12
+00:00:48,260 --> 00:00:51,590
+How many stops does the truck make now?
+
+13
+00:00:51,590 --> 00:00:57,400
+Still sixteen. To shorten the route
+we must change the instructions,
+
+14
+00:00:57,400 --> 00:01:02,694
+and somehow tell the driver
+which addresses actually need a delivery.
+
+15
+00:01:06,120 --> 00:01:08,910
+Welcome to BackendRoadmap. I'm Michael.
+
+16
+00:01:08,910 --> 00:01:12,890
+The stopwatch numbers
+are a thought experiment.
+
+17
+00:01:12,890 --> 00:01:17,889
+We're going to separate three achievements
+that people often bundle
+
+18
+00:01:17,889 --> 00:01:21,850
+together.
+We can make a connection contribute zero.
+
+19
+00:01:21,850 --> 00:01:24,950
+We can store the model in fewer bytes.
+
+20
+00:01:24,950 --> 00:01:29,130
+And we can make the machine
+finish a request sooner.
+
+21
+00:01:29,130 --> 00:01:32,310
+Each achievement needs its own evidence.
+
+22
+00:01:32,310 --> 00:01:35,577
+By the end you'll know how to collect it.
+
+23
+00:01:37,720 --> 00:01:43,249
+In our last lesson, a customer's
+missing parcel helped us understand
+
+24
+00:01:43,249 --> 00:01:49,120
+knowledge distillation. Today let's
+walk into the warehouse before that
+
+25
+00:01:49,120 --> 00:01:52,770
+parcel leaves. A tiny model scores each box.
+
+26
+00:01:52,770 --> 00:01:57,830
+If the score reaches a threshold,
+a person checks the barcode.
+
+27
+00:01:57,830 --> 00:02:01,790
+Otherwise the box continues along the belt.
+
+28
+00:02:01,790 --> 00:02:07,414
+We're going to prune this model and see
+which boxes slip past the check.
+
+29
+00:02:09,520 --> 00:02:12,860
+Here are four connections feeding our score.
+
+30
+00:02:12,860 --> 00:02:16,700
+Their weights are point eight,
+negative point one,
+
+31
+00:02:16,700 --> 00:02:19,460
+point zero five and point four.
+
+32
+00:02:19,460 --> 00:02:24,330
+If I let you keep just two connections,
+which two would you choose?
+
+33
+00:02:24,330 --> 00:02:30,350
+Write down your answer. One of these
+weights looks almost too small to
+
+34
+00:02:30,350 --> 00:02:35,260
+matter. On the right parcel it makes
+a bigger contribution than a weight
+
+35
+00:02:35,260 --> 00:02:36,946
+eight times its size.
+
+36
+00:02:38,920 --> 00:02:42,610
+Quantization changes how
+we represent numbers.
+
+37
+00:02:42,610 --> 00:02:47,880
+Distillation gives a student
+a training signal from another model.
+
+38
+00:02:47,880 --> 00:02:54,050
+In pruning we decide which parts
+of an existing computation we can remove.
+
+39
+00:02:54,050 --> 00:02:59,940
+We might silence individual connections,
+take out an entire group of
+
+40
+00:02:59,940 --> 00:03:05,600
+features, or select a pattern
+that a particular processor knows how to
+
+41
+00:03:05,600 --> 00:03:09,398
+skip.
+These approaches can also work together.
+
+42
+00:03:11,520 --> 00:03:14,010
+Keep three questions beside you.
+
+43
+00:03:14,010 --> 00:03:18,040
+Did we still catch the parcels
+that needed checking?
+
+44
+00:03:18,040 --> 00:03:21,710
+How many bytes would
+the machine actually read?
+
+45
+00:03:21,710 --> 00:03:27,460
+And how much time passed between
+receiving a request and returning the
+
+46
+00:03:27,460 --> 00:03:31,260
+decision?
+We'll use the same small numbers throughout,
+
+47
+00:03:31,260 --> 00:03:36,110
+and you'll get an interactive
+simulator where you can challenge each
+
+48
+00:03:36,110 --> 00:03:37,724
+decision yourself.
+
+49
+00:03:39,720 --> 00:03:43,500
+Let's begin without
+a single connection missing.
+
+50
+00:03:43,500 --> 00:03:46,450
+The warehouse uses four measurements.
+
+51
+00:03:46,450 --> 00:03:50,400
+Multiply each by its weight,
+add the results,
+
+52
+00:03:50,400 --> 00:03:55,760
+and send the parcel for inspection
+if the score is at least one point two
+
+53
+00:03:55,760 --> 00:03:58,620
+five. It's the simplest possible layer.
+
+54
+00:03:58,620 --> 00:04:03,086
+Once you can follow one
+box through that layer,
+
+55
+00:04:03,086 --> 00:04:08,211
+the empty squares on our dashboard
+will start to mean something.
+
+56
+00:04:13,800 --> 00:04:18,600
+Here's the parcel.
+A camera has flagged a damaged label.
+
+57
+00:04:18,600 --> 00:04:24,070
+That's our first one.
+The scanner eventually got two clean reads,
+
+58
+00:04:24,070 --> 00:04:27,140
+so enter two in the second position.
+
+59
+00:04:27,140 --> 00:04:30,970
+It also needed ten retries,
+our third number.
+
+60
+00:04:30,970 --> 00:04:35,750
+Finally the printed code
+disagrees with the order record.
+
+61
+00:04:35,750 --> 00:04:37,940
+Enter one for a mismatch.
+
+62
+00:04:37,940 --> 00:04:44,709
+These four invented measurements are all
+the information our little layer receives.
+
+63
+00:04:48,120 --> 00:04:53,130
+Each measurement has its own
+wire leading to a single output.
+
+64
+00:04:53,130 --> 00:04:56,140
+Each wire carries a multiplier.
+
+65
+00:04:56,140 --> 00:05:02,100
+Read the four multipliers in exactly
+the same order as the measurements.
+
+66
+00:05:02,100 --> 00:05:05,588
+Damage, clean reads, retries, mismatch.
+
+67
+00:05:05,588 --> 00:05:09,660
+We'll use no extra constant at the output.
+
+68
+00:05:09,660 --> 00:05:16,426
+That way you can trace every change in
+the final score back to a particular wire.
+
+69
+00:05:18,520 --> 00:05:21,840
+The damage flag contributes point eight.
+
+70
+00:05:21,840 --> 00:05:25,100
+Two clean reads each subtract a tenth.
+
+71
+00:05:25,100 --> 00:05:28,240
+Our running score is now point six.
+
+72
+00:05:28,240 --> 00:05:34,260
+Why subtract? In this example clean
+reads are evidence that the barcode
+
+73
+00:05:34,260 --> 00:05:39,929
+might be usable. A negative weight
+can be carrying a perfectly valuable
+
+74
+00:05:39,929 --> 00:05:44,880
+signal. If we remove it,
+the final score actually goes up.
+
+75
+00:05:44,880 --> 00:05:48,741
+Remember that when we
+start ranking connections.
+
+76
+00:05:52,120 --> 00:05:55,780
+Now multiply ten retries by five hundredths.
+
+77
+00:05:55,780 --> 00:06:00,390
+That's half a point.
+The mismatch gives us four tenths.
+
+78
+00:06:00,390 --> 00:06:03,430
+Here's the surprise from the opening.
+
+79
+00:06:03,430 --> 00:06:09,470
+A weight of five hundredths contributes
+more on this box than a weight of
+
+80
+00:06:09,470 --> 00:06:13,210
+four tenths.
+Its input is ten times as large.
+
+81
+00:06:13,210 --> 00:06:18,410
+Looking at the multiplier alone
+would have hidden that difference.
+
+82
+00:06:18,410 --> 00:06:20,364
+What's our final score?
+
+83
+00:06:25,520 --> 00:06:30,480
+Add the earlier point six,
+the half point and the four tenths.
+
+84
+00:06:30,480 --> 00:06:32,520
+We get one point five.
+
+85
+00:06:32,520 --> 00:06:35,840
+Our threshold is one point two five.
+
+86
+00:06:35,840 --> 00:06:38,440
+Send the parcel for inspection.
+
+87
+00:06:38,440 --> 00:06:42,820
+The distance above the threshold
+is a quarter of a point.
+
+88
+00:06:42,820 --> 00:06:46,850
+A small change to the output
+could be harmless.
+
+89
+00:06:46,850 --> 00:06:53,180
+A large enough change in the wrong direction
+could send this box straight through.
+
+90
+00:06:55,320 --> 00:06:58,220
+We've just computed a dot product.
+
+91
+00:06:58,220 --> 00:07:04,280
+Picture a second row scoring whether
+the box needs a replacement shipping
+
+92
+00:07:04,280 --> 00:07:09,740
+label. It can use the same four
+inputs with different weights.
+
+93
+00:07:09,740 --> 00:07:12,710
+Stack those two rows and we have a matrix.
+
+94
+00:07:12,710 --> 00:07:15,510
+Each row produces one score.
+
+95
+00:07:15,510 --> 00:07:20,120
+A real network can do this
+across thousands of features,
+
+96
+00:07:20,120 --> 00:07:23,003
+with many rows evaluated together.
+
+97
+00:07:25,120 --> 00:07:28,470
+What happens on a parcel with no damage?
+
+98
+00:07:28,470 --> 00:07:31,220
+The first input becomes zero.
+
+99
+00:07:31,220 --> 00:07:37,110
+That connection contributes nothing
+on this request even though its weight
+
+100
+00:07:37,110 --> 00:07:40,570
+is still point eight.
+This distinction matters.
+
+101
+00:07:40,570 --> 00:07:45,540
+A zero in a learned weight can
+persist across every request.
+
+102
+00:07:45,540 --> 00:07:49,580
+A zero activation may come
+and go with the data.
+
+103
+00:07:49,580 --> 00:07:54,445
+The best way to exploit each
+pattern can be quite different.
+
+104
+00:07:56,520 --> 00:08:01,930
+Circle the original answer.
+One point five, inspect, four weights.
+
+105
+00:08:01,930 --> 00:08:05,510
+This is our reference
+for what the model did.
+
+106
+00:08:05,510 --> 00:08:11,650
+Whether it was the right decision still
+depends on an independent check of
+
+107
+00:08:11,650 --> 00:08:17,070
+that parcel. In the next chapter
+we'll make two wires disappear,
+
+108
+00:08:17,070 --> 00:08:23,393
+calculate a new answer, and learn how
+to describe precisely what was removed.
+
+109
+00:08:29,000 --> 00:08:33,120
+Imagine a tiny switch
+attached to each connection.
+
+110
+00:08:33,120 --> 00:08:36,180
+One lets the original signal through.
+
+111
+00:08:36,180 --> 00:08:42,420
+Zero switches it off. Write those
+switches as a second row of numbers, one,
+
+112
+00:08:42,420 --> 00:08:46,182
+zero, zero, one. This row is called a mask.
+
+113
+00:08:46,182 --> 00:08:50,220
+For now we've left
+the original weights untouched.
+
+114
+00:08:50,220 --> 00:08:56,617
+The mask simply tells the layer
+which of them can participate in the answer.
+
+115
+00:08:58,720 --> 00:09:03,530
+Multiply each original weight
+by the switch directly above it.
+
+116
+00:09:03,530 --> 00:09:05,960
+The first stays point eight.
+
+117
+00:09:05,960 --> 00:09:08,260
+The next two become zero.
+
+118
+00:09:08,260 --> 00:09:11,120
+The final weight stays point four.
+
+119
+00:09:11,120 --> 00:09:14,040
+There's no adding in this operation.
+
+120
+00:09:14,040 --> 00:09:16,790
+Each position has its own switch.
+
+121
+00:09:16,790 --> 00:09:22,540
+The result is the effective weight row
+that the next dot product sees.
+
+122
+00:09:22,540 --> 00:09:25,179
+Now try that same parcel again.
+
+123
+00:09:27,320 --> 00:09:30,370
+The damage flag contributes point eight.
+
+124
+00:09:30,370 --> 00:09:33,210
+The mismatch contributes point four.
+
+125
+00:09:33,210 --> 00:09:37,990
+Two clean reads and ten retries
+contribute exactly nothing.
+
+126
+00:09:37,990 --> 00:09:40,260
+The total is one point two,
+
+127
+00:09:40,260 --> 00:09:44,290
+just five hundredths below
+our inspection threshold.
+
+128
+00:09:44,290 --> 00:09:46,380
+This time the box passes.
+
+129
+00:09:46,380 --> 00:09:50,090
+The change in the score
+was only three tenths,
+
+130
+00:09:50,090 --> 00:09:53,460
+but the change in the action is complete.
+
+131
+00:09:53,460 --> 00:09:56,460
+Let's account for those three tenths.
+
+132
+00:09:59,920 --> 00:10:05,200
+We removed one negative contribution
+and one positive contribution.
+
+133
+00:10:05,200 --> 00:10:09,880
+Removing the clean reads
+raises the score by two tenths.
+
+134
+00:10:09,880 --> 00:10:13,500
+Removing retries lowers it by half a point.
+
+135
+00:10:13,500 --> 00:10:16,020
+Together we lose three tenths.
+
+136
+00:10:16,020 --> 00:10:21,255
+Try switching the clean read wire
+back on while leaving retries
+
+137
+00:10:21,255 --> 00:10:27,030
+disconnected. Would restoring a weight
+bring us closer to the original
+
+138
+00:10:27,030 --> 00:10:29,982
+score, or push us even farther away?
+
+139
+00:10:35,120 --> 00:10:38,990
+Restoring the negative
+term takes us down to one.
+
+140
+00:10:38,990 --> 00:10:42,060
+We're farther from the original answer.
+
+141
+00:10:42,060 --> 00:10:47,350
+Restore the retry connection too
+and we return to one point five.
+
+142
+00:10:47,350 --> 00:10:51,800
+This little surprise matters
+when comparing pruning methods.
+
+143
+00:10:51,800 --> 00:10:55,700
+The effects of several
+missing terms can cancel.
+
+144
+00:10:55,700 --> 00:11:01,610
+Adding one connection back may improve
+the average over many boxes while
+
+145
+00:11:01,610 --> 00:11:04,434
+still making this particular score worse.
+
+146
+00:11:06,520 --> 00:11:12,640
+Count the empty positions in the effective
+row and divide by the original
+
+147
+00:11:12,640 --> 00:11:17,200
+number of positions. Two out of four
+gives fifty percent sparsity.
+
+148
+00:11:17,200 --> 00:11:21,650
+Count the nonzero positions
+and you have the density.
+
+149
+00:11:21,650 --> 00:11:24,820
+Those fractions add up to one.
+
+150
+00:11:24,820 --> 00:11:27,930
+Here every original weight was nonzero.
+
+151
+00:11:27,930 --> 00:11:32,130
+If a checkpoint already
+contains exact zeros,
+
+152
+00:11:32,130 --> 00:11:37,660
+record that starting point before
+claiming how many new zeros you created.
+
+153
+00:11:41,120 --> 00:11:44,470
+Suppose the entire model has ten weights.
+
+154
+00:11:44,470 --> 00:11:50,400
+Our row contains four, and six other
+weights remain untouched and nonzero.
+
+155
+00:11:50,400 --> 00:11:52,620
+We prune half of this row.
+
+156
+00:11:52,620 --> 00:11:55,250
+How sparse is the whole model?
+
+157
+00:11:55,250 --> 00:11:58,540
+Two zeros out of ten is twenty percent.
+
+158
+00:11:58,540 --> 00:12:01,020
+That's a very different headline.
+
+159
+00:12:01,020 --> 00:12:06,590
+Always ask whether a sparsity percentage
+describes an individual array,
+
+160
+00:12:06,590 --> 00:12:11,088
+a subset of layers or every
+parameter in the checkpoint.
+
+161
+00:12:14,520 --> 00:12:18,930
+We know how to switch off a wire
+and count what remains.
+
+162
+00:12:18,930 --> 00:12:21,970
+But I slipped a big decision past you.
+
+163
+00:12:21,970 --> 00:12:25,710
+Why did we keep the first
+and fourth connections?
+
+164
+00:12:25,710 --> 00:12:31,380
+Who chose that mask? Next we'll
+build the simplest ranking rule from
+
+165
+00:12:31,380 --> 00:12:36,544
+scratch, then deliberately construct
+a case in which a perfectly reasonable
+
+166
+00:12:36,544 --> 00:12:38,766
+ranking makes a poor choice.
+
+167
+00:12:44,400 --> 00:12:47,930
+Here's the cheapest ranking we can try.
+
+168
+00:12:47,930 --> 00:12:51,270
+Take the absolute value of every weight.
+
+169
+00:12:51,270 --> 00:12:54,930
+Negative point one gets a size of point one.
+
+170
+00:12:54,930 --> 00:12:58,340
+Sort those sizes from smallest to largest.
+
+171
+00:12:58,340 --> 00:13:03,750
+The retry connection comes first,
+then clean reads, then mismatch,
+
+172
+00:13:03,750 --> 00:13:09,120
+then damage. Remove the first two
+and you've recreated our mask.
+
+173
+00:13:09,120 --> 00:13:15,290
+This is magnitude pruning. It needs no
+example parcels to make the ranking.
+
+174
+00:13:17,320 --> 00:13:20,820
+There's a good reason to try this rule.
+
+175
+00:13:20,820 --> 00:13:25,460
+Suppose every input has an absolute
+value no bigger than one.
+
+176
+00:13:25,460 --> 00:13:31,870
+A weight of point zero five can then
+contribute at most five hundredths in
+
+177
+00:13:31,870 --> 00:13:37,860
+magnitude. Remove that wire and the direct
+change to this one linear score
+
+178
+00:13:37,860 --> 00:13:42,100
+is bounded.
+If all the inputs live on similar scales,
+
+179
+00:13:42,100 --> 00:13:45,970
+weight size can be a useful
+first approximation.
+
+180
+00:13:48,120 --> 00:13:51,760
+Our retry count went all the way up to ten.
+
+181
+00:13:51,760 --> 00:13:55,600
+The mismatch flag could only be zero or one.
+
+182
+00:13:55,600 --> 00:13:58,980
+Those features use very different units.
+
+183
+00:13:58,980 --> 00:14:03,920
+That's how the smallest multiplier
+in the row beat the second largest on
+
+184
+00:14:03,920 --> 00:14:10,485
+this parcel. Does the problem go away
+if we train the same model using a
+
+185
+00:14:10,485 --> 00:14:15,296
+different unit for retries?
+Let's change the units and see.
+
+186
+00:14:18,720 --> 00:14:24,180
+Instead of counting individual attempts,
+measure retries in tens.
+
+187
+00:14:24,180 --> 00:14:27,170
+Ten attempts now becomes one unit.
+
+188
+00:14:27,170 --> 00:14:31,720
+Multiply the corresponding
+weight by ten to compensate.
+
+189
+00:14:31,720 --> 00:14:34,830
+Point zero five becomes point five.
+
+190
+00:14:34,830 --> 00:14:39,550
+Our original product was
+ten times point zero five.
+
+191
+00:14:39,550 --> 00:14:43,220
+Our new product is one times point five.
+
+192
+00:14:43,220 --> 00:14:47,390
+The dense function
+is identical for every parcel.
+
+193
+00:14:47,390 --> 00:14:49,608
+But look at the ranking now.
+
+194
+00:14:51,720 --> 00:14:55,840
+The retry weight now
+outranks the mismatch weight.
+
+195
+00:14:55,840 --> 00:15:01,310
+Keep the two largest magnitudes
+and we preserve damage and retries.
+
+196
+00:15:01,310 --> 00:15:07,070
+The new pruned output is one point three,
+which clears the threshold.
+
+197
+00:15:07,070 --> 00:15:13,570
+That tiny change of bookkeeping altered
+our pruning decision even though it
+
+198
+00:15:13,570 --> 00:15:15,780
+didn't alter the original model.
+
+199
+00:15:15,780 --> 00:15:21,212
+A good ranking should take the size
+of incoming signals seriously.
+
+200
+00:15:23,320 --> 00:15:29,250
+Here's a different problem.
+One row contains eight, seven, six and five.
+
+201
+00:15:29,250 --> 00:15:33,230
+A second row contains four,
+three, two and one.
+
+202
+00:15:33,230 --> 00:15:37,710
+We have room for four
+connections across the two rows.
+
+203
+00:15:37,710 --> 00:15:40,750
+Rank all eight together by magnitude.
+
+204
+00:15:40,750 --> 00:15:46,940
+Which four survive? Now make a second
+mask where every row must keep
+
+205
+00:15:46,940 --> 00:15:52,010
+exactly two. Compare the information
+that reaches the second output.
+
+206
+00:15:54,120 --> 00:15:59,580
+Global ranking keeps the entire first row
+and silences the second.
+
+207
+00:15:59,580 --> 00:16:03,430
+Per row ranking leaves
+two connections in each.
+
+208
+00:16:03,430 --> 00:16:05,880
+Both remove half the weights.
+
+209
+00:16:05,880 --> 00:16:12,350
+A row with no remaining input may
+still produce a constant through a bias
+
+210
+00:16:12,350 --> 00:16:17,590
+in a real model. It loses its
+ability to respond to these features.
+
+211
+00:16:17,590 --> 00:16:23,323
+Decide whether you can afford that
+before relying on a global cutoff.
+
+212
+00:16:25,320 --> 00:16:28,320
+We've found two independent decisions.
+
+213
+00:16:28,320 --> 00:16:32,210
+Choose which weights
+compete for the same budget,
+
+214
+00:16:32,210 --> 00:16:34,850
+then decide how to score them.
+
+215
+00:16:34,850 --> 00:16:39,170
+In the next chapter we'll
+stay within one output row,
+
+216
+00:16:39,170 --> 00:16:44,975
+record two example parcels,
+and calculate an activation aware score from
+
+217
+00:16:44,975 --> 00:16:51,010
+the Wanda paper. A square root
+that looks a little mysterious on the page
+
+218
+00:16:51,010 --> 00:16:53,898
+will turn into a familiar triangle.
+
+219
+00:16:59,400 --> 00:17:04,310
+Open A Simple and Effective Pruning
+Approach for Large Language Models,
+
+220
+00:17:04,310 --> 00:17:09,110
+by Sun and colleagues.
+Look for the weight importance score.
+
+221
+00:17:09,110 --> 00:17:11,980
+On the left is an absolute weight.
+
+222
+00:17:11,980 --> 00:17:17,500
+On the right is the length of a column
+of inputs collected as the model
+
+223
+00:17:17,500 --> 00:17:21,430
+runs. Multiply the two.
+That's the heart of Wanda.
+
+224
+00:17:21,430 --> 00:17:26,209
+Let's build that column from two
+boxes we've already inspected.
+
+225
+00:17:28,320 --> 00:17:32,840
+Our first calibration parcel has damage,
+two clean reads,
+
+226
+00:17:32,840 --> 00:17:34,920
+six retries and a mismatch.
+
+227
+00:17:34,920 --> 00:17:40,780
+The second has damage, two clean reads,
+eight retries and no mismatch.
+
+228
+00:17:40,780 --> 00:17:44,260
+Write each parcel as a row of four numbers.
+
+229
+00:17:44,260 --> 00:17:47,910
+These are the observations
+used to choose our mask.
+
+230
+00:17:47,910 --> 00:17:53,450
+We'll save the parcel with ten retries
+to check our arithmetic afterward.
+
+231
+00:17:53,450 --> 00:17:58,797
+Two observations are enough for a lesson,
+far too few for a release.
+
+232
+00:18:02,120 --> 00:18:04,250
+Read down the retry column.
+
+233
+00:18:04,250 --> 00:18:09,490
+Six and eight. Imagine walking six
+steps east and eight steps north.
+
+234
+00:18:09,490 --> 00:18:14,010
+The straight line back
+to the starting point has length ten.
+
+235
+00:18:14,010 --> 00:18:18,440
+Square each coordinate,
+add thirty six and sixty four,
+
+236
+00:18:18,440 --> 00:18:20,200
+and take the square root.
+
+237
+00:18:20,200 --> 00:18:22,900
+That length is the Euclidean norm.
+
+238
+00:18:22,900 --> 00:18:27,949
+With a thousand calibration examples
+you'd do the same thing with a
+
+239
+00:18:27,949 --> 00:18:29,471
+thousand coordinates.
+
+240
+00:18:32,920 --> 00:18:35,530
+The damage column is one and one,
+
+241
+00:18:35,530 --> 00:18:39,340
+so multiply point eight
+by the square root of two.
+
+242
+00:18:39,340 --> 00:18:42,090
+That's about one point one three.
+
+243
+00:18:42,090 --> 00:18:46,620
+Clean reads gives point one
+times the square root of eight,
+
+244
+00:18:46,620 --> 00:18:51,690
+about point two eight.
+Retries gives point zero five times ten,
+
+245
+00:18:51,690 --> 00:18:56,440
+which is point five.
+Mismatch gives point four times one.
+
+246
+00:18:56,440 --> 00:19:00,324
+Which two connections now
+have the strongest scores?
+
+247
+00:19:05,520 --> 00:19:11,610
+Keep damage and retries. The original
+weights stay exactly as they were on
+
+248
+00:19:11,610 --> 00:19:16,110
+those two wires.
+On our held out parcel with ten attempts,
+
+249
+00:19:16,110 --> 00:19:18,690
+the score becomes point
+eight plus point five.
+
+250
+00:19:18,690 --> 00:19:24,380
+One point three. This mask preserves
+the original inspection decision.
+
+251
+00:19:24,380 --> 00:19:29,280
+Magnitude pruning missed it.
+Hold off declaring a winner, though.
+
+252
+00:19:29,280 --> 00:19:34,332
+One memorable example can make
+almost any technique look unbeatable.
+
+253
+00:19:37,720 --> 00:19:42,600
+Imagine removing the retry connection
+and keeping everything else.
+
+254
+00:19:42,600 --> 00:19:48,170
+The two calibration scores fall by
+point three and point four respectively.
+
+255
+00:19:48,170 --> 00:19:51,670
+The length of that change
+vector is point five.
+
+256
+00:19:51,670 --> 00:19:55,270
+That's exactly the importance
+score we calculated.
+
+257
+00:19:55,270 --> 00:20:01,020
+For a single removed weight in a linear
+row this interpretation is exact.
+
+258
+00:20:01,020 --> 00:20:06,189
+Removing several weights together
+introduces interactions the individual
+
+259
+00:20:06,189 --> 00:20:07,872
+scores don't describe.
+
+260
+00:20:09,920 --> 00:20:15,810
+Now imagine we collected examples on
+a quiet morning when retries were zero
+
+261
+00:20:15,810 --> 00:20:19,770
+and two. Keep all other
+calibration measurements fixed.
+
+262
+00:20:19,770 --> 00:20:22,220
+The column length falls to two.
+
+263
+00:20:22,220 --> 00:20:25,000
+Our retry score drops to point one.
+
+264
+00:20:25,000 --> 00:20:28,120
+The mismatch wire takes its place again.
+
+265
+00:20:28,120 --> 00:20:33,980
+In a language model the equivalent
+might be calibrating on short English
+
+266
+00:20:33,980 --> 00:20:38,508
+messages and serving long technical
+documents in several languages.
+
+267
+00:20:40,520 --> 00:20:46,100
+So far we can change our minds about
+individual connections in every row.
+
+268
+00:20:46,100 --> 00:20:50,010
+This flexibility helps us
+protect important signals,
+
+269
+00:20:50,010 --> 00:20:53,800
+but it leaves gaps scattered
+all over the matrix.
+
+270
+00:20:53,800 --> 00:21:00,010
+What if we insist on removing an entire
+hidden feature and its connected
+
+271
+00:21:00,010 --> 00:21:05,123
+wires together? We could draw a smaller
+rectangle and use ordinary dense
+
+272
+00:21:05,123 --> 00:21:08,884
+multiplication.
+Let's work out what that requires.
+
+273
+00:21:14,400 --> 00:21:19,590
+We'll step back from a single row
+and draw a slightly larger network.
+
+274
+00:21:19,590 --> 00:21:22,620
+Three inputs feed four hidden units.
+
+275
+00:21:22,620 --> 00:21:26,490
+Each hidden unit can pass
+a value to two outputs.
+
+276
+00:21:26,490 --> 00:21:30,920
+Assume every neighboring pair
+of layers is fully connected.
+
+277
+00:21:30,920 --> 00:21:34,050
+We'll ignore biases for the first count.
+
+278
+00:21:34,050 --> 00:21:39,560
+Before we remove anything, how many
+individual weight values live in those
+
+279
+00:21:39,560 --> 00:21:41,128
+two sets of wires?
+
+280
+00:21:46,320 --> 00:21:51,503
+The first layer has four rows,
+one per hidden unit, and three columns,
+
+281
+00:21:51,503 --> 00:21:54,230
+one per input. That's twelve weights.
+
+282
+00:21:54,230 --> 00:21:58,790
+The second layer has two rows
+and four columns, another eight.
+
+283
+00:21:58,790 --> 00:22:03,980
+Twenty altogether. Now imagine
+taking out the third hidden unit.
+
+284
+00:22:03,980 --> 00:22:07,410
+Trace every wire touching
+it with your finger.
+
+285
+00:22:07,410 --> 00:22:11,294
+Three come in from the left,
+and two leave toward the right.
+
+286
+00:22:14,720 --> 00:22:17,630
+To make this network physically narrower,
+
+287
+00:22:17,630 --> 00:22:20,490
+delete the third row of the first matrix.
+
+288
+00:22:20,490 --> 00:22:23,420
+That stops computing the hidden feature.
+
+289
+00:22:23,420 --> 00:22:27,180
+Delete the third column
+of the next matrix as well.
+
+290
+00:22:27,180 --> 00:22:30,070
+That stops expecting the missing value.
+
+291
+00:22:30,070 --> 00:22:32,950
+The hidden vector has length three now.
+
+292
+00:22:32,950 --> 00:22:35,680
+If you changed only the first matrix,
+
+293
+00:22:35,680 --> 00:22:38,740
+the second would still expect four inputs.
+
+294
+00:22:38,740 --> 00:22:40,640
+The shapes wouldn't match.
+
+295
+00:22:43,920 --> 00:22:48,650
+Count again. Three hidden units
+times three inputs gives nine.
+
+296
+00:22:48,650 --> 00:22:52,240
+Two outputs times three
+hidden units gives six.
+
+297
+00:22:52,240 --> 00:22:57,788
+Fifteen surviving weights. We've removed
+a quarter of the weights in these
+
+298
+00:22:57,788 --> 00:23:01,410
+two matrices,
+and they're still dense rectangles.
+
+299
+00:23:01,410 --> 00:23:04,810
+That's a big attraction
+of structured pruning.
+
+300
+00:23:04,810 --> 00:23:09,280
+Even a library with no special
+sparse multiplication routine
+
+301
+00:23:09,280 --> 00:23:11,514
+can often run the new shapes.
+
+302
+00:23:14,920 --> 00:23:19,010
+Put back one bias per hidden unit
+and one per output.
+
+303
+00:23:19,010 --> 00:23:23,000
+The original model has twenty
+weights and six biases.
+
+304
+00:23:23,000 --> 00:23:27,060
+The smaller model has fifteen
+weights and five biases.
+
+305
+00:23:27,060 --> 00:23:32,430
+We removed six parameters out of twenty six,
+about twenty three percent.
+
+306
+00:23:32,430 --> 00:23:36,610
+We only remove the bias
+belonging to the hidden feature.
+
+307
+00:23:36,610 --> 00:23:40,480
+The two final outputs still
+need their own biases.
+
+308
+00:23:40,480 --> 00:23:43,909
+What else might refer
+to that missing channel?
+
+309
+00:23:49,120 --> 00:23:54,170
+If a normalization layer stores
+a learned scale for every channel,
+
+310
+00:23:54,170 --> 00:23:58,300
+inspect the matching scale
+and any other channel statistics.
+
+311
+00:23:58,300 --> 00:24:01,500
+A feature can feed more than one branch.
+
+312
+00:24:01,500 --> 00:24:07,490
+At a residual addition,
+both sides usually have to agree on which
+
+313
+00:24:07,490 --> 00:24:11,530
+coordinates exist.
+Draw the consumers before deleting an axis.
+
+314
+00:24:11,530 --> 00:24:16,670
+Matching dimensions alone won't catch
+two branches that retained different
+
+315
+00:24:16,670 --> 00:24:18,481
+channel identities.
+
+316
+00:24:20,520 --> 00:24:24,250
+Think of a simple transformer
+feed forward block.
+
+317
+00:24:24,250 --> 00:24:29,470
+Four coordinates expand to eight,
+pass through a pointwise nonlinearity,
+
+318
+00:24:29,470 --> 00:24:31,690
+then project back to four.
+
+319
+00:24:31,690 --> 00:24:35,660
+Remove two intermediate
+features from both projections.
+
+320
+00:24:35,660 --> 00:24:38,200
+Four becomes six and then four.
+
+321
+00:24:38,200 --> 00:24:43,380
+The external width is unchanged,
+which helps with the residual path.
+
+322
+00:24:43,380 --> 00:24:48,830
+In a gated variant, any parallel branch
+producing those same intermediate
+
+323
+00:24:48,830 --> 00:24:52,188
+coordinates must be
+updated consistently too.
+
+324
+00:24:54,320 --> 00:24:58,804
+We've seen two extremes.
+Individual wires give us freedom,
+
+325
+00:24:58,804 --> 00:25:01,230
+but leave an irregular pattern.
+
+326
+00:25:01,230 --> 00:25:04,940
+Removing entire features
+keeps a compact rectangle,
+
+327
+00:25:04,940 --> 00:25:07,880
+but ties many decisions together.
+
+328
+00:25:07,880 --> 00:25:11,550
+Hardware designers have
+explored a middle ground.
+
+329
+00:25:11,550 --> 00:25:15,850
+Allow a choice inside each
+tiny group of weights,
+
+330
+00:25:15,850 --> 00:25:19,310
+but require every group
+to follow the same rule.
+
+331
+00:25:19,310 --> 00:25:22,741
+That brings us to two out of four sparsity.
+
+332
+00:25:29,600 --> 00:25:32,550
+Here's a row with eight positions.
+
+333
+00:25:32,550 --> 00:25:35,500
+The first four all contain values.
+
+334
+00:25:35,500 --> 00:25:37,570
+The last four are zero.
+
+335
+00:25:37,570 --> 00:25:39,470
+Half the row is empty.
+
+336
+00:25:39,470 --> 00:25:46,190
+Would it qualify for a processor
+that allows at most two nonzero values in
+
+337
+00:25:46,190 --> 00:25:48,510
+each consecutive group of four?
+
+338
+00:25:48,510 --> 00:25:50,640
+Look at the first group.
+
+339
+00:25:50,640 --> 00:25:53,460
+All four slots are occupied.
+
+340
+00:25:53,460 --> 00:25:57,279
+The spare room at the other
+end can't rescue it.
+
+341
+00:25:59,320 --> 00:26:05,520
+For our diagrams, read consecutive
+groups along the input dimension of each
+
+342
+00:26:05,520 --> 00:26:11,770
+output row. In every group of four we
+keep two entries and switch off the
+
+343
+00:26:11,770 --> 00:26:14,770
+other two. Start over at the next group.
+
+344
+00:26:14,770 --> 00:26:19,990
+You'll also hear this called
+semi structured sparsity.
+
+345
+00:26:19,990 --> 00:26:24,920
+A real operator defines its own
+grouping dimension and layout.
+
+346
+00:26:24,920 --> 00:26:29,193
+Confirm those details
+before preparing a checkpoint.
+
+347
+00:26:32,520 --> 00:26:37,880
+Try actual weights.
+Nine, eight, seven, one in the first group.
+
+348
+00:26:37,880 --> 00:26:41,140
+Six, five, four, three in the second.
+
+349
+00:26:41,140 --> 00:26:45,120
+Suppose the budget
+is four surviving entries.
+
+350
+00:26:45,120 --> 00:26:49,390
+Global magnitude ranking picks nine,
+eight, seven and six.
+
+351
+00:26:49,390 --> 00:26:55,180
+That's three from the first group
+and only one from the second.
+
+352
+00:26:55,180 --> 00:27:00,904
+A useful mask for some purposes,
+but it fails the local requirement.
+
+353
+00:27:02,920 --> 00:27:08,420
+Keep the two largest magnitudes
+in the first group, nine and eight.
+
+354
+00:27:08,420 --> 00:27:11,690
+In the second group keep six and five.
+
+355
+00:27:11,690 --> 00:27:15,860
+We've dropped a seven
+in order to preserve a five.
+
+356
+00:27:15,860 --> 00:27:18,060
+Why would anybody do that?
+
+357
+00:27:18,060 --> 00:27:23,130
+The hardware gets a predictable
+amount of work in every group.
+
+358
+00:27:23,130 --> 00:27:29,490
+In return, we give up the freedom to spend
+all four slots wherever we'd like.
+
+359
+00:27:31,520 --> 00:27:33,890
+Set all eight inputs to one.
+
+360
+00:27:33,890 --> 00:27:37,620
+Sum the original weights.
+That's forty three.
+
+361
+00:27:37,620 --> 00:27:43,160
+Global selection leaves thirty,
+and the grouped selection leaves twenty
+
+362
+00:27:43,160 --> 00:27:48,852
+eight. In this particular example
+the local restriction moved us farther
+
+363
+00:27:48,852 --> 00:27:54,730
+from the dense result. Change the inputs
+and that comparison can reverse.
+
+364
+00:27:54,730 --> 00:27:59,581
+Pattern compliance and output
+quality are two separate tests.
+
+365
+00:28:02,920 --> 00:28:06,900
+Name the positions in a group A, B, C and D.
+
+366
+00:28:06,900 --> 00:28:10,310
+How many different pairs can we retain?
+
+367
+00:28:10,310 --> 00:28:13,512
+Pair A with any of the other three.
+
+368
+00:28:13,512 --> 00:28:15,370
+Pair B with C or D.
+
+369
+00:28:15,370 --> 00:28:17,750
+Finally pair C with D.
+
+370
+00:28:17,750 --> 00:28:22,680
+Six possibilities.
+Two bits can distinguish only four patterns.
+
+371
+00:28:22,680 --> 00:28:25,240
+Three bits can distinguish eight.
+
+372
+00:28:25,240 --> 00:28:29,410
+That's enough in principle
+to identify any pair,
+
+373
+00:28:29,410 --> 00:28:32,795
+but a real encoding may spend more.
+
+374
+00:28:36,120 --> 00:28:42,190
+Suppose the packed representation
+tells us to retain A and B in the first
+
+375
+00:28:42,190 --> 00:28:44,780
+group. We read nine and eight,
+
+376
+00:28:44,780 --> 00:28:49,330
+then multiply by the first
+two matching input features.
+
+377
+00:28:49,330 --> 00:28:52,950
+If the positions had been A and C instead,
+
+378
+00:28:52,950 --> 00:28:56,250
+we would need a different second input.
+
+379
+00:28:56,250 --> 00:29:02,230
+Without the map, even a perfect list
+of surviving values can calculate the
+
+380
+00:29:02,230 --> 00:29:03,562
+wrong answer.
+
+381
+00:29:05,720 --> 00:29:10,300
+Choose a pattern your intended
+runtime can actually use.
+
+382
+00:29:10,300 --> 00:29:15,980
+If you discover a grouping requirement
+after training a completely
+
+383
+00:29:15,980 --> 00:29:19,730
+different mask,
+fixing it can change the model again.
+
+384
+00:29:19,730 --> 00:29:23,110
+We'll return to the hardware in detail.
+
+385
+00:29:23,110 --> 00:29:28,770
+First, suppose a valid mask has
+hurt the quality of our predictions.
+
+386
+00:29:28,770 --> 00:29:33,674
+Can the remaining wires learn
+to do some of the missing work?
+
+387
+00:29:42,400 --> 00:29:47,890
+Open the paper Learning both Weights
+and Connections for Efficient Neural
+
+388
+00:29:47,890 --> 00:29:50,290
+Networks, by Han and colleagues.
+
+389
+00:29:50,290 --> 00:29:53,530
+Look at the three stages of their approach.
+
+390
+00:29:53,530 --> 00:29:59,015
+Train a network, prune connections,
+then retrain so the connections that
+
+391
+00:29:59,015 --> 00:30:04,280
+remain can adapt. Think of removing
+a station from a packing line and
+
+392
+00:30:04,280 --> 00:30:07,230
+letting the remaining team reorganize.
+
+393
+00:30:07,230 --> 00:30:11,582
+We'll do the smallest possible
+version of that adaptation.
+
+394
+00:30:13,720 --> 00:30:17,710
+Go back to the magnitude
+mask on our warehouse model.
+
+395
+00:30:17,710 --> 00:30:20,350
+Only damage and mismatch survive.
+
+396
+00:30:20,350 --> 00:30:23,360
+Each feature is one on our original parcel.
+
+397
+00:30:23,360 --> 00:30:27,320
+Their weights are point eight
+and point four.
+
+398
+00:30:27,320 --> 00:30:32,695
+The masked score is one point two
+and the reference score is one point
+
+399
+00:30:32,695 --> 00:30:37,974
+five. For this demonstration we'll
+try to recover the reference number
+
+400
+00:30:37,974 --> 00:30:40,264
+using just those two weights.
+
+401
+00:30:42,320 --> 00:30:46,440
+Subtract the target score
+from the current score.
+
+402
+00:30:46,440 --> 00:30:50,400
+That's negative point three.
+Square it and divide by two.
+
+403
+00:30:50,400 --> 00:30:53,100
+Our loss is point zero four five.
+
+404
+00:30:53,100 --> 00:30:57,710
+Why the half?
+It makes the derivative particularly simple.
+
+405
+00:30:57,710 --> 00:31:02,998
+For each surviving weight the slope
+of this loss is just the error times
+
+406
+00:31:02,998 --> 00:31:06,950
+the matching input.
+Here those inputs are both one,
+
+407
+00:31:06,950 --> 00:31:10,048
+so both slopes are negative point three.
+
+408
+00:31:13,320 --> 00:31:15,920
+Take a learning rate of one half.
+
+409
+00:31:15,920 --> 00:31:20,050
+Subtract half the slope
+from each surviving weight.
+
+410
+00:31:20,050 --> 00:31:22,980
+Subtracting a negative
+adds fifteen hundredths.
+
+411
+00:31:22,980 --> 00:31:26,980
+Damage goes from point
+eight to point nine five.
+
+412
+00:31:26,980 --> 00:31:31,110
+Mismatch goes from point
+four to point five five.
+
+413
+00:31:31,110 --> 00:31:35,120
+Add the new contributions
+and we get one point five.
+
+414
+00:31:35,120 --> 00:31:38,070
+We matched the original score exactly.
+
+415
+00:31:38,070 --> 00:31:40,321
+Have we repaired the network?
+
+416
+00:31:45,520 --> 00:31:50,960
+Try a box identical to the previous one,
+except it needed zero retries.
+
+417
+00:31:50,960 --> 00:31:56,640
+The dense model now gives point eight
+minus point two plus point four,
+
+418
+00:31:56,640 --> 00:32:01,070
+which is one. Our repaired model
+still gives one point five.
+
+419
+00:32:01,070 --> 00:32:03,830
+We've introduced an extra inspection.
+
+420
+00:32:03,830 --> 00:32:08,040
+The two retained inputs are
+identical across the boxes.
+
+421
+00:32:08,040 --> 00:32:12,600
+No adjustment of just those two
+weights can distinguish them.
+
+422
+00:32:12,600 --> 00:32:15,618
+That's a limitation of the mask itself.
+
+423
+00:32:17,720 --> 00:32:21,180
+Instead of cutting straight to a final mask,
+
+424
+00:32:21,180 --> 00:32:24,110
+we can alternate pruning and recovery.
+
+425
+00:32:24,110 --> 00:32:26,510
+Start with a hundred connections.
+
+426
+00:32:26,510 --> 00:32:29,750
+Remove twenty percent and eighty survive.
+
+427
+00:32:29,750 --> 00:32:33,780
+Recover,
+then remove twenty percent of the survivors.
+
+428
+00:32:33,780 --> 00:32:37,090
+That's another sixteen, leaving sixty four.
+
+429
+00:32:37,090 --> 00:32:40,250
+We've removed thirty six percent overall.
+
+430
+00:32:40,250 --> 00:32:43,340
+If you intended to remove forty percent,
+
+431
+00:32:43,340 --> 00:32:46,750
+which denominator did
+you accidentally change?
+
+432
+00:32:51,920 --> 00:32:54,170
+In a fixed mask training loop,
+
+433
+00:32:54,170 --> 00:32:58,210
+apply the mask whenever
+the model uses those weights.
+
+434
+00:32:58,210 --> 00:33:02,260
+If you rely on zeroing
+a parameter just once,
+
+435
+00:33:02,260 --> 00:33:04,510
+later updates may bring it back.
+
+436
+00:33:04,510 --> 00:33:07,460
+Optimizer history can matter too.
+
+437
+00:33:07,460 --> 00:33:12,510
+In the PyTorch pruning tutorial,
+look for the original parameter,
+
+438
+00:33:12,510 --> 00:33:16,150
+the mask and the operation
+that combines them.
+
+439
+00:33:16,150 --> 00:33:20,924
+Inspect the actual exported
+tensor after you finish training.
+
+440
+00:33:24,320 --> 00:33:28,650
+We've let a trained model
+adapt after losing connections.
+
+441
+00:33:28,650 --> 00:33:32,440
+A fascinating experiment
+asks a different question.
+
+442
+00:33:32,440 --> 00:33:35,660
+Keep the particular wires we discovered,
+
+443
+00:33:35,660 --> 00:33:39,690
+but send their values back
+to the beginning of training.
+
+444
+00:33:39,690 --> 00:33:45,332
+Did we find a small network
+that could have learned the task on its own?
+
+445
+00:33:45,332 --> 00:33:49,220
+That's the idea behind
+the lottery ticket hypothesis.
+
+446
+00:33:49,220 --> 00:33:52,271
+Let's examine exactly what gets reset.
+
+447
+00:33:57,800 --> 00:34:02,140
+Imagine finding a recipe
+for an excellent small network.
+
+448
+00:34:02,140 --> 00:34:05,050
+Is the secret the shape of its connections,
+
+449
+00:34:05,050 --> 00:34:10,050
+or the exact numbers those
+connections started with?
+
+450
+00:34:10,050 --> 00:34:14,903
+In the lottery ticket hypothesis,
+Frankle and Carbin asked about sparse
+
+451
+00:34:14,903 --> 00:34:19,530
+subnetworks inside larger
+randomly initialized networks.
+
+452
+00:34:19,530 --> 00:34:24,020
+To follow their experiment,
+keep two pieces of evidence separate.
+
+453
+00:34:24,020 --> 00:34:26,320
+The mask identifies the wires.
+
+454
+00:34:26,320 --> 00:34:30,496
+The saved initialization
+supplies their starting values.
+
+455
+00:34:32,520 --> 00:34:36,990
+Before the very first update,
+save a copy of every parameter.
+
+456
+00:34:36,990 --> 00:34:41,820
+Picture taking a photograph of a chessboard
+before the game starts.
+
+457
+00:34:41,820 --> 00:34:46,220
+Train the full network,
+then save the final values too.
+
+458
+00:34:46,220 --> 00:34:51,450
+You now have two very different rows
+of numbers referring to the same set
+
+459
+00:34:51,450 --> 00:34:56,810
+of positions. You need both snapshots
+because we will choose the wires at
+
+460
+00:34:56,810 --> 00:35:00,068
+the end and read their
+values from the beginning.
+
+461
+00:35:02,120 --> 00:35:05,290
+Use a toy row with four starting weights.
+
+462
+00:35:05,290 --> 00:35:09,640
+Point two, negative point three,
+point one and point six.
+
+463
+00:35:09,640 --> 00:35:13,570
+Imagine training gives us
+our familiar warehouse row.
+
+464
+00:35:13,570 --> 00:35:16,550
+Pick the two largest final magnitudes.
+
+465
+00:35:16,550 --> 00:35:21,906
+Damage and mismatch survive.
+Notice the choice was made using the trained
+
+466
+00:35:21,906 --> 00:35:26,740
+values. We didn't simply choose
+the two largest numbers from the
+
+467
+00:35:26,740 --> 00:35:30,321
+initialization.
+That would give a different pair.
+
+468
+00:35:32,320 --> 00:35:34,390
+Look back at the photograph.
+
+469
+00:35:34,390 --> 00:35:39,690
+At the surviving positions the original
+values were point two and point
+
+470
+00:35:39,690 --> 00:35:44,180
+six. Restore those.
+Leave the two other connections masked.
+
+471
+00:35:44,180 --> 00:35:49,040
+Now train this sparse network
+and record its performance over time.
+
+472
+00:35:49,040 --> 00:35:52,080
+The mask came from the completed run,
+
+473
+00:35:52,080 --> 00:35:55,570
+but the surviving numbers
+came from the starting line.
+
+474
+00:35:55,570 --> 00:35:58,835
+How is that different from our last chapter?
+
+475
+00:36:03,920 --> 00:36:07,890
+Fine tuning keeps the trained values
+and adapts them.
+
+476
+00:36:07,890 --> 00:36:11,380
+Resetting reuses their
+original initial values.
+
+477
+00:36:11,380 --> 00:36:17,160
+For another control, keep the mask
+and draw fresh initial values from the
+
+478
+00:36:17,160 --> 00:36:21,790
+appropriate distribution. You could
+also compare a random mask at the same
+
+479
+00:36:21,790 --> 00:36:27,720
+density. These controls help separate
+the effect of the wiring from the
+
+480
+00:36:27,720 --> 00:36:29,660
+effect of the starting numbers.
+
+481
+00:36:29,660 --> 00:36:33,068
+Keep the data
+and evaluation budget comparable.
+
+482
+00:36:35,120 --> 00:36:40,220
+In the original formulation a winning
+ticket can train in isolation to
+
+483
+00:36:40,220 --> 00:36:46,510
+match the reference test accuracy
+within a comparable or smaller number of
+
+484
+00:36:46,510 --> 00:36:51,400
+training iterations. That
+is an experimental claim about a particular
+
+485
+00:36:51,400 --> 00:36:55,210
+setup. Check the network,
+optimizer and schedule.
+
+486
+00:36:55,210 --> 00:37:00,660
+A successful run with one random
+seed doesn't mean every sparse mask,
+
+487
+00:37:00,660 --> 00:37:04,768
+or every large language model,
+will behave that way.
+
+488
+00:37:06,920 --> 00:37:11,200
+Suppose discovering the mask
+cost a hundred training hours.
+
+489
+00:37:11,200 --> 00:37:14,180
+Training the final subnetwork took sixty.
+
+490
+00:37:14,180 --> 00:37:17,340
+Even if the small run finishes sooner,
+
+491
+00:37:17,340 --> 00:37:22,408
+you've spent a hundred and sixty hours
+in total before counting additional
+
+492
+00:37:22,408 --> 00:37:27,580
+search rounds. A discovery procedure
+and a cheap deployment are different
+
+493
+00:37:27,580 --> 00:37:33,070
+accounting questions. You might still
+recover that expense through repeated
+
+494
+00:37:33,070 --> 00:37:37,184
+use. Write the search cost down
+before comparing methods.
+
+495
+00:37:39,320 --> 00:37:43,780
+This experiment asks what a network
+could learn from the beginning.
+
+496
+00:37:43,780 --> 00:37:49,900
+Now imagine someone hands you a trained
+language model with no original
+
+497
+00:37:49,900 --> 00:37:53,670
+initialization and no budget
+for a complete training run.
+
+498
+00:37:53,670 --> 00:37:57,830
+You can afford to pass a small
+set of examples through it.
+
+499
+00:37:57,830 --> 00:38:03,520
+Can the surviving weights compensate
+for the missing ones using just those
+
+500
+00:38:03,520 --> 00:38:06,212
+observations? Let's look at SparseGPT.
+
+501
+00:38:13,200 --> 00:38:16,429
+Turn to SparseGPT by Frantar and Alistarh.
+
+502
+00:38:16,429 --> 00:38:20,180
+Look for the layer reconstruction problem.
+
+503
+00:38:20,180 --> 00:38:24,700
+The original layer sees a collection
+of inputs and produces outputs.
+
+504
+00:38:24,700 --> 00:38:30,570
+We want a sparse replacement whose
+outputs are close on those same inputs.
+
+505
+00:38:30,570 --> 00:38:36,090
+That gives us a numerical goal even
+when we don't have a human label for
+
+506
+00:38:36,090 --> 00:38:42,713
+every example. We'll start with a two wire
+calculation you can solve by inspection.
+
+507
+00:38:46,120 --> 00:38:51,170
+Suppose the warehouse stores two
+measurements that are almost duplicates.
+
+508
+00:38:51,170 --> 00:38:54,453
+For our first two calibration parcels,
+
+509
+00:38:54,453 --> 00:38:58,430
+the second measurement
+is exactly twice the first.
+
+510
+00:38:58,430 --> 00:39:01,900
+A row has weights point six and point two.
+
+511
+00:39:01,900 --> 00:39:06,770
+On the first box, multiply point
+six by one and point two by two.
+
+512
+00:39:06,770 --> 00:39:09,370
+The output is one. On the second,
+
+513
+00:39:09,370 --> 00:39:12,998
+both measurements double
+and the output is two.
+
+514
+00:39:15,120 --> 00:39:19,560
+Drop the second wire and keep
+the first weight at point six.
+
+515
+00:39:19,560 --> 00:39:23,240
+Our outputs fall to point six
+and one point two.
+
+516
+00:39:23,240 --> 00:39:28,950
+We could accept that error, but notice
+how much the remaining feature tells
+
+517
+00:39:28,950 --> 00:39:30,510
+us about the missing one.
+
+518
+00:39:30,510 --> 00:39:35,740
+What single multiplier on the first
+measurement would reproduce both
+
+519
+00:39:35,740 --> 00:39:40,731
+original answers exactly? Try answering
+before you look at the next row.
+
+520
+00:39:42,720 --> 00:39:45,270
+Set the surviving weight to one.
+
+521
+00:39:45,270 --> 00:39:49,140
+Because the missing input was
+twice the surviving input,
+
+522
+00:39:49,140 --> 00:39:54,920
+its contribution was always point
+four times the surviving input.
+
+523
+00:39:54,920 --> 00:40:00,560
+Add that point four to point six
+and the surviving wire carries the entire
+
+524
+00:40:00,560 --> 00:40:04,480
+signal. Two examples,
+zero reconstruction error.
+
+525
+00:40:04,480 --> 00:40:06,510
+That sounds almost too easy.
+
+526
+00:40:06,510 --> 00:40:10,752
+Let's find the assumption
+that made the trick possible.
+
+527
+00:40:14,120 --> 00:40:17,640
+A third parcel has
+measurements one and zero.
+
+528
+00:40:17,640 --> 00:40:20,490
+The original layer gives point six.
+
+529
+00:40:20,490 --> 00:40:22,730
+The repaired layer gives one.
+
+530
+00:40:22,730 --> 00:40:28,720
+We learned a relationship that held
+throughout calibration and broke on the
+
+531
+00:40:28,720 --> 00:40:32,650
+new box. This doesn't make
+local reconstruction useless.
+
+532
+00:40:32,650 --> 00:40:38,340
+It tells us to look for places where
+calibration features move together by
+
+533
+00:40:38,340 --> 00:40:43,974
+accident. Rare inputs can reveal a loss
+that average reconstruction hides.
+
+534
+00:40:46,120 --> 00:40:50,220
+For a linear layer with a squared
+reconstruction objective,
+
+535
+00:40:50,220 --> 00:40:55,919
+we can describe the shape of the error
+using products of input features.
+
+536
+00:40:55,919 --> 00:41:00,560
+For our two columns the sums
+of squares are five and twenty.
+
+537
+00:41:00,560 --> 00:41:03,190
+The sum of their pairwise products is ten.
+
+538
+00:41:03,190 --> 00:41:06,650
+Those three numbers form a small matrix.
+
+539
+00:41:06,650 --> 00:41:11,250
+Its off diagonal entries describe
+how the features overlap.
+
+540
+00:41:11,250 --> 00:41:16,912
+The matrix here is singular because
+one feature is exactly twice the other.
+
+541
+00:41:18,920 --> 00:41:24,150
+The paper develops an efficient
+approximation that uses second order
+
+542
+00:41:24,150 --> 00:41:29,760
+information, processes weights in blocks
+and compensates for choices as it
+
+543
+00:41:29,760 --> 00:41:33,900
+goes. Damping helps with unstable
+matrix calculations.
+
+544
+00:41:33,900 --> 00:41:37,770
+Our two wire arithmetic
+illustrates the motivation.
+
+545
+00:41:37,770 --> 00:41:42,150
+We haven't run the paper's
+algorithm on a language model.
+
+546
+00:41:42,150 --> 00:41:46,620
+One shot here still involves
+calibration and computation.
+
+547
+00:41:46,620 --> 00:41:50,469
+The saving is avoiding
+a whole new training run.
+
+548
+00:41:53,920 --> 00:41:56,170
+Ask what each method knows.
+
+549
+00:41:56,170 --> 00:41:59,640
+Magnitude has the numbers in the checkpoint.
+
+550
+00:41:59,640 --> 00:42:03,390
+Wanda also sees the size
+of incoming features.
+
+551
+00:42:03,390 --> 00:42:09,130
+SparseGPT uses information about how
+features interact while adjusting
+
+552
+00:42:09,130 --> 00:42:14,662
+surviving weights. Now suppose one
+of those methods has given us a useful
+
+553
+00:42:14,662 --> 00:42:18,930
+sparse matrix.
+How should we write it to memory?
+
+554
+00:42:18,930 --> 00:42:23,091
+This is where the truck full
+of empty boxes comes back.
+
+555
+00:42:28,600 --> 00:42:32,370
+Draw a square with four rows
+and four columns.
+
+556
+00:42:32,370 --> 00:42:37,340
+The first row has an eight at the start
+and a four at the end.
+
+557
+00:42:37,340 --> 00:42:41,820
+The second has a three
+in its second position.
+
+558
+00:42:41,820 --> 00:42:43,790
+The third row is entirely empty.
+
+559
+00:42:43,790 --> 00:42:47,160
+The fourth has a five in the third position.
+
+560
+00:42:47,160 --> 00:42:51,390
+That's four nonzero values
+among sixteen positions.
+
+561
+00:42:51,390 --> 00:42:54,480
+Three quarters of our matrix is zero.
+
+562
+00:42:54,480 --> 00:42:57,363
+Surely this will be cheaper to store?
+
+563
+00:43:02,520 --> 00:43:06,360
+Give every position a two
+byte floating point value.
+
+564
+00:43:06,360 --> 00:43:09,880
+Sixteen times two makes thirty two bytes.
+
+565
+00:43:09,880 --> 00:43:14,250
+A dense reader knows exactly
+where the next element is.
+
+566
+00:43:14,250 --> 00:43:19,980
+It doesn't have to ask where the values
+belong because the layout already
+
+567
+00:43:19,980 --> 00:43:25,500
+answers that question. A zero takes
+up the same two bytes as an eight.
+
+568
+00:43:25,500 --> 00:43:30,732
+Now let's stop writing down zeros
+and see what information we lose.
+
+569
+00:43:34,120 --> 00:43:38,380
+Read the rows from left to right,
+skipping every zero.
+
+570
+00:43:38,380 --> 00:43:41,280
+We get eight, four, three and five.
+
+571
+00:43:41,280 --> 00:43:43,990
+We also need the original columns.
+
+572
+00:43:43,990 --> 00:43:48,313
+Count columns from zero.
+The eight was in column zero,
+
+573
+00:43:48,313 --> 00:43:52,335
+the four in column three,
+the three in column one,
+
+574
+00:43:52,335 --> 00:43:54,770
+and the five in column two.
+
+575
+00:43:54,770 --> 00:44:00,311
+There's still something missing.
+How do we know where the first row ends?
+
+576
+00:44:05,520 --> 00:44:11,040
+The first row starts at position
+zero in our list and uses two values.
+
+577
+00:44:11,040 --> 00:44:14,300
+The second starts at two and uses one.
+
+578
+00:44:14,300 --> 00:44:17,530
+The third starts at three and uses none.
+
+579
+00:44:17,530 --> 00:44:20,640
+So the fourth also starts at three.
+
+580
+00:44:20,640 --> 00:44:25,590
+Append the final position,
+four, just past the last value.
+
+581
+00:44:25,590 --> 00:44:28,880
+We now have five offsets for four rows.
+
+582
+00:44:28,880 --> 00:44:33,124
+The repeated three records
+the empty row beautifully.
+
+583
+00:44:35,120 --> 00:44:38,650
+This layout is compressed sparse row,
+or CSR.
+
+584
+00:44:38,650 --> 00:44:42,900
+To recover the second row,
+use row index one.
+
+585
+00:44:42,900 --> 00:44:46,810
+Look up its two neighboring offsets,
+two and three.
+
+586
+00:44:46,810 --> 00:44:51,170
+Read positions starting at two
+and stop before three.
+
+587
+00:44:51,170 --> 00:44:55,860
+That leaves a single value,
+three, stored at column one.
+
+588
+00:44:55,860 --> 00:44:59,170
+All other entries in that row are zero.
+
+589
+00:44:59,170 --> 00:45:03,179
+Try the next row.
+Its start and stop are equal.
+
+590
+00:45:06,520 --> 00:45:12,120
+Count the payload with two byte values
+and four byte integers for both
+
+591
+00:45:12,120 --> 00:45:15,570
+index arrays. Four values cost eight bytes.
+
+592
+00:45:15,570 --> 00:45:18,680
+Four column numbers cost sixteen bytes.
+
+593
+00:45:18,680 --> 00:45:21,280
+Five offsets cost twenty bytes.
+
+594
+00:45:21,280 --> 00:45:23,420
+Add them up. Forty four bytes,
+
+595
+00:45:23,420 --> 00:45:28,040
+compared with thirty two
+for the original dense square.
+
+596
+00:45:28,040 --> 00:45:33,770
+We removed three quarters of the numerical
+entries and made this particular
+
+597
+00:45:33,770 --> 00:45:35,443
+representation larger.
+
+598
+00:45:37,520 --> 00:45:40,780
+In a much larger matrix with long rows,
+
+599
+00:45:40,780 --> 00:45:44,300
+the row offsets can become relatively small.
+
+600
+00:45:44,300 --> 00:45:49,620
+Each surviving value still costs
+six bytes with our chosen widths.
+
+601
+00:45:49,620 --> 00:45:52,050
+A dense position costs two.
+
+602
+00:45:52,050 --> 00:45:57,913
+Ignoring offsets for a moment,
+we need to keep fewer than one third of the
+
+603
+00:45:57,913 --> 00:46:03,640
+positions to save bytes. Including
+offsets makes the requirement stricter.
+
+604
+00:46:03,640 --> 00:46:07,490
+Changing the index width
+changes the calculation.
+
+605
+00:46:10,920 --> 00:46:15,300
+We've billed every survivor
+for an entire column number,
+
+606
+00:46:15,300 --> 00:46:20,890
+even though the truck only needed
+an address inside a tiny neighborhood.
+
+607
+00:46:20,890 --> 00:46:26,710
+A regular pattern can sometimes replace
+those long addresses with a small
+
+608
+00:46:26,710 --> 00:46:33,000
+local code. Let's return to two out of four
+and design a packed group from
+
+609
+00:46:33,000 --> 00:46:38,520
+scratch. Then we'll ask what has to happen
+for a real accelerator to use it.
+
+610
+00:46:44,200 --> 00:46:48,200
+Start with a single group,
+nine, zero, seven, zero.
+
+611
+00:46:48,200 --> 00:46:51,310
+The surviving weights are nine and seven.
+
+612
+00:46:51,310 --> 00:46:56,000
+The first came from position
+A and the second from position C.
+
+613
+00:46:56,000 --> 00:46:59,320
+Instead of storing both full column numbers,
+
+614
+00:46:59,320 --> 00:47:04,440
+our teaching format writes a small
+identifier for the pair A and C.
+
+615
+00:47:04,440 --> 00:47:08,370
+The next group starts
+exactly four positions later.
+
+616
+00:47:08,370 --> 00:47:10,702
+We already know its neighborhood.
+
+617
+00:47:12,720 --> 00:47:17,930
+For our classroom format,
+give each of the four positions a two bit
+
+618
+00:47:17,930 --> 00:47:21,110
+address. A is zero zero.
+
+619
+00:47:21,110 --> 00:47:23,200
+B is zero one. C is one zero.
+
+620
+00:47:23,200 --> 00:47:29,170
+D is one one. Concatenate the two
+addresses in ascending position order.
+
+621
+00:47:29,170 --> 00:47:32,620
+A and C becomes zero zero, one zero.
+
+622
+00:47:32,620 --> 00:47:35,060
+We used four metadata bits.
+
+623
+00:47:35,060 --> 00:47:40,872
+This simple format is deliberately
+explicit so you can decode it on paper.
+
+624
+00:47:44,320 --> 00:47:49,220
+With sixteen bit weights the original
+group used sixty four bits.
+
+625
+00:47:49,220 --> 00:47:54,950
+The packed group needs thirty two bits
+for values and four for positions.
+
+626
+00:47:54,950 --> 00:47:59,520
+Thirty six bits total.
+We saved twenty eight out of sixty four,
+
+627
+00:47:59,520 --> 00:48:02,570
+or forty three point seven five percent.
+
+628
+00:48:02,570 --> 00:48:07,410
+We're assuming tight packing across groups
+and ignoring alignment.
+
+629
+00:48:07,410 --> 00:48:13,222
+This is a storage example, not a promise
+about any particular hardware format.
+
+630
+00:48:16,520 --> 00:48:19,980
+Send in the vector two, three, four, five.
+
+631
+00:48:19,980 --> 00:48:23,220
+The map selects the first and third inputs.
+
+632
+00:48:23,220 --> 00:48:26,710
+Multiply nine by two and seven by four.
+
+633
+00:48:26,710 --> 00:48:28,970
+Add eighteen and twenty eight.
+
+634
+00:48:28,970 --> 00:48:34,630
+We get forty six. Compare
+with the original row including its zeros.
+
+635
+00:48:34,630 --> 00:48:40,250
+The same answer appears. Skipping
+the zero products preserved the masked
+
+636
+00:48:40,250 --> 00:48:44,890
+calculation.
+Pruning changed the original model earlier,
+
+637
+00:48:44,890 --> 00:48:46,624
+when we chose the mask.
+
+638
+00:48:49,920 --> 00:48:55,510
+Picture four checkout lanes.
+One has a long queue while three sit empty.
+
+639
+00:48:55,510 --> 00:49:00,330
+A processor that assigns a fixed
+tile of work to each lane can have a
+
+640
+00:49:00,330 --> 00:49:03,950
+similar problem with irregular sparsity.
+
+641
+00:49:03,950 --> 00:49:09,330
+A repeating two out of four pattern
+gives hardware designers a predictable
+
+642
+00:49:09,330 --> 00:49:12,370
+number of surviving values per group.
+
+643
+00:49:12,370 --> 00:49:18,643
+They can arrange to select matching inputs
+while keeping the arithmetic units busy.
+
+644
+00:49:20,720 --> 00:49:26,020
+Open the structured sparsity section
+of the Tensor R T documentation.
+
+645
+00:49:26,020 --> 00:49:30,130
+For the supported matrix
+multiplication described there,
+
+646
+00:49:30,130 --> 00:49:35,380
+groups are checked along the reduction
+dimension, the axis being summed.
+
+647
+00:49:35,380 --> 00:49:40,900
+In our diagram that's across
+the input features of a weight row.
+
+648
+00:49:40,900 --> 00:49:46,640
+If a runtime transposes a matrix,
+that axis can look different in memory.
+
+649
+00:49:46,640 --> 00:49:51,341
+Check the operator, device,
+precision and dimensions together.
+
+650
+00:49:54,720 --> 00:49:58,680
+A runtime may have several
+ways to execute a layer.
+
+651
+00:49:58,680 --> 00:50:04,090
+Its builder can consider a sparse routine
+and still choose a dense one for
+
+652
+00:50:04,090 --> 00:50:09,320
+a particular shape. Look for two
+separate facts in the build log.
+
+653
+00:50:09,320 --> 00:50:12,420
+Which layers met the sparsity requirement?
+
+654
+00:50:12,420 --> 00:50:15,900
+Which actually selected
+a sparse implementation?
+
+655
+00:50:15,900 --> 00:50:21,193
+The difference between these lists
+can explain why a carefully prepared
+
+656
+00:50:21,193 --> 00:50:23,687
+model barely moved the stopwatch.
+
+657
+00:50:25,720 --> 00:50:30,180
+Even a fast sparse kernel
+handles only part of a request.
+
+658
+00:50:30,180 --> 00:50:32,800
+You may have to convert a layout,
+
+659
+00:50:32,800 --> 00:50:37,450
+launch another operation
+or wait for the rest of the network.
+
+660
+00:50:37,450 --> 00:50:43,110
+A conversion during model loading
+has different consequences from a
+
+661
+00:50:43,110 --> 00:50:45,300
+conversion repeated for every request.
+
+662
+00:50:45,300 --> 00:50:50,950
+Let's split our original hundred
+milliseconds into pieces and calculate the
+
+663
+00:50:50,950 --> 00:50:53,915
+best result we could possibly hope for.
+
+664
+00:50:59,600 --> 00:51:04,850
+Imagine our inspection service takes
+exactly a hundred milliseconds.
+
+665
+00:51:04,850 --> 00:51:10,740
+Sixty milliseconds go to a set of matrix
+operations that could use our new
+
+666
+00:51:10,740 --> 00:51:14,540
+format.
+The remaining forty go to everything else,
+
+667
+00:51:14,540 --> 00:51:18,820
+including image preparation
+and work in other layers.
+
+668
+00:51:18,820 --> 00:51:23,980
+For this calculation assume all
+the pieces run one after another.
+
+669
+00:51:23,980 --> 00:51:29,014
+That makes it easy to see what
+any one optimization can change.
+
+670
+00:51:31,120 --> 00:51:35,910
+Suppose the eligible operations
+really do run twice as fast.
+
+671
+00:51:35,910 --> 00:51:39,220
+Their sixty milliseconds shrink to thirty.
+
+672
+00:51:39,220 --> 00:51:44,810
+Add the unchanged forty and our new
+request takes seventy milliseconds.
+
+673
+00:51:44,810 --> 00:51:50,920
+The ratio of the original time
+to the new time is about one point four
+
+674
+00:51:50,920 --> 00:51:54,750
+three. The whole request
+got thirty percent shorter.
+
+675
+00:51:54,750 --> 00:51:59,424
+This is an example of the limit
+described by Amdahl's law.
+
+676
+00:52:02,720 --> 00:52:08,320
+Imagine a magical device that finishes
+those matrix operations instantly.
+
+677
+00:52:08,320 --> 00:52:11,610
+The request still needs forty milliseconds.
+
+678
+00:52:11,610 --> 00:52:17,410
+Divide a hundred by forty and we get
+a ceiling of two and a half times.
+
+679
+00:52:17,410 --> 00:52:23,150
+That's the best we can ever do by
+accelerating only this part under our
+
+680
+00:52:23,150 --> 00:52:28,690
+assumptions. Now let's replace magic
+with a much more common engineering
+
+681
+00:52:28,690 --> 00:52:31,280
+problem. Somebody added a conversion.
+
+682
+00:52:34,720 --> 00:52:39,690
+Suppose the deployed path adds eight
+milliseconds of work that can't
+
+683
+00:52:39,690 --> 00:52:43,790
+overlap with the rest.
+Our seventy becomes seventy eight.
+
+684
+00:52:43,790 --> 00:52:46,710
+We still save twenty two milliseconds.
+
+685
+00:52:46,710 --> 00:52:50,210
+But if the extra work
+reached thirty milliseconds,
+
+686
+00:52:50,210 --> 00:52:53,300
+all the original saving would disappear.
+
+687
+00:52:53,300 --> 00:52:57,330
+The important number is the cost
+on the critical path.
+
+688
+00:52:57,330 --> 00:53:01,320
+Don't charge a one time
+conversion to every request if
+
+689
+00:53:01,320 --> 00:53:03,684
+it actually happened only once.
+
+690
+00:53:07,120 --> 00:53:09,450
+Now go back to Monday morning.
+
+691
+00:53:09,450 --> 00:53:14,680
+Here's one possible explanation
+for our ninety nine millisecond result.
+
+692
+00:53:14,680 --> 00:53:20,180
+Only two milliseconds of the request
+actually reached an accelerated layer.
+
+693
+00:53:20,180 --> 00:53:25,250
+Double the speed of those two milliseconds
+and we save exactly one.
+
+694
+00:53:25,250 --> 00:53:28,380
+The rest of the graph took ninety eight.
+
+695
+00:53:28,380 --> 00:53:30,800
+We have a plausible hypothesis.
+
+696
+00:53:30,800 --> 00:53:36,043
+A profiler would tell us whether
+this story describes the real system.
+
+697
+00:53:39,320 --> 00:53:43,770
+Prepare three versions.
+First, the original dense checkpoint.
+
+698
+00:53:43,770 --> 00:53:48,780
+Second, the pruned weights still
+running through the dense path.
+
+699
+00:53:48,780 --> 00:53:53,400
+Third, those same pruned values
+packed for the sparse path.
+
+700
+00:53:53,400 --> 00:53:58,810
+Compare outputs between the second
+and third to catch conversion errors.
+
+701
+00:53:58,810 --> 00:54:03,370
+Compare quality against the first
+to measure pruning damage.
+
+702
+00:54:03,370 --> 00:54:08,743
+Time all three under the same workload
+to isolate the runtime benefit.
+
+703
+00:54:12,120 --> 00:54:15,140
+Test a single parcel and a busy belt.
+
+704
+00:54:15,140 --> 00:54:18,690
+Warm the device
+before measuring steady state.
+
+705
+00:54:18,690 --> 00:54:24,281
+Report startup separately. Make sure
+asynchronous device work has completed
+
+706
+00:54:24,281 --> 00:54:26,370
+before you stop the timer.
+
+707
+00:54:26,370 --> 00:54:32,460
+Record how many parcels finish each second
+and how long the slow requests
+
+708
+00:54:32,460 --> 00:54:37,077
+wait. If the difference between
+two candidates is smaller than the
+
+709
+00:54:37,077 --> 00:54:42,208
+variation across runs,
+collect more data before declaring a winner.
+
+710
+00:54:44,320 --> 00:54:47,820
+The stopwatch gave us
+one part of the answer.
+
+711
+00:54:47,820 --> 00:54:50,670
+Our boss now asks a harder question.
+
+712
+00:54:50,670 --> 00:54:55,280
+What did those saved milliseconds
+cost in missed inspections?
+
+713
+00:54:55,280 --> 00:55:01,200
+We'll look at a small reviewed
+dataset where the faster model and the
+
+714
+00:55:01,200 --> 00:55:03,770
+original have exactly the same accuracy,
+
+715
+00:55:03,770 --> 00:55:09,605
+yet one of them sends far more damaged
+labels down the belt without a check.
+
+716
+00:55:15,200 --> 00:55:19,820
+We asked a separate quality team
+to review two hundred parcels,
+
+717
+00:55:19,820 --> 00:55:22,840
+including some the model allowed to pass.
+
+718
+00:55:22,840 --> 00:55:25,320
+Twenty should have been inspected.
+
+719
+00:55:25,320 --> 00:55:30,500
+The other hundred and eighty could
+safely continue in our toy workflow.
+
+720
+00:55:30,500 --> 00:55:33,700
+Why review some of the parcels that passed?
+
+721
+00:55:33,700 --> 00:55:36,870
+If you only ever inspect flagged boxes,
+
+722
+00:55:36,870 --> 00:55:41,909
+the model's most important mistakes
+may never become visible in the data.
+
+723
+00:55:43,920 --> 00:55:49,120
+The original model flags eighteen
+of the twenty cases that needed
+
+724
+00:55:49,120 --> 00:55:55,640
+attention. It misses two. It also pulls
+eight ordinary parcels off the line
+
+725
+00:55:55,640 --> 00:55:57,640
+unnecessarily. Add two and eight.
+
+726
+00:55:57,640 --> 00:56:01,210
+That's ten errors among two hundred parcels.
+
+727
+00:56:01,210 --> 00:56:04,830
+Our original accuracy
+is ninety five percent.
+
+728
+00:56:04,830 --> 00:56:09,070
+It catches ninety percent
+of the boxes it should flag.
+
+729
+00:56:09,070 --> 00:56:11,887
+Keep those two percentages separate.
+
+730
+00:56:13,920 --> 00:56:17,650
+The pruned model catches
+fourteen and misses six.
+
+731
+00:56:17,650 --> 00:56:22,030
+On the ordinary parcels it
+raises only four false alarms.
+
+732
+00:56:22,030 --> 00:56:26,950
+That's still ten mistakes
+and still ninety five percent accuracy.
+
+733
+00:56:26,950 --> 00:56:32,270
+But the fraction of required checks
+we actually catch, called recall,
+
+734
+00:56:32,270 --> 00:56:35,370
+has fallen from ninety to seventy percent.
+
+735
+00:56:35,370 --> 00:56:40,090
+Three times as many parcels
+needing attention slipped through.
+
+736
+00:56:40,090 --> 00:56:44,092
+Could any standard metric
+actually have improved here?
+
+737
+00:56:49,120 --> 00:56:52,050
+Look at the boxes that reached a person.
+
+738
+00:56:52,050 --> 00:56:57,580
+In the original system, eighteen out
+of twenty six flagged boxes needed
+
+739
+00:56:57,580 --> 00:57:01,990
+checking. In the pruned system,
+fourteen out of eighteen did.
+
+740
+00:57:01,990 --> 00:57:07,330
+Precision went up from about sixty
+nine to almost seventy eight percent.
+
+741
+00:57:07,330 --> 00:57:12,336
+The human inspector sees fewer
+wasted checks while the rest of the
+
+742
+00:57:12,336 --> 00:57:14,800
+warehouse sees more missed problems.
+
+743
+00:57:14,800 --> 00:57:17,180
+Both observations are correct.
+
+744
+00:57:20,520 --> 00:57:25,700
+For an illustrative decision,
+give a missed inspection a cost of ten units
+
+745
+00:57:25,700 --> 00:57:29,670
+and an unnecessary inspection a cost of one.
+
+746
+00:57:29,670 --> 00:57:34,050
+Original cost, two times ten plus eight,
+or twenty eight.
+
+747
+00:57:34,050 --> 00:57:38,600
+Pruned cost, six times ten plus four,
+or sixty four.
+
+748
+00:57:38,600 --> 00:57:41,470
+Those values depend on the business.
+
+749
+00:57:41,470 --> 00:57:46,140
+If someone disagrees,
+ask how much each error actually costs
+
+750
+00:57:46,140 --> 00:57:48,245
+and rerun the calculation.
+
+751
+00:57:51,520 --> 00:57:55,500
+Remember the box whose
+score fell to one point two?
+
+752
+00:57:55,500 --> 00:58:00,780
+Lowering the threshold to one point
+two would bring that example back
+
+753
+00:58:00,780 --> 00:58:06,600
+because we include equality.
+But it could also send many extra parcels to
+
+754
+00:58:06,600 --> 00:58:10,510
+the inspector.
+Choose a threshold on validation traffic,
+
+755
+00:58:10,510 --> 00:58:13,220
+then measure on untouched examples.
+
+756
+00:58:13,220 --> 00:58:18,677
+Check whether the inspection desk has
+enough capacity for the new arrival
+
+757
+00:58:18,677 --> 00:58:20,630
+rate during busy periods.
+
+758
+00:58:22,720 --> 00:58:26,380
+Break down the errors by warehouse,
+printer type,
+
+759
+00:58:26,380 --> 00:58:32,150
+lighting and barcode format. Imagine
+all six missed inspections came from a
+
+760
+00:58:32,150 --> 00:58:35,200
+new printer absent from
+the calibration sample.
+
+761
+00:58:35,200 --> 00:58:38,310
+That finding suggests a new experiment.
+
+762
+00:58:38,310 --> 00:58:44,250
+Refresh calibration, compare masks,
+and reserve more examples from that
+
+763
+00:58:44,250 --> 00:58:49,610
+printer for independent testing.
+With only twenty positives in the original
+
+764
+00:58:49,610 --> 00:58:54,264
+set, one miss already moves
+recall by five percentage points.
+
+765
+00:58:56,320 --> 00:59:01,800
+Suppose the team requires at least
+eighty five percent recall on this
+
+766
+00:59:01,800 --> 00:59:05,960
+reviewed set. We need to catch
+at least seventeen of the twenty.
+
+767
+00:59:05,960 --> 00:59:08,950
+The current candidate catches fourteen.
+
+768
+00:59:08,950 --> 00:59:12,850
+It fails.
+We could try a smaller pruning budget,
+
+769
+00:59:12,850 --> 00:59:16,640
+a better mask or a different
+compression strategy.
+
+770
+00:59:16,640 --> 00:59:21,750
+Before choosing, let's look at what happens
+when we combine pruning with
+
+771
+00:59:21,750 --> 00:59:23,624
+the previous two episodes.
+
+772
+00:59:30,600 --> 00:59:33,910
+Suppose three teams ask for a smaller model.
+
+773
+00:59:33,910 --> 00:59:37,020
+One wants a smaller download for a phone.
+
+774
+00:59:37,020 --> 00:59:39,700
+One is running out of device memory.
+
+775
+00:59:39,700 --> 00:59:43,760
+The third wants to return
+a decision in half the time.
+
+776
+00:59:43,760 --> 00:59:49,500
+Those requests sound similar,
+but a file that compresses beautifully on
+
+777
+00:59:49,500 --> 00:59:51,180
+disk may expand during loading.
+
+778
+00:59:51,180 --> 00:59:55,700
+Decide which number has to change
+before choosing a technique.
+
+779
+00:59:55,700 --> 00:59:59,149
+Let's combine two techniques
+on one tiny group.
+
+780
+01:00:01,120 --> 01:00:05,430
+Start with four sixteen bit values,
+sixty four bits total.
+
+781
+01:00:05,430 --> 01:00:10,770
+Quantize to four bit codes and all
+four fit in sixteen bits before their
+
+782
+01:00:10,770 --> 01:00:16,530
+scale. Prune two and store two four
+bit values plus our four bit position
+
+783
+01:00:16,530 --> 01:00:20,400
+map. The result uses twelve bits
+before scale metadata.
+
+784
+01:00:20,400 --> 01:00:25,120
+Cutting half the codes saved only
+a quarter of those sixteen bits.
+
+785
+01:00:25,120 --> 01:00:29,430
+The position map now takes
+a third of the packed payload.
+
+786
+01:00:31,520 --> 01:00:34,060
+Let's remove a bookkeeping shortcut.
+
+787
+01:00:34,060 --> 01:00:39,007
+Use a block of a hundred and twenty
+eight original positions and one
+
+788
+01:00:39,007 --> 01:00:41,590
+sixteen bit scale for the whole block.
+
+789
+01:00:41,590 --> 01:00:44,240
+There are thirty two groups of four.
+
+790
+01:00:44,240 --> 01:00:49,460
+Dense four bit storage needs five hundred
+and twelve bits plus the scale.
+
+791
+01:00:49,460 --> 01:00:54,540
+That's sixty six bytes. How big
+is the sparse version if every group uses
+
+792
+01:00:54,540 --> 01:00:56,683
+our twelve bit layout?
+
+793
+01:01:01,720 --> 01:01:05,630
+Thirty two times twelve gives
+three hundred and eighty four.
+
+794
+01:01:05,630 --> 01:01:10,250
+Add sixteen and we get four hundred bits,
+or fifty bytes.
+
+795
+01:01:10,250 --> 01:01:14,320
+That's sixteen bytes less
+than the dense four bit block.
+
+796
+01:01:14,320 --> 01:01:18,890
+We've saved roughly twenty four
+percent relative to that baseline.
+
+797
+01:01:18,890 --> 01:01:22,180
+This is a paper design with ideal packing.
+
+798
+01:01:22,180 --> 01:01:26,190
+If your runtime lacks a kernel
+for the combined format,
+
+799
+01:01:26,190 --> 01:01:29,563
+it might expand the block
+before it multiplies.
+
+800
+01:01:32,920 --> 01:01:36,140
+Here's a subtle interaction
+with quantization.
+
+801
+01:01:36,140 --> 01:01:41,180
+In an affine format,
+real zero might be stored as integer three.
+
+802
+01:01:41,180 --> 01:01:46,070
+Simply writing the integer zero
+into a masked position can create a
+
+803
+01:01:46,070 --> 01:01:51,700
+negative real weight. A sparse decoder
+that skips the contribution needs to
+
+804
+01:01:51,700 --> 01:01:56,840
+implement mathematical zero
+consistently with the quantization rule.
+
+805
+01:01:56,840 --> 01:02:01,100
+Test a row of zeros through
+the entire exported pipeline
+
+806
+01:02:01,100 --> 01:02:03,385
+and check the decoded output.
+
+807
+01:02:06,720 --> 01:02:09,400
+Now bring back knowledge distillation.
+
+808
+01:02:09,400 --> 01:02:14,839
+A dense teacher can provide additional
+targets while we train the surviving
+
+809
+01:02:14,839 --> 01:02:17,110
+parameters of a pruned student.
+
+810
+01:02:17,110 --> 01:02:22,360
+The teacher may offer useful distinctions
+among classes beyond a single
+
+811
+01:02:22,360 --> 01:02:25,050
+label. Keep the reviewed examples too.
+
+812
+01:02:25,050 --> 01:02:28,570
+If the original teacher
+missed a printer defect,
+
+813
+01:02:28,570 --> 01:02:33,647
+blindly copying every prediction
+would preserve exactly the behavior we
+
+814
+01:02:33,647 --> 01:02:34,932
+hoped to improve.
+
+815
+01:02:38,320 --> 01:02:43,140
+The Deep Compression paper by Han,
+Mao and Dally combines pruning,
+
+816
+01:02:43,140 --> 01:02:46,000
+trained quantization and Huffman coding.
+
+817
+01:02:46,000 --> 01:02:48,350
+Read the stages one at a time.
+
+818
+01:02:48,350 --> 01:02:53,420
+Pruning removes connections.
+A codebook lets surviving weights share
+
+819
+01:02:53,420 --> 01:02:58,120
+values. Entropy coding gives frequent
+symbols shorter representations.
+
+820
+01:02:58,120 --> 01:03:02,780
+These operations can reduce
+the stored file at different stages.
+
+821
+01:03:02,780 --> 01:03:06,440
+To talk about inference,
+ask which representation is
+
+822
+01:03:06,440 --> 01:03:09,113
+actually consumed by the computation.
+
+823
+01:03:11,120 --> 01:03:15,575
+Test a dense reference,
+a quantized version, a pruned version,
+
+824
+01:03:15,575 --> 01:03:19,310
+and a combined candidate
+if the runtime supports it.
+
+825
+01:03:19,310 --> 01:03:22,710
+Hold the test data
+and timing conditions fixed.
+
+826
+01:03:22,710 --> 01:03:27,280
+When one candidate fails, those
+separate measurements help explain which
+
+827
+01:03:27,280 --> 01:03:31,720
+change caused it.
+Let's finish by opening the lab.
+
+828
+01:03:31,720 --> 01:03:36,110
+I want you to predict three things
+before touching the controls,
+
+829
+01:03:36,110 --> 01:03:39,433
+starting with the parcel
+that started all this.
+
+830
+01:03:46,400 --> 01:03:51,622
+Open the Pruning and Sparsity lesson
+on BackendRoadmap or launch the
+
+831
+01:03:51,622 --> 01:03:54,710
+offline simulator. Begin in Connections.
+
+832
+01:03:54,710 --> 01:03:59,840
+Our parcel has ten retries
+and a threshold of one point two five.
+
+833
+01:03:59,840 --> 01:04:03,360
+The dense model scores one point five.
+
+834
+01:04:03,360 --> 01:04:05,770
+Before you choose a pruning rule,
+
+835
+01:04:05,770 --> 01:04:11,310
+predict the outcome with damage
+and mismatch as the only surviving wires.
+
+836
+01:04:11,310 --> 01:04:13,857
+Does the parcel reach a person?
+
+837
+01:04:18,920 --> 01:04:24,370
+Choose Magnitude. The score falls
+to one point two and the box passes.
+
+838
+01:04:24,370 --> 01:04:28,360
+Now choose Wanda with our original
+calibration pair.
+
+839
+01:04:28,360 --> 01:04:31,120
+The retry feature replaces mismatch.
+
+840
+01:04:31,120 --> 01:04:35,240
+Its contribution of half
+a point replaces four tenths,
+
+841
+01:04:35,240 --> 01:04:38,350
+pushing the result up to one point three.
+
+842
+01:04:38,350 --> 01:04:40,970
+Both masks keep two connections.
+
+843
+01:04:40,970 --> 01:04:44,200
+The difference lies in which two survived.
+
+844
+01:04:44,200 --> 01:04:47,513
+Try switching the individual wires yourself.
+
+845
+01:04:49,520 --> 01:04:52,230
+Choose the quiet calibration sample.
+
+846
+01:04:52,230 --> 01:04:54,990
+Our test box still has ten retries.
+
+847
+01:04:54,990 --> 01:04:59,240
+We've changed only the evidence
+used to rank the wires.
+
+848
+01:04:59,240 --> 01:05:04,650
+The retry feature now looks less important,
+and the old mistake returns.
+
+849
+01:05:04,650 --> 01:05:09,890
+Go back to the original sample
+and reduce the test retries to zero.
+
+850
+01:05:09,890 --> 01:05:13,250
+Notice how the dense reference also changes.
+
+851
+01:05:13,250 --> 01:05:18,179
+Calibration and live inputs have
+distinct jobs in this experiment.
+
+852
+01:05:20,320 --> 01:05:23,480
+Open Storage and choose the tiny matrix.
+
+853
+01:05:23,480 --> 01:05:27,230
+Sixteen dense positions
+occupy thirty two bytes.
+
+854
+01:05:27,230 --> 01:05:32,962
+Four surviving weights in our compressed
+row layout occupy forty four bytes
+
+855
+01:05:32,962 --> 01:05:38,560
+with their metadata. Raise the matrix size
+and compare several densities.
+
+856
+01:05:38,560 --> 01:05:44,740
+Use the optional Python example
+to reconstruct the empty row and verify the
+
+857
+01:05:44,740 --> 01:05:49,530
+offsets. The important question is how
+much information accompanies each
+
+858
+01:05:49,530 --> 01:05:51,384
+number that survives.
+
+859
+01:05:53,520 --> 01:05:57,730
+Open Timing.
+Set the eligible share to two percent,
+
+860
+01:05:57,730 --> 01:06:02,080
+the local speedup to two,
+and the extra overhead to zero.
+
+861
+01:06:02,080 --> 01:06:06,330
+That recreates the opening result
+of ninety nine milliseconds.
+
+862
+01:06:06,330 --> 01:06:09,037
+Raise the eligible share to sixty percent.
+
+863
+01:06:09,037 --> 01:06:14,394
+We've reached seventy milliseconds.
+How much additional work would bring us
+
+864
+01:06:14,394 --> 01:06:16,920
+all the way back to a hundred?
+
+865
+01:06:16,920 --> 01:06:20,907
+Try entering your prediction
+before looking at the answer.
+
+866
+01:06:24,320 --> 01:06:29,300
+Thirty milliseconds would consume all
+the saving in the second experiment.
+
+867
+01:06:29,300 --> 01:06:33,950
+But even with zero overhead,
+I'd hold our example candidate.
+
+868
+01:06:33,950 --> 01:06:39,440
+Its recall on reviewed parcels fell
+to seventy percent against an eighty
+
+869
+01:06:39,440 --> 01:06:44,490
+five percent requirement.
+I'd test a different pruning budget and
+
+870
+01:06:44,490 --> 01:06:48,860
+calibration mix, then check what
+the target machine actually executed.
+
+871
+01:06:48,860 --> 01:06:53,448
+We need a working inspection
+policy as well as a faster layer.
+
+872
+01:06:56,720 --> 01:07:02,410
+Here's my interview answer. Pruning
+removes selected connections or groups
+
+873
+01:07:02,410 --> 01:07:07,610
+from a model. Sparsity describes
+the empty positions we created or found.
+
+874
+01:07:07,610 --> 01:07:10,880
+To estimate the benefit,
+tell me the pattern,
+
+875
+01:07:10,880 --> 01:07:15,130
+the encoding and the operation
+the machine actually ran.
+
+876
+01:07:15,130 --> 01:07:20,870
+Then show me quality on representative
+examples and elapsed time for the
+
+877
+01:07:20,870 --> 01:07:26,168
+entire request. A picture full of zeros
+answers only part of the question.
+
+878
+01:07:28,320 --> 01:07:30,850
+Remember the truck with empty boxes?
+
+879
+01:07:30,850 --> 01:07:36,080
+The driver needed a shorter route
+and a map that made it easy to skip the
+
+880
+01:07:36,080 --> 01:07:39,410
+empty stops.
+Our network needed the same two things,
+
+881
+01:07:39,410 --> 01:07:43,240
+plus evidence that nobody
+missed an important delivery.
+
+882
+01:07:43,240 --> 01:07:47,315
+You can now challenge
+a compression claim with a pencil,
+
+883
+01:07:47,315 --> 01:07:49,380
+a tiny matrix and a stopwatch.
+
+884
+01:07:49,380 --> 01:07:54,420
+Next time you meet a smaller model,
+ask which of those checks it passed.
+
+885
+01:07:54,420 --> 01:07:57,169
+Thanks for learning with BackendRoadmap.

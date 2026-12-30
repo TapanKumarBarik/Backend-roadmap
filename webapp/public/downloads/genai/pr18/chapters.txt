@@ -1,0 +1,16 @@
+00:00:00 Half the weights, twice the speed?
+00:04:10 Follow one parcel through a layer
+00:08:26 Make a mask and count the zeros
+00:12:41 Magnitude pruning and its blind spot
+00:16:56 Wanda and the size of an input
+00:21:11 Remove a neuron without breaking the layer
+00:25:26 The two out of four rule
+00:29:39 Recover accuracy after pruning
+00:33:54 The lottery ticket experiment
+00:38:10 SparseGPT and local compensation
+00:42:25 Why a sparse file can be larger
+00:46:41 How hardware skips the work
+00:50:56 Why the stopwatch barely moves
+00:55:12 Which mistakes can you afford?
+00:59:27 Pruning plus quantization and distillation
+01:03:43 Three experiments and a verdict
