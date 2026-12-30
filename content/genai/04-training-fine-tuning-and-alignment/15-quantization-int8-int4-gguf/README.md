@@ -1,5 +1,7 @@
 # Module 15: Quantization: INT8, INT4 and GGUF
 
+**Episode 16** · [Quantization explained with FP32, FP16, INT8 and INT4](../../22-model-compression-and-on-device-inference/01-weight-quantisation-in-depth/README.md). Trace one weight, a missed decision and the memory cost of a chat.
+
 > **Difficulty**: Intermediate to Advanced | **Estimated Time**: 75m | **Hands-On**: Mandatory
 
 > [!TIP]

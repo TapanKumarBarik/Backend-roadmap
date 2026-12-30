@@ -5,7 +5,7 @@ import './agentWorkshop.css';
 
 const clock = seconds => formatClock(Math.floor(seconds));
 const sections = ['Chapters', 'Practice', 'Transcript', 'Resources'];
-function downloads(config) {
+function downloads(config, chapterCount) {
   return [
     [config.bundle, 'Complete workshop', config.bundleDescription ?? 'All nine checkpoints, the project, offline lab and study materials'],
     ['Python-project.zip', config.sourceTitle ?? 'Python project', config.sourceDescription],
@@ -14,7 +14,7 @@ function downloads(config) {
     ['Assignments.md', 'Assignments', config.assignmentDescription ?? 'Two independent projects, chapter drills and grading criteria'],
     ['Interview-questions.md', 'Interview questions', '18 prompts with sample answers'],
     ['transcript.md', 'Transcript', 'Full chapter-by-chapter text'],
-    ['chapters.txt', 'Chapter list', 'All 18 timestamps'],
+    ['chapters.txt', 'Chapter list', `All ${chapterCount} timestamps`],
     ['captions.srt', 'English subtitles', 'SRT for desktop players'],
     ['captions.vtt', 'Web captions', 'English WebVTT track']
   ];
@@ -143,7 +143,7 @@ export default function ProjectWorkshop({ config, chapters }) {
       </div>}
       {visited.Transcript && <div hidden={section !== 'Transcript'}><Transcript hint={config.hint} assets={assets} chapters={chapters} available={available} seek={seek} /></div>}
       {section === 'Resources' && <div className="agent-resources">
-        {downloads(config).map(([file, title, detail]) => <a key={file} href={assets + file} download>{title} ↓<small>{detail}</small></a>)}
+        {downloads(config, chapters.length).map(([file, title, detail]) => <a key={file} href={assets + file} download>{title} ↓<small>{detail}</small></a>)}
         <a href={reference.href} target="_blank" rel="noreferrer">{reference.label} ↗<small>{reference.detail}</small></a>
       </div>}
     </div>

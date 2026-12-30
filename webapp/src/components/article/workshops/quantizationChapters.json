@@ -1,0 +1,82 @@
+[
+  {
+    "title": "Can eight billion weights fit?",
+    "start": 0,
+    "exercise": "In Memory compare the four formats. Which raw payload alone equals the full 8 GB budget?"
+  },
+  {
+    "title": "What FP32 actually stores",
+    "start": 254.8,
+    "exercise": "Use Ruler at 0.73. Why can the decimal change even in FP32?"
+  },
+  {
+    "title": "FP16 and the missing increment",
+    "start": 509.6,
+    "exercise": "Compare the spacing just above one and two in FP16. What happens to repeated additions of 0.0004?"
+  },
+  {
+    "title": "Build an INT8 ruler",
+    "start": 764.0,
+    "exercise": "Set magnitude to 1.4 and weight to −0.16. Recover the INT8 code and signed error."
+  },
+  {
+    "title": "INT4 and the vanishing signal",
+    "start": 1019.0,
+    "exercise": "Select Tiny weight. Which grid still preserves a positive signal?"
+  },
+  {
+    "title": "Shift the grid with a zero point",
+    "start": 1273.8,
+    "exercise": "Select Clip. How would the result change on an unsigned grid covering zero to three?"
+  },
+  {
+    "title": "Outliers and group size",
+    "start": 1528.4,
+    "exercise": "Select Outlier. Explain why the same weight now uses a smaller code."
+  },
+  {
+    "title": "When rounding changes an answer",
+    "start": 1783.2,
+    "exercise": "In Ticket find the first missed review as failures rise from zero."
+  },
+  {
+    "title": "Calibration and clipping",
+    "start": 2037.8,
+    "exercise": "Compare Clip with Outlier. Which one shows clipping and which shows a wide step?"
+  },
+  {
+    "title": "After training or during training?",
+    "start": 2292.8,
+    "exercise": "At magnitude 1.4 compare 0.73 with 0.74. Why would a gradient through exact rounding stall?"
+  },
+  {
+    "title": "GPTQ and AWQ by example",
+    "start": 2547.6,
+    "exercise": "In Ticket identify the feature you would rescale to rescue the most score."
+  },
+  {
+    "title": "Activation outliers and SmoothQuant",
+    "start": 2802.8,
+    "exercise": "Use Ruler to compare the INT8 step for magnitude 5 and 0.5."
+  },
+  {
+    "title": "NF4 and QLoRA",
+    "start": 3058.0,
+    "exercise": "In Memory compare group sizes 32 and 128. What if the scales themselves were compressed?"
+  },
+  {
+    "title": "Where the other gigabytes went",
+    "start": 3313.0,
+    "exercise": "Compare Longer and Two chats in Memory. Which quantities stay the same?"
+  },
+  {
+    "title": "Smaller weights and actual speed",
+    "start": 3568.4,
+    "exercise": "Compare FP16 and INT4 bytes in Memory. Which timings are still unknown?"
+  },
+  {
+    "title": "Three experiments and a verdict",
+    "start": 3824.0,
+    "exercise": "Use all three experiments to explain whether you would release the four-bit model."
+  }
+]
