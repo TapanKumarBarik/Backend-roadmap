@@ -205512,6 +205512,547 @@
     }
    ]
   },
+  "genai-agents-18-build-an-ai-agent-from-scratch": {
+   "title": "GenAI Agents 18: Build one from scratch",
+   "topic": "genai",
+   "difficulty": "intermediate",
+   "module": "genai/10-ai-agents/18-build-an-ai-agent-from-scratch/README.md",
+   "description": "The Goa trip agent built file by file: the menu and the three missing facts, the controller that refuses illegal actions, validation, tools, a swappable planner, memory across turns, a review step, the API statuses, and what a mutation test reveals.",
+   "questions": [
+    {
+     "id": "q1",
+     "type": "single",
+     "text": "In the Goa trip agent, which three facts are missing when a request starts?",
+     "options": [
+      {
+       "id": "a",
+       "text": "The rate, the total and the terms"
+      },
+      {
+       "id": "b",
+       "text": "The hotel, the nights and the budget"
+      },
+      {
+       "id": "c",
+       "text": "The pickup fee, the tax and the deposit"
+      },
+      {
+       "id": "d",
+       "text": "The trace, the status and the receipt"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Search fills the rate, quote fills the total and policy fills the terms. The hotel, nights and budget are the validated input, and the status and trace are outputs."
+    },
+    {
+     "id": "q2",
+     "type": "single",
+     "text": "Why does the loop in plan run at most four iterations?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Four is the number of hotels and documents in the fixtures, so the loop visits each once"
+      },
+      {
+       "id": "b",
+       "text": "The local model server drops any request that needs more than four decisions"
+      },
+      {
+       "id": "c",
+       "text": "Python limits a for loop over range to four passes when it holds a dictionary of facts"
+      },
+      {
+       "id": "d",
+       "text": "Three information actions fill the three facts, then comes finish"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "Every legal information action fills exactly one of the three missing facts, so after at most three successes the menu is finish alone. The range(4) bound plus the final RuntimeError turns that into a hard limit."
+    },
+    {
+     "id": "q3",
+     "type": "single",
+     "text": "A planner returns finish before any fact exists. What happens?",
+     "options": [
+      {
+       "id": "a",
+       "text": "plan returns a draft with an empty facts dictionary"
+      },
+      {
+       "id": "b",
+       "text": "plan raises ValueError with the text invalid choice"
+      },
+      {
+       "id": "c",
+       "text": "plan quotes the default rate and then finishes"
+      },
+      {
+       "id": "d",
+       "text": "plan waits for the next menu and ignores the name"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "The controller tests the returned name against the menu it built, and finish is not on the menu while facts are missing, so it raises before any tool runs."
+    },
+    {
+     "id": "q4",
+     "type": "single",
+     "text": "A chooser appends finish to the options list it received and returns finish. Why is it still refused?",
+     "options": [
+      {
+       "id": "a",
+       "text": "plan rebuilds the menu after the chooser returns and finds finish missing from the facts"
+      },
+      {
+       "id": "b",
+       "text": "plan hands the chooser a copy and tests membership against its own original list"
+      },
+      {
+       "id": "c",
+       "text": "The chooser is not allowed to write to a list in Python at all"
+      },
+      {
+       "id": "d",
+       "text": "finish can only be returned by the rules function and by no other chooser"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "The chooser edits a copy, so the controller's own list never contains finish and the membership check still fails."
+    },
+    {
+     "id": "q5",
+     "type": "single",
+     "text": "Why does Trip(nights=True) raise ValueError?",
+     "options": [
+      {
+       "id": "a",
+       "text": "True converts to 1 night, which is below the minimum number of nights allowed"
+      },
+      {
+       "id": "b",
+       "text": "Booleans cannot be stored in a frozen dataclass field of type int"
+      },
+      {
+       "id": "c",
+       "text": "The budget check runs first and rejects the whole call as invalid"
+      },
+      {
+       "id": "d",
+       "text": "The check compares the type with int, and bool is a subclass of int but not int"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "In Python bool is a subclass of int, so an isinstance check would accept it. The project uses type(self.nights) is not int, which refuses it."
+    },
+    {
+     "id": "q6",
+     "type": "single",
+     "text": "The facts hold only a rate. Which actions does menu offer?",
+     "options": [
+      {
+       "id": "a",
+       "text": "quote and policy"
+      },
+      {
+       "id": "b",
+       "text": "search and policy"
+      },
+      {
+       "id": "c",
+       "text": "quote only"
+      },
+      {
+       "id": "d",
+       "text": "finish"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "With a rate present the first branch is skipped and the elif offers quote, and terms are still missing so policy is also offered."
+    },
+    {
+     "id": "q7",
+     "type": "single",
+     "text": "What does plan do when a tool returns None?",
+     "options": [
+      {
+       "id": "a",
+       "text": "It stores None under the key and continues with the next menu"
+      },
+      {
+       "id": "b",
+       "text": "It stores zero and lets the status be over"
+      },
+      {
+       "id": "c",
+       "text": "It raises ValueError, missing evidence, before it stores"
+      },
+      {
+       "id": "d",
+       "text": "It retries the tool until a value comes back"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "A stored None would make the key exist, so the menu would treat the evidence as complete. The guard raises first."
+    },
+    {
+     "id": "q8",
+     "type": "single",
+     "text": "policy for Palm with the query free breakfast returns P2. Why not P1?",
+     "options": [
+      {
+       "id": "a",
+       "text": "P2 is newer than P1 and the function prefers the fresher document"
+      },
+      {
+       "id": "b",
+       "text": "P1 is excluded because it belongs to the other hotel in the fixtures"
+      },
+      {
+       "id": "c",
+       "text": "The word free is ignored as a stop word before the documents are scored"
+      },
+      {
+       "id": "d",
+       "text": "Each shares one word, and the tie is broken by reference so P2 wins"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "P1 shares free and P2 shares breakfast, one word each. max over the tuples (score, ref, body) ranks equal scores by reference, which says nothing about relevance or freshness."
+    },
+    {
+     "id": "q9",
+     "type": "single",
+     "text": "policy for Palm with the query cancellation returns None. Why?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Palm has no document about cancelling"
+      },
+      {
+       "id": "b",
+       "text": "The matcher compares whole words, so cancellation is not cancel"
+      },
+      {
+       "id": "c",
+       "text": "The query is longer than the 48 hours of the policy"
+      },
+      {
+       "id": "d",
+       "text": "Stemming removes the end of the query and leaves nothing"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "The words function splits text into whole words with a regular expression and does no stemming, so the vocabulary mismatch finds nothing."
+    },
+    {
+     "id": "q10",
+     "type": "single",
+     "text": "Palm for three nights with the pickup billed once costs how much, and what is the status at a budget of 5,000?",
+     "options": [
+      {
+       "id": "a",
+       "text": "6,600 and over by 1,600"
+      },
+      {
+       "id": "b",
+       "text": "7,800 and over by 2,800"
+      },
+      {
+       "id": "c",
+       "text": "7,200 and over by 2,200"
+      },
+      {
+       "id": "d",
+       "text": "5,000 and draft"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "3 times 2,200 is 6,600, plus 600 once is 7,200, which is 2,200 above the budget."
+    },
+    {
+     "id": "q11",
+     "type": "single",
+     "text": "Why does Session discard the computed facts between turns?",
+     "options": [
+      {
+       "id": "a",
+       "text": "The old total belongs to old nights and the menu would offer finish"
+      },
+      {
+       "id": "b",
+       "text": "Facts are too large to keep in a Python object between two turns"
+      },
+      {
+       "id": "c",
+       "text": "The history list can only hold trips, never dictionaries of facts"
+      },
+      {
+       "id": "d",
+       "text": "The API route would otherwise return the same facts to the client twice"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "A fact has a scope. Reusing a total of 5,000 for three nights would make the agent call 5,000 a draft when the fresh run says 7,200 and over."
+    },
+    {
+     "id": "q12",
+     "type": "single",
+     "text": "After a valid turn, Session.turn(nights=0) is called. What is true afterwards?",
+     "options": [
+      {
+       "id": "a",
+       "text": "The trip is stored with zero nights and the plan fails later"
+      },
+      {
+       "id": "b",
+       "text": "The ValueError is raised and the stored trip keeps its previous nights"
+      },
+      {
+       "id": "c",
+       "text": "The history gets a new entry marked over"
+      },
+      {
+       "id": "d",
+       "text": "The session resets to the default trip"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "replace builds a candidate and Trip validates it, so the error comes before the assignment. The test checks that the last accepted nights remain."
+    },
+    {
+     "id": "q13",
+     "type": "single",
+     "text": "After the rate for Palm falls to 2,100 between the review and the confirmation, what does Review.confirm return for the exact word YES?",
+     "options": [
+      {
+       "id": "a",
+       "text": "review again"
+      },
+      {
+       "id": "b",
+       "text": "A receipt at the lower price"
+      },
+      {
+       "id": "c",
+       "text": "no action"
+      },
+      {
+       "id": "d",
+       "text": "The old receipt"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "The review recomputes the plan and compares the whole result with the pending one. A lower price is still a different offer, so it asks for another review."
+    },
+    {
+     "id": "q14",
+     "type": "single",
+     "text": "A valid request for Palm, 2 nights and a budget of 4,999 reaches the API. What does it return?",
+     "options": [
+      {
+       "id": "a",
+       "text": "HTTP 422 because the budget is below the total"
+      },
+      {
+       "id": "b",
+       "text": "HTTP 503 because no plan can be made"
+      },
+      {
+       "id": "c",
+       "text": "HTTP 200 with status over"
+      },
+      {
+       "id": "d",
+       "text": "HTTP 200 with status draft"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "An unaffordable trip is an answer, not an error. The total is 5,000 and the status is over."
+    },
+    {
+     "id": "q15",
+     "type": "truefalse",
+     "text": "A request whose nights field is the string 2 gets a 422 from the API, because the request model is strict and does not coerce it.",
+     "options": [
+      {
+       "id": "true",
+       "text": "True"
+      },
+      {
+       "id": "false",
+       "text": "False"
+      }
+     ],
+     "answer": [
+      "true"
+     ],
+     "explanation": "The model is configured with strict=True, so the string is refused with an int_type error and the route function is not called."
+    },
+    {
+     "id": "q16",
+     "type": "single",
+     "text": "With PLANNER=local and no model server listening, what does POST /plan return?",
+     "options": [
+      {
+       "id": "a",
+       "text": "503 plan unavailable, since the OSError is caught around plan"
+      },
+      {
+       "id": "b",
+       "text": "HTTP 422 with a list of field errors for the request body"
+      },
+      {
+       "id": "c",
+       "text": "HTTP 200 with the answer of the rules planner instead"
+      },
+      {
+       "id": "d",
+       "text": "HTTP 500 with a Python traceback in the response body"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "urlopen raises URLError, which is an OSError, and main.py maps OSError, ValueError, RuntimeError, KeyError and TypeError from plan to 503."
+    },
+    {
+     "id": "q17",
+     "type": "single",
+     "text": "Which part of the planner path was not run for this lesson, and what was used instead?",
+     "options": [
+      {
+       "id": "a",
+       "text": "The FastAPI route was never run, and the unit tests drove it instead"
+      },
+      {
+       "id": "b",
+       "text": "The rules planner was never run, and a local model replaced it"
+      },
+      {
+       "id": "c",
+       "text": "The Ollama model, replaced by a scripted stand-in endpoint"
+      },
+      {
+       "id": "d",
+       "text": "Nothing was skipped, and a hosted model was used through a key"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "Ollama was not installed, so the lesson labels the model path as not run and uses a scripted http.server stand-in that is not a model."
+    },
+    {
+     "id": "q18",
+     "type": "single",
+     "text": "Mutant M6 stores None as evidence and no test fails. What does that show?",
+     "options": [
+      {
+       "id": "a",
+       "text": "The guard is unnecessary because Trip already rejects bad input"
+      },
+      {
+       "id": "b",
+       "text": "No test exercises the missing evidence guard"
+      },
+      {
+       "id": "c",
+       "text": "The unit tests are complete for the whole controller"
+      },
+      {
+       "id": "d",
+       "text": "The mutant could not be applied to the source file"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Surviving a mutant means no test depends on the changed behaviour. The lab adds a test that patches policy to return None and expects missing evidence."
+    },
+    {
+     "id": "q19",
+     "type": "single",
+     "text": "What is the effect of the skip_forced wrapper on a search-first run against the stand-in?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Requests fall from 4 to 0 because the rules planner answers every decision"
+      },
+      {
+       "id": "b",
+       "text": "Requests rise from 4 to 8 because each decision is checked twice by Python"
+      },
+      {
+       "id": "c",
+       "text": "The facts change because the model is no longer consulted at all"
+      },
+      {
+       "id": "d",
+       "text": "Requests fall from 4 to 2 because single-entry menus need no chooser"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "In that route two of the four menus have one entry (policy, then finish). The wrapper answers them in Python, so only two requests are made."
+    },
+    {
+     "id": "q20",
+     "type": "single",
+     "text": "Which cancellation notice separates the rule that counts equality from the rule that does not, for a 48 hour cutoff?",
+     "options": [
+      {
+       "id": "a",
+       "text": "47 hours"
+      },
+      {
+       "id": "b",
+       "text": "49 hours"
+      },
+      {
+       "id": "c",
+       "text": "48 hours"
+      },
+      {
+       "id": "d",
+       "text": "72 hours"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "47 fails under both rules and 49 and 72 pass under both. Only exactly 48 passes with greater-or-equal and fails with strictly greater."
+    }
+   ]
+  },
   "genai-embeddings-00-what-an-embedding-is": {
    "title": "GenAI Embeddings 00: What an embedding is",
    "topic": "genai",
