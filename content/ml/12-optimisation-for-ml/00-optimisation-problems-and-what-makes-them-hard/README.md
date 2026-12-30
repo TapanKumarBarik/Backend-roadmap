@@ -8,7 +8,7 @@
 > 2. **Global vs. local optimality separates tractable from NP-hard problems.** When $f$ is convex over a convex feasible set, every local minimum is global; when non-convex, gradient descent can stall in suboptimal basins or saddle points.
 > 3. **Ill-conditioning—not dimension alone—slows first-order training.** A high condition number $\kappa = \lambda_{\max}/\lambda_{\min}$ stretches level sets into narrow valleys where gradients point across the canyon rather than toward the minimum.
 > 4. **Non-smoothness breaks naive gradient updates.** Objectives with $\ell_1$ penalties or ReLU kinks lack classical gradients at corners, requiring subgradients, proximal operators, or smooth surrogates.
-> 5. **Where an ML problem sits dictates the solver.** Linear regression is unconstrained and strongly convex; SVMs are convex quadratic programmes; deep nets are high-dimensional, non-convex, and stochastic.
+> 5. **Where an ML problem sits dictates the solver.** Linear regression is unconstrained and convex, and strongly convex when $X^T X$ is positive definite (the columns of $X$ are linearly independent); SVMs are convex quadratic programmes; deep nets are high-dimensional, non-convex, and stochastic.
 
 ## Roadmap
 
@@ -96,12 +96,72 @@ The Hessian is $H = \text{diag}(1, 100)$, so $\lambda_{\min} = 1$, $\lambda_{\ma
 
 | ML Problem | Objective $f(\theta)$ | Constraints $\mathcal{C}$ | Convex? | Smooth? | Typical Hardness |
 |---|---|---|---|---|---|
-| Ordinary Least Squares | $\frac{1}{2}\|X\theta - y\|_2^2$ | Unconstrained ($\mathbb{R}^d$) | Yes | Yes | Ill-conditioned when $X^T X$ is near-singular |
+| Ordinary Least Squares | $\frac{1}{2}\|X\theta - y\|_2^2$ | Unconstrained ($\mathbb{R}^d$) | Yes (strongly only if $X^T X \succ 0$) | Yes | Ill-conditioned when $X^T X$ is near-singular |
 | Ridge Regression | $\frac{1}{2}\|X\theta - y\|_2^2 + \frac{\lambda}{2}\|\theta\|_2^2$ | Unconstrained ($\mathbb{R}^d$) | Strongly | Yes | Well-conditioned for large $\lambda$ |
 | Lasso Regression | $\frac{1}{2}\|X\theta - y\|_2^2 + \lambda\|\theta\|_1$ | Unconstrained ($\mathbb{R}^d$) | Yes | No | Non-smooth corners at $\theta_j = 0$ |
 | Logistic Regression | $\sum_i \log(1 + e^{-y_i x_i^T\theta})$ | Unconstrained ($\mathbb{R}^d$) | Yes | Yes | Flat tails if classes are linearly separable |
-| Hard-Margin SVM (Primal) | $\frac{1}{2}\|w\|_2^2$ | $y_i(w^T x_i + b) \ge 1$ | Strongly | Yes | $N$ linear inequality constraints |
+| Hard-Margin SVM (Primal) | $\frac{1}{2}\|w\|_2^2$ | $y_i(w^T x_i + b) \ge 1$ | Yes (strongly in $w$, not in $b$) | Yes | $N$ linear inequality constraints |
 | Deep Neural Network | $\frac{1}{N}\sum_i \ell(f_\theta(x_i), y_i)$ | Unconstrained ($\mathbb{R}^d$) | No | Piece-wise | Saddle points, symmetries, stochastic noise |
+
+### 1.5 Worked Example: Convex Is Not the Same as Strongly Convex
+
+The Hessian of the least-squares objective $\frac{1}{2}\|X\theta - y\|_2^2$ is $X^T X$. This matrix is always positive semi-definite, so OLS is always **convex**. It is **strongly convex** (smallest eigenvalue $\mu > 0$) only when $X^T X$ is positive definite, that is, when $X$ has full column rank. If one feature is a copy of another, or a linear combination of others, then $\mu = 0$: the objective is convex but not strongly convex, and the minimiser is **not unique**. Adding the ridge term $\frac{\lambda}{2}\|\theta\|_2^2$ adds $\lambda I$ to the Hessian, which makes $\mu \ge \lambda$ and the minimiser unique.
+
+The program below builds this with four data points and a duplicated column (pure Python, nothing to install):
+
+```python
+import math
+
+x = [1.0, 2.0, 3.0, 4.0]
+y = [2.1, 3.9, 6.2, 7.8]
+
+def eig2(a, b, c):
+    """Eigenvalues of the symmetric matrix [[a, b], [b, c]]."""
+    mid, rad = (a + c) / 2.0, math.sqrt(((a - c) / 2.0) ** 2 + b * b)
+    return mid - rad, mid + rad
+
+def loss(t1, t2, cols, lam=0.0):
+    return 0.5 * sum((t1 * c1 + t2 * c2 - yy) ** 2 for c1, c2, yy in zip(*cols, y)) + 0.5 * lam * (t1 * t1 + t2 * t2)
+
+def gram(c1, c2):
+    return (sum(u * u for u in c1), sum(u * v for u, v in zip(c1, c2)), sum(v * v for v in c2))
+
+# Two features: x and an exact copy of x (a redundant column)
+a, b, c = gram(x, x)
+lo, hi = eig2(a, b, c)
+print(f"duplicated column: X^T X = [[{a:.0f}, {b:.0f}], [{b:.0f}, {c:.0f}]], eigenvalues {lo:.4f} and {hi:.4f}")
+
+# Hessian of the loss is X^T X, so mu = 0: convex but not strongly convex.
+# Every theta with theta1 + theta2 = s* has the same (minimal) loss, s* = sum(x*y) / sum(x*x)
+s = sum(u * v for u, v in zip(x, y)) / a
+for t1 in (s, 0.0, 5.0 * s, -3.0):
+    t2 = s - t1
+    print(f"  theta=({t1:+.4f}, {t2:+.4f})  theta1+theta2={t1 + t2:.4f}  loss={loss(t1, t2, (x, x)):.6f}")
+
+# Ridge adds lambda * I to the Hessian, so the smallest eigenvalue becomes lambda
+lam = 0.1
+print(f"ridge lambda={lam}: eigenvalues {lo + lam:.4f} and {hi + lam:.4f} -> strongly convex, unique minimiser")
+
+# Independent features: x and x**2 have full column rank
+x2 = [u * u for u in x]
+a, b, c = gram(x, x2)
+lo, hi = eig2(a, b, c)
+print(f"independent columns: eigenvalues {lo:.4f} and {hi:.4f}, kappa = {hi / lo:.1f}")
+```
+
+Output (Python 3.12):
+
+```text
+duplicated column: X^T X = [[30, 30], [30, 30]], eigenvalues 0.0000 and 60.0000
+  theta=(+1.9900, +0.0000)  theta1+theta2=1.9900  loss=0.048500
+  theta=(+0.0000, +1.9900)  theta1+theta2=1.9900  loss=0.048500
+  theta=(+9.9500, -7.9600)  theta1+theta2=1.9900  loss=0.048500
+  theta=(-3.0000, +4.9900)  theta1+theta2=1.9900  loss=0.048500
+ridge lambda=0.1: eigenvalues 0.1000 and 60.1000 -> strongly convex, unique minimiser
+independent columns: eigenvalues 1.6214 and 382.3786, kappa = 235.8
+```
+
+Every $\theta$ on the line $\theta_1 + \theta_2 = 1.99$ gives the same minimal loss, so there is a whole line of minimisers rather than one. The Hessian eigenvalues $0$ and $60$ mean $\kappa = \infty$; with two nearly (but not exactly) duplicated columns, $\mu$ is tiny and positive, which is the ill-conditioned case from the start of this lesson.
 
 ---
 
