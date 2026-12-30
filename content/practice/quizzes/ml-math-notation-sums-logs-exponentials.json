@@ -1,0 +1,215 @@
+{
+  "title": "Notation, sums, logs and exponentials",
+  "topic": "ml",
+  "difficulty": "beginner",
+  "module": "ml/02-math-for-machine-learning/00-before-you-start-notation-sums-logs-and-exponentials/README.md",
+  "description": "Reading maths as code: subscripts and the 1-based against 0-based trap, the sum and product signs as loops and NumPy lines, exponentials, the product rule of logarithms, log-likelihood, and why a long product of probabilities is replaced by a sum of logs.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "A formula uses x_3, the third number of a list. Which Python expression is that number, if x is a list?",
+      "options": [
+        { "id": "a", "text": "x[3]" },
+        { "id": "b", "text": "x[2]" },
+        { "id": "c", "text": "x(3)" },
+        { "id": "d", "text": "x[-3]" }
+      ],
+      "answer": ["b"],
+      "explanation": "Maths counts positions from 1 and Python counts from 0, so x_3 is x[2]. (a) x[3] is the fourth number, x_4, and on a list of three numbers it raises IndexError. (c) x(3) calls x as if it were a function. (d) x[-3] counts from the end: for a list of exactly three numbers it happens to be the first number, x_1, which is neither the third nor a general rule."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What is the value of the sum of 2i for i = 1 to 4?",
+      "options": [
+        { "id": "a", "text": "10" },
+        { "id": "b", "text": "20" },
+        { "id": "c", "text": "24" },
+        { "id": "d", "text": "8" }
+      ],
+      "answer": ["b"],
+      "explanation": "2 + 4 + 6 + 8 = 20. (a) 10 is the sum of i alone, 1 + 2 + 3 + 4, with the factor 2 forgotten. (c) 24 is the product of i, 1 x 2 x 3 x 4, which is the product sign and not the sum sign. (d) 8 is only the last term."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Which line of Python is the sum of x_i for i = 1 to n, where x is a list of n numbers?",
+      "options": [
+        { "id": "a", "text": "sum(x[1:])" },
+        { "id": "b", "text": "sum(x)" },
+        { "id": "c", "text": "sum(x[:n - 1])" },
+        { "id": "d", "text": "max(x)" }
+      ],
+      "answer": ["b"],
+      "explanation": "sum(x) adds every element, positions 0 to n - 1 in Python, which are x_1 to x_n in the formula. (a) skips the first element and (c) skips the last, the two usual off-by-one errors. (d) is the maximum, the symbol max, not the sum."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What does math.log(100) return?",
+      "options": [
+        { "id": "a", "text": "About 4.6052, the natural logarithm" },
+        { "id": "b", "text": "2.0, the base-10 logarithm" },
+        { "id": "c", "text": "About 6.6439, the base-2 logarithm" },
+        { "id": "d", "text": "It raises an error unless a base is given" }
+      ],
+      "answer": ["a"],
+      "explanation": "With one argument math.log is the natural logarithm (base e), and so is np.log: ln 100 = 4.6052. (b) is math.log10(100) and (c) is math.log2(100), which have their own names. (d) is wrong because the base is optional and defaults to e."
+    },
+    {
+      "id": "q5",
+      "type": "multiple",
+      "text": "Which of these are true for positive numbers a and b? Select all that apply.",
+      "options": [
+        { "id": "a", "text": "ln(a b) = ln a + ln b" },
+        { "id": "b", "text": "ln(a / b) = ln a - ln b" },
+        { "id": "c", "text": "ln(a + b) = ln a + ln b" },
+        { "id": "d", "text": "ln(a^3) = 3 ln a" }
+      ],
+      "answer": ["a", "b", "d"],
+      "explanation": "The log turns a product into a sum, a quotient into a difference and a power into a multiple: (a), (b) and (d). (c) is the common mistake: the log of a sum has no such rule. Check with a = b = 1: ln 2 = 0.693, while ln 1 + ln 1 = 0."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "A model gave three observed outcomes the probabilities 0.9, 0.8 and 0.5, and the outcomes are independent. What is the likelihood of all three together?",
+      "options": [
+        { "id": "a", "text": "0.36" },
+        { "id": "b", "text": "2.2" },
+        { "id": "c", "text": "0.4" },
+        { "id": "d", "text": "0.72" }
+      ],
+      "answer": ["a"],
+      "explanation": "Independent events multiply: 0.9 x 0.8 x 0.5 = 0.36. (b) 2.2 is the sum, 0.9 + 0.8 + 0.5, which is not a probability because it exceeds 1. (c) 0.4 is 0.8 x 0.5, with the first factor forgotten. (d) 0.72 is 0.9 x 0.8 with the third factor forgotten."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "In the program of the lesson, the product of 1,100 probabilities of 0.5 is stored in a Python float. What is it?",
+      "options": [
+        { "id": "a", "text": "About 1e-331, a very small number" },
+        { "id": "b", "text": "Exactly 0.0, because it is below the smallest positive float" },
+        { "id": "c", "text": "-762.46" },
+        { "id": "d", "text": "A random-looking number, because floats cannot be that small" }
+      ],
+      "answer": ["b"],
+      "explanation": "0.5 to the power 1100 is about 1e-331, below the smallest positive float (about 4.9e-324), so the running product becomes exactly 0.0. (a) is the true value of the product but the float cannot hold it. (c) is the natural log of the product, which is what you keep instead of the product. (d) is wrong: underflow gives 0.0, not noise."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What is the position (0-based, as Python numbers it) of the arg max of the list [0.2, 0.7, 0.1]?",
+      "options": [
+        { "id": "a", "text": "0.7" },
+        { "id": "b", "text": "1" },
+        { "id": "c", "text": "2" },
+        { "id": "d", "text": "0" }
+      ],
+      "answer": ["b"],
+      "explanation": "Arg max is where the biggest value sits, not the value itself. The biggest is 0.7, at position 1 (the second item). (a) 0.7 is the max, not the arg max. (c) and (d) are the positions of 0.1 and 0.2."
+    },
+    {
+      "id": "q9",
+      "type": "truefalse",
+      "text": "The value of p that maximises the likelihood of the data is the same value that maximises its log-likelihood.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "The log is a strictly increasing function: a bigger likelihood always has a bigger log, so the winner does not change. In the lesson's coin example both peak at p = 0.7 for 7 heads in 10 flips. What changes is the scale, and with it the numerical behaviour: the log-likelihood does not underflow."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Which expression equals e^(a + b)?",
+      "options": [
+        { "id": "a", "text": "e^a + e^b" },
+        { "id": "b", "text": "e^a x e^b" },
+        { "id": "c", "text": "a x e^b" },
+        { "id": "d", "text": "e^(a x b)" }
+      ],
+      "answer": ["b"],
+      "explanation": "A sum in the exponent is a product outside: e^(a+b) = e^a e^b (the lesson checks e^5 = 148.41 as e^2 x e^3). (a) turns the sum into a sum, which is wrong. (c) has no exponent on a. (d) multiplies the exponents, which is the rule for (e^a)^b."
+    },
+    {
+      "id": "q11",
+      "type": "multiple",
+      "text": "Which statements about the function e^x are true? Select all that apply.",
+      "options": [
+        { "id": "a", "text": "It is positive for every x, including negative x" },
+        { "id": "b", "text": "Adding 1 to x multiplies the result by about 2.718" },
+        { "id": "c", "text": "e^0 = 0" },
+        { "id": "d", "text": "e^(-10) is a negative number" }
+      ],
+      "answer": ["a", "b"],
+      "explanation": "(a) and (b) are true: e^(-10) = 0.000045 is tiny and positive, and each step of 1 multiplies by e. (c) is false: e^0 = 1, the same as any number to the power 0. (d) is false for the same reason as (a): the exponential never goes negative, which is why it can turn a score into a weight for a probability."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "A NumPy array A has shape (2, 3). What is the shape of A.sum(axis=0)?",
+      "options": [
+        { "id": "a", "text": "(2,)" },
+        { "id": "b", "text": "(3,)" },
+        { "id": "c", "text": "(2, 3)" },
+        { "id": "d", "text": "() , a single number" }
+      ],
+      "answer": ["b"],
+      "explanation": "A sum removes the axis it runs over. Summing over axis 0 (down the rows) leaves one total per column: shape (3,). (a) is the shape of A.sum(axis=1), one total per row. (c) would mean nothing was summed. (d) is A.sum() with no axis."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "x = np.array([3.0, 5.0, 4.0, 8.0]). What does x.var() return by default?",
+      "options": [
+        { "id": "a", "text": "3.5, dividing the squared distances by n" },
+        { "id": "b", "text": "4.6667, dividing the squared distances by n - 1" },
+        { "id": "c", "text": "1.8708, the standard deviation" },
+        { "id": "d", "text": "14, the sum of the squared distances" }
+      ],
+      "answer": ["a"],
+      "explanation": "NumPy's var divides by n by default (ddof=0): the squared distances 4, 0, 1, 9 add to 14 and 14 / 4 = 3.5. (b) is the sample variance, available as x.var(ddof=1). (c) is the square root, x.std(). (d) is the sum before dividing."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What happens when you run math.log(0) in Python?",
+      "options": [
+        { "id": "a", "text": "It returns 0.0" },
+        { "id": "b", "text": "It returns -1" },
+        { "id": "c", "text": "It raises ValueError: math domain error" },
+        { "id": "d", "text": "It returns -inf" }
+      ],
+      "answer": ["c"],
+      "explanation": "The log of 0 does not exist, and the math module raises ValueError. (d) is what NumPy does instead: np.log(0) returns -inf and gives a warning. (a) confuses it with ln 1 = 0. (b) is not any logarithm."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "A model gives each of the 3,000 words of a document the probability 0.0001. How do you compare this document's probability with another's?",
+      "options": [
+        { "id": "a", "text": "Multiply the 3,000 probabilities and compare the products" },
+        { "id": "b", "text": "Add the natural logs of the probabilities: 3,000 x ln(0.0001) = -27,631.02" },
+        { "id": "c", "text": "Add the probabilities: 3,000 x 0.0001 = 0.3" },
+        { "id": "d", "text": "Take the largest probability only" }
+      ],
+      "answer": ["b"],
+      "explanation": "The product is 10 to the power -12,000, far below the smallest positive float, so (a) gives 0.0 for every long document and the comparison is lost. The sum of the logs, -27,631.02, is an ordinary number and keeps the order. (c) adds probabilities that should be multiplied. (d) throws away the other 2,999 words."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Why does the math module provide log1p(x) as well as log(x)?",
+      "options": [
+        { "id": "a", "text": "log1p is faster for every x" },
+        { "id": "b", "text": "log1p computes ln(1 + x) accurately for tiny x, where 1 + x is rounded and the digits of x are lost" },
+        { "id": "c", "text": "log1p returns the base-10 logarithm of 1 + x" },
+        { "id": "d", "text": "log(x) fails for numbers close to 1" }
+      ],
+      "answer": ["b"],
+      "explanation": "For x = 1e-16, 1 + x rounds to exactly 1, so math.log(1 + x) is 0.0 while math.log1p(x) is 1e-16; at 1e-12 the naive answer is off by 8.9e-5 in relative terms. (a) is not the reason. (c) is wrong: it is the natural log. (d) is false: math.log works near 1; the loss comes from forming 1 + x first."
+    }
+  ]
+}
