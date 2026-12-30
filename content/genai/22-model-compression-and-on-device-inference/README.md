@@ -2,14 +2,14 @@
 
 Making models smaller and cheaper to run: quantisation in depth, pruning, distillation, and running models on a laptop, a phone or in the browser.
 
-Track 22 of [GenAI Engineering](../README.md). Every lesson below has its page; the notes, diagrams, code you can run and practice questions are being written one lesson at a time, and each lesson is marked *Soon* until then.
+Track 22 of [GenAI Engineering](../README.md). Start with the video and interactive experiments in lesson 01.
 
 ## Lessons
 
 | # | Lesson | Status |
 |---|--------|--------|
 | 00 | [Where Compression Pays Off](00-where-compression-pays-off/README.md) | *Soon* |
-| 01 | [Weight Quantisation in Depth](01-weight-quantisation-in-depth/README.md) | *Soon* |
+| 01 | [Weight Quantisation in Depth](01-weight-quantisation-in-depth/README.md) | Video, lab and guide |
 | 02 | [KV Cache and Activation Quantisation](02-kv-cache-and-activation-quantisation/README.md) | *Soon* |
 | 03 | [Pruning and Sparsity](03-pruning-and-sparsity/README.md) | *Soon* |
 | 04 | [Distillation for Smaller Serving Models](04-distillation-for-smaller-serving-models/README.md) | *Soon* |

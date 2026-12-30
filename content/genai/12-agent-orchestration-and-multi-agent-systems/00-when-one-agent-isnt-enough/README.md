@@ -270,6 +270,8 @@ The first table: the closed form and the simulation agree to about 0.001, which 
 
 The third table is the escape hatch, and it is also an assumption. A check that catches a failed stage with probability v and allows one retry lifts a stage from 0.92 to 0.9568 (v = 0.5) or 0.9862 (v = 0.9), and the five-stage chain from 0.537 to 0.653 and 0.760. That is exactly why verification is a design element, but the model in the table assumes the check is **independent** of the error it is checking. The MAST study discussed in section 6 found that many verifiers in real systems do shallow checks (code that compiles, a TODO scan), so a v of 0.9 has to be earned by a check that runs the work, not assumed.
 
+<!-- play: genai-ma-chain -->
+
 ### Program 3: does a small real model choose worse with more tools in the prompt?
 
 One of the four reasons to split is that a single agent holding many tools chooses worse. The claim is checkable, and it is checkable on a model you can run. The program defines 40 made-up support tools (several overlapping on purpose: an invoice and a billing statement, a refund and a credit memo, a return label and a return status), 12 requests with a known right tool, and for each request offers the model 4, 12 or 40 tools (the right one is always among them, in a shuffled position). The model is **a real local model, Qwen2.5-1.5B-Instruct, on the CPU of this machine, greedy decoding, one run per cell**. A 1.5-billion-parameter model fails in ways a frontier model does not and the reverse, so this is a measurement of this model on this small test, not a law about agents. It needs `torch` and `transformers`, so it is a plain block, not one for the Run button.

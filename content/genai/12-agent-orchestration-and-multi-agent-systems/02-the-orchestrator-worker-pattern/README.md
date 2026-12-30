@@ -142,6 +142,8 @@ Read down the first timing column: 1,231 ms with one in flight (this is the seri
 
 The results column prints `16/14`: all 16 came back when waiting for all, 14 under the quorum. In a real system the two missing sections are the price of the 350 ms you saved, and the code has to tell the user.
 
+<!-- play: genai-ma-waves -->
+
 ### Program 2: unbounded fan-out against a rate-limited provider
 
 The stand-in provider is an object in this process: it answers a 429 at once when more than 4 requests are in flight, and otherwise answers after 40 ms. It follows the common behaviour of a rate-limited API (a refusal status when you exceed the limit), not the rules of any real provider. Four client policies run the same fan-out of 4, 8, 16 and 32 workers: fire everything with no retry, fire everything and retry every failure at once (up to six times), fire everything and retry after a random wait that doubles each time ("backoff with jitter"), and hold a semaphore of 4 so that no more than 4 are ever in flight.

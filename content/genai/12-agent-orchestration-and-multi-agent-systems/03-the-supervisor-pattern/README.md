@@ -368,6 +368,8 @@ The naive graph made 25 node runs, 13 of them supervisor decisions, 6 billing an
 
 Two points about the guard. It compares **the input**, not just the worker: asking billing twice is fine if the question changed, and the hash of the pair is what makes "changed" precise. And the action on a trip is a choice: escalate to a human, return a partial result with the open question stated, or switch to a different worker. Stopping is the minimum.
 
+<!-- play: genai-ma-pingpong -->
+
 ### Program 4: a small real model as the supervisor's routing step
 
 The decision a supervisor makes is a classification: given the conversation so far, who is next, or is it finished? This program measures that with two **real local models**, Qwen2.5-0.5B-Instruct and Qwen2.5-1.5B-Instruct. For each of 4 made-up questions it builds three states (nothing done, the researcher has reported, both have reported), and the right answer is fixed by the state. It takes the next-token probability of the first token of each option (researcher, mathematician, FINISH, in three spellings) and picks the highest. It is run with two instructions: a plain one, and one with an explicit completion rule that says what has to be present before FINISH. A small model is not a frontier model, and this is 12 states per model and instruction, so the rates are examples of how to measure and not statements about supervisors.

@@ -1,0 +1,5229 @@
+1
+00:00:00,350 --> 00:00:05,020
+A model has six hundred
+and seventy one billion parameters.
+
+2
+00:00:05,020 --> 00:00:10,580
+Yet for a single token,
+it activates around thirty seven billion.
+
+3
+00:00:10,580 --> 00:00:15,270
+So where did the other six hundred
+and thirty four billion go?
+
+4
+00:00:15,270 --> 00:00:17,940
+Did someone compress the model?
+
+5
+00:00:17,940 --> 00:00:23,610
+Can you run it on a computer
+that only fits thirty seven billion weights?
+
+6
+00:00:23,610 --> 00:00:27,608
+By the end you'll be able
+to answer both questions.
+
+7
+00:00:29,720 --> 00:00:35,270
+Those figures come from the DeepSeek
+version three technical report.
+
+8
+00:00:35,270 --> 00:00:41,100
+They describe two different things
+that you can count in the very same
+
+9
+00:00:41,100 --> 00:00:46,430
+network. One count describes the entire
+collection of learned numbers.
+
+10
+00:00:46,430 --> 00:00:51,810
+The other describes the portion
+involved in processing one token.
+
+11
+00:00:51,810 --> 00:00:58,470
+Today we'll follow that token, slowly
+enough to see exactly what gets counted.
+
+12
+00:01:00,520 --> 00:01:05,060
+Imagine a busy train station
+with eight service counters.
+
+13
+00:01:05,060 --> 00:01:09,250
+When you arrive,
+a small machine prints two tickets.
+
+14
+00:01:09,250 --> 00:01:13,770
+One sends you to counter two,
+the other to counter five.
+
+15
+00:01:13,770 --> 00:01:17,100
+Each counter gives you part of an answer.
+
+16
+00:01:17,100 --> 00:01:20,010
+You collect those answers and leave.
+
+17
+00:01:20,010 --> 00:01:23,220
+The other six counters are still there.
+
+18
+00:01:23,220 --> 00:01:25,532
+You simply didn't visit them.
+
+19
+00:01:27,520 --> 00:01:31,680
+The person behind you gets
+counters five and seven.
+
+20
+00:01:31,680 --> 00:01:35,749
+Between the two of you,
+four visits have happened,
+
+21
+00:01:35,749 --> 00:01:40,110
+but only three different
+counters have been used.
+
+22
+00:01:40,110 --> 00:01:42,220
+Counter five had two customers.
+
+23
+00:01:42,220 --> 00:01:44,970
+Keep those three numbers separate.
+
+24
+00:01:44,970 --> 00:01:50,260
+We'll meet all three again
+when we talk about memory, computation,
+
+25
+00:01:50,260 --> 00:01:53,911
+and why the busiest worker can set the pace.
+
+26
+00:01:55,920 --> 00:02:01,970
+At a real station one window might
+handle refunds and another might sell
+
+27
+00:02:01,970 --> 00:02:07,622
+tickets. A neural network expert
+usually doesn't arrive with a job
+
+28
+00:02:07,622 --> 00:02:13,630
+description. It's a small neural
+network whose weights change during
+
+29
+00:02:13,630 --> 00:02:18,510
+training. Its behavior emerges
+from the examples that reach it.
+
+30
+00:02:18,510 --> 00:02:25,372
+A name like the mathematics expert can
+give you entirely the wrong mental picture.
+
+31
+00:02:28,720 --> 00:02:32,220
+Here's the sentence we'll
+keep coming back to.
+
+32
+00:02:32,220 --> 00:02:35,270
+We sat on the bank and watched the river.
+
+33
+00:02:35,270 --> 00:02:39,280
+Now compare it with,
+the bank approved a loan.
+
+34
+00:02:39,280 --> 00:02:44,050
+Imagine our tokenizer gives
+us a single piece for bank.
+
+35
+00:02:44,050 --> 00:02:49,610
+Does the same piece have to visit
+the same experts in both sentences?
+
+36
+00:02:49,610 --> 00:02:52,573
+Take a moment and make a prediction.
+
+37
+00:02:54,720 --> 00:02:58,890
+The component making
+the decision is called a router.
+
+38
+00:02:58,890 --> 00:03:04,530
+It reads a row of numbers representing
+the token at this point in the
+
+39
+00:03:04,530 --> 00:03:09,180
+network. That row can carry
+information about earlier words.
+
+40
+00:03:09,180 --> 00:03:13,950
+The router produces scores,
+the scores pick a few experts,
+
+41
+00:03:13,950 --> 00:03:17,720
+and a mixture of their
+answers moves forward.
+
+42
+00:03:17,720 --> 00:03:21,896
+We can calculate a whole
+miniature version on paper.
+
+43
+00:03:25,320 --> 00:03:30,440
+For most of the lesson we'll
+use four experts and select two.
+
+44
+00:03:30,440 --> 00:03:34,970
+We'll deliberately make
+the vectors only two numbers wide,
+
+45
+00:03:34,970 --> 00:03:38,180
+so you can check every multiplication.
+
+46
+00:03:38,180 --> 00:03:43,400
+Later we'll change the rules
+to match different research papers.
+
+47
+00:03:43,400 --> 00:03:47,260
+When you hear a claim
+about mixture of experts,
+
+48
+00:03:47,260 --> 00:03:51,201
+always ask which routing
+rule the author used.
+
+49
+00:03:54,520 --> 00:03:56,840
+Try to predict three things.
+
+50
+00:03:56,840 --> 00:04:00,990
+Will a repeated word always
+follow the same route?
+
+51
+00:04:00,990 --> 00:04:04,790
+Will doubling the number
+of experts double the work?
+
+52
+00:04:04,790 --> 00:04:08,810
+And if we only visit
+a quarter of the experts,
+
+53
+00:04:08,810 --> 00:04:12,230
+will a response arrive four times faster?
+
+54
+00:04:12,230 --> 00:04:15,440
+Write down a yes or a no for each.
+
+55
+00:04:15,440 --> 00:04:19,863
+We'll revisit every prediction
+with a concrete example.
+
+56
+00:04:21,920 --> 00:04:25,010
+Welcome to Backend Roadmap. I'm Michael.
+
+57
+00:04:25,010 --> 00:04:30,770
+You don't need a graphics card
+or a project folder for this lesson.
+
+58
+00:04:30,770 --> 00:04:33,140
+A pencil will be useful.
+
+59
+00:04:33,140 --> 00:04:38,540
+Before we touch the router, we need
+to know what piece of a transformer it
+
+60
+00:04:38,540 --> 00:04:44,380
+replaces. Let's take apart one ordinary
+block and find the part that does
+
+61
+00:04:44,380 --> 00:04:47,236
+the same work for every position.
+
+62
+00:04:52,800 --> 00:04:56,350
+Take our short phrase, we sat on the bank.
+
+63
+00:04:56,350 --> 00:04:59,320
+On the board each word gets a row.
+
+64
+00:04:59,320 --> 00:05:01,660
+This is a teaching shortcut.
+
+65
+00:05:01,660 --> 00:05:05,800
+A real tokenizer might
+divide the text differently.
+
+66
+00:05:05,800 --> 00:05:11,490
+At the start, a lookup gives each
+token a vector of learned numbers.
+
+67
+00:05:11,490 --> 00:05:17,270
+As the layers run, those numbers
+gradually become a description of the
+
+68
+00:05:17,270 --> 00:05:19,949
+token in this particular sentence.
+
+69
+00:05:21,920 --> 00:05:23,880
+Watch the row for bank.
+
+70
+00:05:23,880 --> 00:05:29,440
+In a causal transformer, it can gather
+information from itself and earlier
+
+71
+00:05:29,440 --> 00:05:33,290
+positions. It can pick up sat and on.
+
+72
+00:05:33,290 --> 00:05:38,290
+It cannot look ahead to the word river
+if river hasn't arrived yet.
+
+73
+00:05:38,290 --> 00:05:43,060
+That's why the exact position
+of a clue matters when we use
+
+74
+00:05:43,060 --> 00:05:45,566
+a sentence to explain routing.
+
+75
+00:05:48,920 --> 00:05:51,620
+Let's make our experiment cleaner.
+
+76
+00:05:51,620 --> 00:05:56,110
+Compare, we sat on the bank,
+with, we went to the bank.
+
+77
+00:05:56,110 --> 00:06:01,020
+Now the difference occurs
+before the final word in each case.
+
+78
+00:06:01,020 --> 00:06:06,100
+Even if bank starts with exactly
+the same token identifier,
+
+79
+00:06:06,100 --> 00:06:10,770
+the surrounding information reaching
+its hidden state can differ.
+
+80
+00:06:10,770 --> 00:06:16,221
+In a few minutes, we'll see how
+that can change a routing decision.
+
+81
+00:06:18,320 --> 00:06:22,250
+After attention,
+focus on the feed-forward part.
+
+82
+00:06:22,250 --> 00:06:27,460
+It takes a single row
+and transforms the features inside it.
+
+83
+00:06:27,460 --> 00:06:33,820
+In a dense layer every position uses
+the same set of feed-forward weights.
+
+84
+00:06:33,820 --> 00:06:38,460
+This doesn't mean every
+position gets the same answer.
+
+85
+00:06:38,460 --> 00:06:43,450
+Different inputs going into the same
+learned function can produce very
+
+86
+00:06:43,450 --> 00:06:45,431
+different outputs.
+
+87
+00:06:47,520 --> 00:06:50,290
+Imagine a row with two coordinates.
+
+88
+00:06:50,290 --> 00:06:54,980
+A first matrix turns those two
+numbers into four features.
+
+89
+00:06:54,980 --> 00:06:58,500
+A nonlinear function changes the features.
+
+90
+00:06:58,500 --> 00:07:02,070
+A second matrix maps
+four numbers back to two.
+
+91
+00:07:02,070 --> 00:07:07,880
+That final width matters because
+the block will add the result to a path
+
+92
+00:07:07,880 --> 00:07:10,850
+that still has the original width.
+
+93
+00:07:10,850 --> 00:07:14,458
+You can already see the shape of one expert.
+
+94
+00:07:16,520 --> 00:07:22,600
+If you multiply by one matrix
+and then immediately multiply by another,
+
+95
+00:07:22,600 --> 00:07:27,530
+you could combine the two
+matrices into a single linear map.
+
+96
+00:07:27,530 --> 00:07:34,190
+A nonlinear operation between them
+gives the network additional expressive
+
+97
+00:07:34,190 --> 00:07:40,470
+power. For our hand calculation we'll
+simply replace negative values with
+
+98
+00:07:40,470 --> 00:07:47,511
+zero. Many modern models use more elaborate
+gated operations inside their experts.
+
+99
+00:07:49,520 --> 00:07:54,070
+Now look at the long wire
+around the feed-forward module.
+
+100
+00:07:54,070 --> 00:07:59,650
+That's a residual connection.
+Think of the feed-forward result as an
+
+101
+00:07:59,650 --> 00:08:04,670
+update. The original signal gets
+a direct path to the addition.
+
+102
+00:08:04,670 --> 00:08:07,860
+Real blocks also use normalization.
+
+103
+00:08:07,860 --> 00:08:13,682
+We'll often hide it in the drawings
+so you can see where the updated row
+
+104
+00:08:13,682 --> 00:08:15,855
+rejoins its earlier value.
+
+105
+00:08:17,920 --> 00:08:22,590
+Here's the surgery.
+Leave the attention mechanism in place.
+
+106
+00:08:22,590 --> 00:08:28,652
+Take the box that held a single
+feed-forward function and replace it with a
+
+107
+00:08:28,652 --> 00:08:31,710
+router and several candidate functions.
+
+108
+00:08:31,710 --> 00:08:37,480
+Each candidate accepts the expected
+input width and produces the expected
+
+109
+00:08:37,480 --> 00:08:41,000
+output width. From outside the box,
+
+110
+00:08:41,000 --> 00:08:46,265
+the next part of the transformer still
+receives a row of the right shape.
+
+111
+00:08:49,720 --> 00:08:54,130
+You may see the word gate
+twice in a model diagram.
+
+112
+00:08:54,130 --> 00:08:59,970
+One gate can multiply hidden features
+inside a feed-forward network.
+
+113
+00:08:59,970 --> 00:09:03,590
+Another gate can choose
+among entire networks.
+
+114
+00:09:03,590 --> 00:09:07,680
+If you're confused, inspect the output size.
+
+115
+00:09:07,680 --> 00:09:11,740
+One score per candidate
+expert suggests routing.
+
+116
+00:09:11,740 --> 00:09:18,180
+A vector with the internal feature
+width may describe a calculation inside
+
+117
+00:09:18,180 --> 00:09:19,670
+the expert itself.
+
+118
+00:09:23,120 --> 00:09:28,440
+So far we have replaced one rectangle
+with several rectangles and a
+
+119
+00:09:28,440 --> 00:09:31,200
+decision. That sounds like more work.
+
+120
+00:09:31,200 --> 00:09:33,260
+Why would anybody do it?
+
+121
+00:09:33,260 --> 00:09:36,970
+Let's count the weights
+in a tiny dense layer,
+
+122
+00:09:36,970 --> 00:09:40,370
+then add three copies
+with different weights.
+
+123
+00:09:40,370 --> 00:09:45,997
+We'll discover why the distinction
+between owning a function and running a
+
+124
+00:09:45,997 --> 00:09:47,727
+function is so useful.
+
+125
+00:09:53,400 --> 00:09:55,580
+Here are the dimensions again.
+
+126
+00:09:55,580 --> 00:09:59,470
+Two numbers enter.
+Four hidden features appear.
+
+127
+00:09:59,470 --> 00:10:05,620
+Two numbers leave. With no biases,
+the first matrix has two times four,
+
+128
+00:10:05,620 --> 00:10:10,550
+or eight weights. The second has
+four times two, another eight.
+
+129
+00:10:10,550 --> 00:10:15,030
+That's sixteen weights in one
+small feed-forward network.
+
+130
+00:10:15,030 --> 00:10:19,237
+Write sixteen at the top
+of a column called stored.
+
+131
+00:10:22,520 --> 00:10:27,100
+Now open a second column
+called used by this token.
+
+132
+00:10:27,100 --> 00:10:33,930
+In our dense example all sixteen matrix
+entries participate in the ordinary
+
+133
+00:10:33,930 --> 00:10:36,870
+calculation. Some inputs may be zero.
+
+134
+00:10:36,870 --> 00:10:42,170
+We're counting the matrix operations
+the implementation schedules,
+
+135
+00:10:42,170 --> 00:10:47,550
+so an accidental zero doesn't
+remove an entry from our ledger.
+
+136
+00:10:47,550 --> 00:10:50,577
+For now both columns read sixteen.
+
+137
+00:10:52,720 --> 00:10:57,400
+Replace that one function
+with four equally sized experts,
+
+138
+00:10:57,400 --> 00:11:00,350
+each with its own learned matrices.
+
+139
+00:11:00,350 --> 00:11:04,320
+How many expert weights
+now belong to the model?
+
+140
+00:11:04,320 --> 00:11:07,205
+Four times sixteen gives sixty four.
+
+141
+00:11:07,205 --> 00:11:13,560
+That is true even if the first token
+of the day only visits one expert.
+
+142
+00:11:13,560 --> 00:11:18,903
+It will still be possible for the next
+token to choose a different one.
+
+143
+00:11:22,320 --> 00:11:27,940
+Our router takes the same two input
+coordinates and produces four scores.
+
+144
+00:11:27,940 --> 00:11:32,810
+That's a two by four matrix,
+with eight learned entries.
+
+145
+00:11:32,810 --> 00:11:34,774
+We're leaving out biases again.
+
+146
+00:11:34,774 --> 00:11:40,230
+Add eight to the sixty four and we
+have seventy two stored weights in the
+
+147
+00:11:40,230 --> 00:11:46,128
+whole replacement. It's easy to forget
+the little router when the drawing
+
+148
+00:11:46,128 --> 00:11:48,946
+makes it look like a simple switch.
+
+149
+00:11:50,920 --> 00:11:53,770
+Suppose we choose a single expert.
+
+150
+00:11:53,770 --> 00:11:58,600
+The router uses eight entries
+to score all four candidates.
+
+151
+00:11:58,600 --> 00:12:01,340
+The selected expert uses sixteen.
+
+152
+00:12:01,340 --> 00:12:04,590
+In the second column write twenty four.
+
+153
+00:12:04,590 --> 00:12:10,230
+Notice something slightly surprising.
+That's more than the sixteen in our
+
+154
+00:12:10,230 --> 00:12:14,590
+original dense network.
+Routing comes with a cost,
+
+155
+00:12:14,590 --> 00:12:19,875
+especially in a toy example where
+the router is relatively large.
+
+156
+00:12:23,320 --> 00:12:25,940
+Change the setting to two winners.
+
+157
+00:12:25,940 --> 00:12:30,740
+We're using thirty two expert entries
+and eight router entries.
+
+158
+00:12:30,740 --> 00:12:35,480
+Forty in total.
+The model still owns seventy two.
+
+159
+00:12:35,480 --> 00:12:39,200
+If someone says this
+configuration saves work,
+
+160
+00:12:39,200 --> 00:12:41,740
+ask them to name the baseline.
+
+161
+00:12:41,740 --> 00:12:45,640
+Compared with running
+all four experts it does.
+
+162
+00:12:45,640 --> 00:12:50,668
+Compared with our tiny single
+expert it actually spends more.
+
+163
+00:12:54,120 --> 00:12:59,800
+What happens if we double the candidate
+pool to eight and still pick two?
+
+164
+00:12:59,800 --> 00:13:03,440
+Expert storage becomes a hundred
+and twenty eight.
+
+165
+00:13:03,440 --> 00:13:05,820
+The router now owns sixteen.
+
+166
+00:13:05,820 --> 00:13:10,660
+That's a hundred and forty four stored,
+with forty eight used.
+
+167
+00:13:10,660 --> 00:13:16,240
+Doubling the stored count increased
+this particular active count by eight.
+
+168
+00:13:16,240 --> 00:13:20,467
+Take a moment to identify
+where those eight came from.
+
+169
+00:13:23,920 --> 00:13:26,430
+They came from the wider router.
+
+170
+00:13:26,430 --> 00:13:29,500
+Our ledger still misses some real work.
+
+171
+00:13:29,500 --> 00:13:33,700
+We have to select the winners,
+move each input to them,
+
+172
+00:13:33,700 --> 00:13:37,560
+scale the answers and put
+everything back in order.
+
+173
+00:13:37,560 --> 00:13:42,710
+Counting active matrix weights
+gives an intuition for arithmetic.
+
+174
+00:13:42,710 --> 00:13:48,325
+It cannot predict how many milliseconds
+your phone will wait for the next word.
+
+175
+00:13:50,320 --> 00:13:54,740
+The full transformer has more
+than these routed blocks.
+
+176
+00:13:54,740 --> 00:14:00,070
+Attention weights, normalization parameters,
+the embedding table and the
+
+177
+00:14:00,070 --> 00:14:05,050
+final vocabulary projection
+all complicate the accounting.
+
+178
+00:14:05,050 --> 00:14:10,590
+A model card may also tell you
+whether certain tables were included.
+
+179
+00:14:10,590 --> 00:14:16,600
+Don't multiply the entire model size
+by the fraction of experts selected.
+
+180
+00:14:16,600 --> 00:14:21,260
+That shortcut treats every
+component as if it were routed.
+
+181
+00:14:23,320 --> 00:14:29,170
+We can now explain how a model might
+store far more weights than it visits
+
+182
+00:14:29,170 --> 00:14:34,750
+for a token. We haven't explained
+why this token goes to one pair of
+
+183
+00:14:34,750 --> 00:14:38,350
+experts and the next
+token goes somewhere else.
+
+184
+00:14:38,350 --> 00:14:41,510
+Let's build the smallest useful router.
+
+185
+00:14:41,510 --> 00:14:46,969
+All you'll need is multiplication,
+addition and the ability to put four
+
+186
+00:14:46,969 --> 00:14:48,355
+numbers in order.
+
+187
+00:14:54,000 --> 00:14:59,910
+Here is our hidden state for bank after
+the earlier words have had a chance
+
+188
+00:14:59,910 --> 00:15:01,870
+to influence it. Two and one.
+
+189
+00:15:01,870 --> 00:15:06,460
+These are invented coordinates
+for a transparent example.
+
+190
+00:15:06,460 --> 00:15:09,730
+They don't literally mean money and water.
+
+191
+00:15:09,730 --> 00:15:15,380
+Each expert gets a learned scoring
+direction with two coordinates of its
+
+192
+00:15:15,380 --> 00:15:20,209
+own. The router compares our input
+with each of those directions.
+
+193
+00:15:23,520 --> 00:15:28,390
+Start with expert A.
+Its scoring direction is one, zero.
+
+194
+00:15:28,390 --> 00:15:31,740
+Multiply the first coordinates together.
+
+195
+00:15:31,740 --> 00:15:33,980
+Two times one gives two.
+
+196
+00:15:33,980 --> 00:15:37,360
+Multiply the second coordinates together.
+
+197
+00:15:37,360 --> 00:15:40,100
+One times zero gives zero.
+
+198
+00:15:40,100 --> 00:15:44,550
+Add the two results.
+Expert A gets a score of two.
+
+199
+00:15:44,550 --> 00:15:51,089
+That's a dot product, and the next three
+scores use exactly the same operation.
+
+200
+00:15:54,520 --> 00:15:57,810
+Expert B has the direction zero, one.
+
+201
+00:15:57,810 --> 00:16:00,370
+Two times zero is zero.
+
+202
+00:16:00,370 --> 00:16:02,430
+One times one is one.
+
+203
+00:16:02,430 --> 00:16:04,100
+Add them and B gets one.
+
+204
+00:16:04,100 --> 00:16:10,545
+A is ahead. It may sound as if we are
+running each expert and ranking the
+
+205
+00:16:10,545 --> 00:16:13,670
+quality of its answer. Look closely.
+
+206
+00:16:13,670 --> 00:16:16,840
+We haven't evaluated any expert yet.
+
+207
+00:16:16,840 --> 00:16:20,199
+These are only the router's predictions.
+
+208
+00:16:23,520 --> 00:16:26,580
+For C use negative one, positive one.
+
+209
+00:16:26,580 --> 00:16:29,400
+The first product is negative two.
+
+210
+00:16:29,400 --> 00:16:31,750
+The second product is one.
+
+211
+00:16:31,750 --> 00:16:34,140
+Together they give negative one.
+
+212
+00:16:34,140 --> 00:16:38,150
+A negative router score
+is perfectly ordinary.
+
+213
+00:16:38,150 --> 00:16:42,240
+It's a raw preference score,
+often called a logit.
+
+214
+00:16:42,240 --> 00:16:45,980
+It doesn't have to lie between zero and one,
+
+215
+00:16:45,980 --> 00:16:50,261
+and the four logits don't need
+to add to anything special.
+
+216
+00:16:53,720 --> 00:16:58,040
+Let's give D the zero
+direction for this exercise.
+
+217
+00:16:58,040 --> 00:17:04,250
+Both products vanish. In expert order
+we have two, one, negative one, zero.
+
+218
+00:17:04,250 --> 00:17:07,150
+Rank them carefully. A comes first.
+
+219
+00:17:07,150 --> 00:17:14,200
+B comes second. D is ahead of C because
+zero is greater than negative one.
+
+220
+00:17:14,200 --> 00:17:19,952
+With two seats available, which two
+experts will actually receive this input?
+
+221
+00:17:25,120 --> 00:17:31,570
+A and B. In software we usually stack
+the four scoring directions into a
+
+222
+00:17:31,570 --> 00:17:34,360
+matrix and compute the scores together.
+
+223
+00:17:34,360 --> 00:17:39,440
+On the screen each row lights
+up as it meets the same input.
+
+224
+00:17:39,440 --> 00:17:44,240
+You might see a transposed
+matrix in another implementation.
+
+225
+00:17:44,240 --> 00:17:47,670
+Check where the expert dimension ends up.
+
+226
+00:17:47,670 --> 00:17:51,674
+We want one score for every
+possible destination.
+
+227
+00:17:55,120 --> 00:17:58,190
+Replace the input with one and three.
+
+228
+00:17:58,190 --> 00:18:01,120
+Keep every scoring direction fixed.
+
+229
+00:18:01,120 --> 00:18:04,070
+A now gets one. B gets three.
+
+230
+00:18:04,070 --> 00:18:07,920
+C gets negative one plus three,
+which is two.
+
+231
+00:18:07,920 --> 00:18:11,595
+D stays at zero. The winners are B and C.
+
+232
+00:18:11,595 --> 00:18:15,363
+It's the same token identifier in our story,
+
+233
+00:18:15,363 --> 00:18:20,716
+but the new hidden state has
+moved it into a different region.
+
+234
+00:18:24,120 --> 00:18:29,060
+Try one and two.
+The scores become one, two, one, zero.
+
+235
+00:18:29,060 --> 00:18:31,860
+B clearly wins the first seat.
+
+236
+00:18:31,860 --> 00:18:34,300
+A and C are tied for second.
+
+237
+00:18:34,300 --> 00:18:38,230
+In our simulator we break exact
+ties in alphabetical order.
+
+238
+00:18:38,230 --> 00:18:41,577
+That's a choice for reproducibility.
+
+239
+00:18:41,577 --> 00:18:47,744
+When comparing a different system,
+check its tie handling before you decide
+
+240
+00:18:47,744 --> 00:18:51,634
+a different pair means
+the arithmetic is wrong.
+
+241
+00:18:54,920 --> 00:19:00,410
+Slide the second coordinate from
+just below two to just above two.
+
+242
+00:19:00,410 --> 00:19:06,560
+A stays at one. C moves from point
+nine nine to one point zero one.
+
+243
+00:19:06,560 --> 00:19:12,390
+A very small movement in the input
+has changed membership in the winning
+
+244
+00:19:12,390 --> 00:19:17,840
+set. This sharp boundary is going to matter
+when we discuss training and
+
+245
+00:19:17,840 --> 00:19:19,417
+numerical precision.
+
+246
+00:19:22,720 --> 00:19:26,230
+Go back to our original input, two and one.
+
+247
+00:19:26,230 --> 00:19:30,110
+We have two winners,
+with scores of two and one.
+
+248
+00:19:30,110 --> 00:19:33,810
+Should expert A get
+twice the influence of B?
+
+249
+00:19:33,810 --> 00:19:39,808
+A simple ratio might sound reasonable
+until you remember that logits can be
+
+250
+00:19:39,808 --> 00:19:45,450
+negative. We need a way to convert
+scores into positive mixing weights.
+
+251
+00:19:45,450 --> 00:19:47,644
+That's our next calculation.
+
+252
+00:19:54,600 --> 00:19:58,520
+We'll use the rule shown
+in the Mixtral paper.
+
+253
+00:19:58,520 --> 00:20:03,990
+Keep the two largest scores
+and apply softmax among the survivors.
+
+254
+00:20:03,990 --> 00:20:07,300
+There are other ways to define a gate.
+
+255
+00:20:07,300 --> 00:20:12,180
+We'll see a very important
+alternative in the Switch paper.
+
+256
+00:20:12,180 --> 00:20:17,666
+For now, imagine drawing a line
+through the losing scores so they
+
+257
+00:20:17,666 --> 00:20:20,801
+contribute exactly zero to our answer.
+
+258
+00:20:22,920 --> 00:20:29,239
+If you're writing this down,
+avoid replacing the losing logits with zero
+
+259
+00:20:29,239 --> 00:20:35,850
+before a four-way softmax. Raising
+the number e to the power zero produces
+
+260
+00:20:35,850 --> 00:20:40,480
+one. The losers would quietly
+receive positive weight.
+
+261
+00:20:40,480 --> 00:20:46,030
+Instead, remove them from the calculation
+or mask their logits with
+
+262
+00:20:46,030 --> 00:20:51,997
+negative infinity. That gives them
+zero weight after normalization.
+
+263
+00:20:54,120 --> 00:20:58,030
+Start with the winning pair, two and one.
+
+264
+00:20:58,030 --> 00:21:00,670
+Subtract the largest score from both.
+
+265
+00:21:00,670 --> 00:21:03,400
+We get zero and negative one.
+
+266
+00:21:03,400 --> 00:21:05,810
+Why are we allowed to do that?
+
+267
+00:21:05,810 --> 00:21:12,170
+The same shift multiplies both
+exponentials by the same positive factor.
+
+268
+00:21:12,170 --> 00:21:15,780
+Dividing by their sum cancels that factor.
+
+269
+00:21:15,780 --> 00:21:22,180
+With a very large input this little
+trick also prevents numerical overflow.
+
+270
+00:21:24,320 --> 00:21:26,970
+The exponential of zero is one.
+
+271
+00:21:26,970 --> 00:21:32,730
+The exponential of negative one
+is about point three six seven nine.
+
+272
+00:21:32,730 --> 00:21:37,720
+Add those values.
+That's one point three six seven nine.
+
+273
+00:21:37,720 --> 00:21:39,940
+This sum is our denominator.
+
+274
+00:21:39,940 --> 00:21:45,500
+If you're using a calculator,
+look for the exponential function,
+
+275
+00:21:45,500 --> 00:21:49,659
+usually marked with a little
+x above the letter e.
+
+276
+00:21:53,120 --> 00:21:55,100
+Divide one by the sum.
+
+277
+00:21:55,100 --> 00:21:58,870
+A receives about point seven three one one.
+
+278
+00:21:58,870 --> 00:22:05,120
+B receives point three six seven
+nine divided by the very same sum.
+
+279
+00:22:05,120 --> 00:22:08,290
+That's about point two six eight nine.
+
+280
+00:22:08,290 --> 00:22:11,200
+Check our work by adding the weights.
+
+281
+00:22:11,200 --> 00:22:14,050
+We have one, up to rounding.
+
+282
+00:22:14,050 --> 00:22:19,740
+You can now see why the result wasn't
+simply two thirds and one third.
+
+283
+00:22:23,120 --> 00:22:27,410
+Put the results back into
+their four original positions.
+
+284
+00:22:27,410 --> 00:22:30,761
+About seventy three percent for A.
+
+285
+00:22:30,761 --> 00:22:32,700
+Twenty seven percent for B.
+
+286
+00:22:32,700 --> 00:22:34,880
+Zero for C and D.
+
+287
+00:22:34,880 --> 00:22:41,330
+These percentages describe how we'll
+combine the expert outputs for this
+
+288
+00:22:41,330 --> 00:22:45,950
+layer. They are not estimates
+of how likely the next word is,
+
+289
+00:22:45,950 --> 00:22:50,071
+or how likely the final
+answer is to be correct.
+
+290
+00:22:53,520 --> 00:22:57,570
+Here's a neat way to check
+a two-expert calculation.
+
+291
+00:22:57,570 --> 00:23:03,190
+The ratio between the two weights
+is the exponential of the difference
+
+292
+00:23:03,190 --> 00:23:05,710
+between the scores. Our gap is one,
+
+293
+00:23:05,710 --> 00:23:11,200
+so A should receive about two point
+seven two times the weight of B.
+
+294
+00:23:11,200 --> 00:23:15,990
+If the scores were a hundred
+and two and a hundred and one,
+
+295
+00:23:15,990 --> 00:23:18,819
+we'd get precisely the same mixture.
+
+296
+00:23:22,120 --> 00:23:28,210
+Increase the larger score from two to three
+and keep the second at one.
+
+297
+00:23:28,210 --> 00:23:33,080
+The gap is two.
+A now receives roughly eighty eight percent.
+
+298
+00:23:33,080 --> 00:23:38,756
+B still gets computed.
+A small gate weight can make a contribution
+
+299
+00:23:38,756 --> 00:23:44,090
+numerically tiny while the system
+still pays to run that expert.
+
+300
+00:23:44,090 --> 00:23:49,700
+Strength of influence and cost
+of evaluation are different quantities.
+
+301
+00:23:53,120 --> 00:23:58,590
+You could compute softmax over all
+four first, select the winners,
+
+302
+00:23:58,590 --> 00:24:02,960
+and divide their probabilities
+by their combined mass.
+
+303
+00:24:02,960 --> 00:24:08,290
+In exact arithmetic those steps
+give the same normalized pair.
+
+304
+00:24:08,290 --> 00:24:13,120
+Skip the final division
+and you get a different scale.
+
+305
+00:24:13,120 --> 00:24:18,720
+When reading a paper, look for both
+the point where selection happens and
+
+306
+00:24:18,720 --> 00:24:21,876
+the denominator in the final expression.
+
+307
+00:24:23,920 --> 00:24:26,720
+Our winning pair has weights now.
+
+308
+00:24:26,720 --> 00:24:30,760
+What exactly are those
+weights going to multiply?
+
+309
+00:24:30,760 --> 00:24:36,670
+A common guess is that we shrink the input
+before sending it down each
+
+310
+00:24:36,670 --> 00:24:41,560
+path. In this version,
+both experts receive the full input.
+
+311
+00:24:41,560 --> 00:24:44,660
+The weights multiply what comes back.
+
+312
+00:24:44,660 --> 00:24:49,768
+Let's walk inside the two boxes
+and watch the numbers change.
+
+313
+00:24:55,400 --> 00:25:00,800
+We are going to compute a tiny
+mixture all the way to the residual
+
+314
+00:25:00,800 --> 00:25:06,280
+addition. I'll use two hidden
+features per expert so the sums fit on
+
+315
+00:25:06,280 --> 00:25:11,200
+screen. Our earlier storage
+example used four hidden features.
+
+316
+00:25:11,200 --> 00:25:14,790
+Nothing about the routing
+calculation changes.
+
+317
+00:25:14,790 --> 00:25:20,890
+Our input is still two and one,
+and the winning experts are still A and B.
+
+318
+00:25:24,320 --> 00:25:28,630
+The first transformation
+inside A makes two features.
+
+319
+00:25:28,630 --> 00:25:32,220
+Add the two input coordinates to get three.
+
+320
+00:25:32,220 --> 00:25:37,660
+Subtract the first coordinate from
+the second to get negative one.
+
+321
+00:25:37,660 --> 00:25:40,050
+We have three and negative one.
+
+322
+00:25:40,050 --> 00:25:44,150
+Now apply our simple nonlinearity,
+called ReLU.
+
+323
+00:25:44,150 --> 00:25:49,570
+Keep the positive value
+and replace the negative value with zero.
+
+324
+00:25:49,570 --> 00:25:51,320
+What vector is left?
+
+325
+00:25:56,520 --> 00:26:00,490
+Three and zero.
+To keep the arithmetic small,
+
+326
+00:26:00,490 --> 00:26:03,650
+the output matrix of A is the identity.
+
+327
+00:26:03,650 --> 00:26:08,210
+That means it copies the hidden
+features straight through.
+
+328
+00:26:08,210 --> 00:26:11,650
+Our first expert returns three and zero.
+
+329
+00:26:11,650 --> 00:26:15,630
+The identity is a special
+choice for this lesson.
+
+330
+00:26:15,630 --> 00:26:21,797
+A learned output matrix can mix
+the features again and can produce negative
+
+331
+00:26:21,797 --> 00:26:23,102
+values as well.
+
+332
+00:26:25,120 --> 00:26:29,840
+B sees exactly the same input
+but uses different weights.
+
+333
+00:26:29,840 --> 00:26:34,040
+Its first feature is two minus twice one.
+
+334
+00:26:34,040 --> 00:26:38,210
+That's zero.
+Its second is two plus twice one.
+
+335
+00:26:38,210 --> 00:26:41,490
+That's four. Both values are nonnegative,
+
+336
+00:26:41,490 --> 00:26:46,020
+so passing them through
+our activation leaves them unchanged.
+
+337
+00:26:46,020 --> 00:26:49,900
+Use another identity output matrix.
+
+338
+00:26:49,900 --> 00:26:51,900
+B returns zero and four.
+
+339
+00:26:55,320 --> 00:27:01,480
+Take the first returned vector
+and multiply both coordinates by A's weight.
+
+340
+00:27:01,480 --> 00:27:07,870
+Point seven three one one times three
+gives roughly two point one nine
+
+341
+00:27:07,870 --> 00:27:11,020
+three. The second coordinate stays zero.
+
+342
+00:27:11,020 --> 00:27:16,000
+On the graph this pulls A's
+endpoint towards the origin.
+
+343
+00:27:16,000 --> 00:27:20,380
+Nothing happening on this
+path changes what B computed
+
+344
+00:27:20,380 --> 00:27:22,894
+independently on its own copy.
+
+345
+00:27:26,320 --> 00:27:30,520
+Now scale B.
+Its first coordinate stays zero.
+
+346
+00:27:30,520 --> 00:27:36,357
+Four times point two six eight nine
+gives one point zero seven five six
+
+347
+00:27:36,357 --> 00:27:41,695
+using our rounded weight.
+Even though B was the weaker choice,
+
+348
+00:27:41,695 --> 00:27:46,490
+it supplies the entire second
+coordinate of the update.
+
+349
+00:27:46,490 --> 00:27:52,151
+Looking only at the winner would lose
+that part of the representation.
+
+350
+00:27:55,520 --> 00:28:01,290
+Add our two scaled vectors,
+first coordinate to first coordinate,
+
+351
+00:28:01,290 --> 00:28:06,550
+second to second. The mixture is
+approximately two point one nine three and
+
+352
+00:28:06,550 --> 00:28:09,400
+one point zero seven six.
+
+353
+00:28:09,400 --> 00:28:14,630
+If you use full calculator precision
+and round only once,
+
+354
+00:28:14,630 --> 00:28:18,460
+you may see a small
+difference in the last digit.
+
+355
+00:28:18,460 --> 00:28:22,511
+Keep the full numbers
+in code whenever you can.
+
+356
+00:28:24,520 --> 00:28:30,090
+Draw a line between the original outputs,
+three zero and zero four.
+
+357
+00:28:30,090 --> 00:28:33,400
+Our mixture sits somewhere on that line.
+
+358
+00:28:33,400 --> 00:28:39,430
+That's a useful check whenever two
+weights are nonnegative and add to one.
+
+359
+00:28:39,430 --> 00:28:42,610
+If you got a point far outside the segment,
+
+360
+00:28:42,610 --> 00:28:46,950
+look for a missing normalization,
+a sign error,
+
+361
+00:28:46,950 --> 00:28:50,262
+or a residual that you added too early.
+
+362
+00:28:53,720 --> 00:28:59,420
+In our simplified block the original
+residual is also two and one.
+
+363
+00:28:59,420 --> 00:29:02,170
+Add it now, after the mixture.
+
+364
+00:29:02,170 --> 00:29:08,140
+We get about four point one nine three
+and two point zero seven six.
+
+365
+00:29:08,140 --> 00:29:12,900
+This final point can easily
+lie outside the segment.
+
+366
+00:29:12,900 --> 00:29:17,080
+Don't apply the geometric
+test to the whole block.
+
+367
+00:29:17,080 --> 00:29:21,782
+Apply it to the normalized mixture
+before the residual.
+
+368
+00:29:25,120 --> 00:29:29,260
+You just performed a complete
+miniature forward pass.
+
+369
+00:29:29,260 --> 00:29:34,890
+A real network repeats related work
+for many positions, in many layers,
+
+370
+00:29:34,890 --> 00:29:39,180
+and for many people using
+a service at the same time.
+
+371
+00:29:39,180 --> 00:29:44,918
+Sending one row at a time through
+each tiny network would waste a great
+
+372
+00:29:44,918 --> 00:29:50,447
+deal of hardware. Let's turn our drawing
+sideways and process a batch.
+
+373
+00:29:56,000 --> 00:29:59,500
+Imagine four positions arriving together.
+
+374
+00:29:59,500 --> 00:30:02,970
+To avoid mixing up words and experts,
+
+375
+00:30:02,970 --> 00:30:06,710
+we'll call them token
+one through token four.
+
+376
+00:30:06,710 --> 00:30:11,220
+Their winning pairs are A B,
+B C, A D, and A B.
+
+377
+00:30:11,220 --> 00:30:14,430
+Write each pair on a separate line.
+
+378
+00:30:14,430 --> 00:30:21,347
+Before we group anything, count how many
+expert visits this batch will request.
+
+379
+00:30:23,320 --> 00:30:28,610
+Four rows and two destinations
+per row give eight assignments.
+
+380
+00:30:28,610 --> 00:30:34,310
+Think of each assignment as a ticket
+carrying the original row number,
+
+381
+00:30:34,310 --> 00:30:39,090
+the target expert and the gate
+weight for that particular route.
+
+382
+00:30:39,090 --> 00:30:43,640
+We need the row number
+to reconstruct the sentence later.
+
+383
+00:30:43,640 --> 00:30:49,555
+The number of original positions has
+stayed at four throughout this operation.
+
+384
+00:30:52,920 --> 00:30:55,570
+Sort the tickets by destination.
+
+385
+00:30:55,570 --> 00:30:58,290
+A receives one, three and four.
+
+386
+00:30:58,290 --> 00:31:01,330
+B receives one, two and four.
+
+387
+00:31:01,330 --> 00:31:04,880
+The repeated ones and fours are intentional.
+
+388
+00:31:04,880 --> 00:31:10,620
+A token can appear in two different
+expert groups because we chose two
+
+389
+00:31:10,620 --> 00:31:16,500
+routes. It's important that each copy
+travels with the right coefficient,
+
+390
+00:31:16,500 --> 00:31:20,325
+even if two tokens chose the very same pair.
+
+391
+00:31:22,320 --> 00:31:26,850
+C gets token two alone
+and D gets token three alone.
+
+392
+00:31:26,850 --> 00:31:30,580
+Our load vector reads three,
+three, one, one.
+
+393
+00:31:30,580 --> 00:31:34,290
+Add the entries.
+We recover eight assignments.
+
+394
+00:31:34,290 --> 00:31:40,840
+This simple conservation check catches
+a surprising number of mistakes when
+
+395
+00:31:40,840 --> 00:31:43,370
+building a router. If the sum is smaller,
+
+396
+00:31:43,370 --> 00:31:50,857
+find out whether something was dropped
+or whether the counting code forgot a route.
+
+397
+00:31:52,920 --> 00:31:55,400
+Now A has three rows ready.
+
+398
+00:31:55,400 --> 00:31:59,570
+Instead of invoking
+A independently for each row,
+
+399
+00:31:59,570 --> 00:32:02,410
+arrange them as a little matrix.
+
+400
+00:32:02,410 --> 00:32:07,970
+The same learned weights can
+transform those three rows together.
+
+401
+00:32:07,970 --> 00:32:13,837
+On a graphics processor,
+larger regular matrix operations can use the
+
+402
+00:32:13,837 --> 00:32:20,820
+machine more effectively. The single-row
+groups for C and D may be less efficient.
+
+403
+00:32:22,920 --> 00:32:26,190
+Look at the second slot in A's batch.
+
+404
+00:32:26,190 --> 00:32:29,200
+Which original token belongs there?
+
+405
+00:32:29,200 --> 00:32:31,700
+We listed one, three, four.
+
+406
+00:32:31,700 --> 00:32:33,510
+The answer is token three.
+
+407
+00:32:33,510 --> 00:32:40,200
+If you simply copied A's result into
+row two of the original sentence,
+
+408
+00:32:40,200 --> 00:32:45,040
+you'd silently give someone
+else's features to that position.
+
+409
+00:32:45,040 --> 00:32:51,266
+Keep an explicit mapping or an equivalent
+permutation to undo the grouping.
+
+410
+00:32:53,320 --> 00:32:56,680
+Follow token three on its return trip.
+
+411
+00:32:56,680 --> 00:32:58,840
+One update comes from A.
+
+412
+00:32:58,840 --> 00:33:00,960
+The other comes from D.
+
+413
+00:33:00,960 --> 00:33:06,150
+Multiply each by the coefficient
+saved for token three,
+
+414
+00:33:06,150 --> 00:33:09,370
+then add them into its original row.
+
+415
+00:33:09,370 --> 00:33:13,980
+The implementation may fuse
+a few of these steps together,
+
+416
+00:33:13,980 --> 00:33:18,380
+but it must preserve
+the association between a result,
+
+417
+00:33:18,380 --> 00:33:20,762
+a weight and a destination.
+
+418
+00:33:22,920 --> 00:33:26,040
+Here every expert runs at least once,
+
+419
+00:33:26,040 --> 00:33:30,580
+even though an individual
+token only uses half of them.
+
+420
+00:33:30,580 --> 00:33:33,240
+That's the station puzzle again.
+
+421
+00:33:33,240 --> 00:33:37,600
+Count four distinct sets of weights
+and eight visits.
+
+422
+00:33:37,600 --> 00:33:42,230
+If the weights stay nearby
+while their group is processed,
+
+423
+00:33:42,230 --> 00:33:46,050
+several rows can benefit from a single load.
+
+424
+00:33:46,050 --> 00:33:50,767
+That matters enormously
+to our later discussion of serving.
+
+425
+00:33:54,120 --> 00:34:00,340
+The average is two tickets per expert,
+but the busiest expert gets three.
+
+426
+00:34:00,340 --> 00:34:05,070
+Divide the peak by the average
+and we get one and a half.
+
+427
+00:34:05,070 --> 00:34:08,070
+That's a quick measure of imbalance.
+
+428
+00:34:08,070 --> 00:34:11,190
+It doesn't tell us the exact runtime.
+
+429
+00:34:11,190 --> 00:34:17,293
+It does tell us that giving every
+expert exactly two places will leave us
+
+430
+00:34:17,293 --> 00:34:18,630
+with a problem.
+
+431
+00:34:21,920 --> 00:34:27,070
+Imagine each counter has only
+two slots available this round.
+
+432
+00:34:27,070 --> 00:34:30,490
+A and B each have one ticket too many.
+
+433
+00:34:30,490 --> 00:34:33,570
+C and D each have a spare slot.
+
+434
+00:34:33,570 --> 00:34:37,670
+Can we simply hand the extra
+tickets to C and D?
+
+435
+00:34:37,670 --> 00:34:40,820
+Remember what made A different from B.
+
+436
+00:34:40,820 --> 00:34:47,144
+Their learned weights differ. We need
+an explicit policy for this situation.
+
+437
+00:34:52,800 --> 00:34:58,120
+Here's the same batch again,
+with three tickets at A, three at B,
+
+438
+00:34:58,120 --> 00:35:00,360
+and one each at C and D.
+
+439
+00:35:00,360 --> 00:35:03,340
+Draw two boxes beside every expert.
+
+440
+00:35:03,340 --> 00:35:06,710
+Try placing the tickets in arrival order.
+
+441
+00:35:06,710 --> 00:35:09,900
+We have eight boxes and eight tickets.
+
+442
+00:35:09,900 --> 00:35:12,280
+Two tickets still don't fit.
+
+443
+00:35:12,280 --> 00:35:18,335
+Total space alone doesn't guarantee
+that the right destinations have space.
+
+444
+00:35:20,320 --> 00:35:24,510
+List the arrivals.
+A receives one, three, four.
+
+445
+00:35:24,510 --> 00:35:27,330
+B receives one, two, four.
+
+446
+00:35:27,330 --> 00:35:30,610
+If the first two arrivals
+win at each expert,
+
+447
+00:35:30,610 --> 00:35:34,600
+both discarded tickets belong to token four.
+
+448
+00:35:34,600 --> 00:35:40,740
+We lost two routes but only one
+original position lost its entire expert
+
+449
+00:35:40,740 --> 00:35:47,360
+update. That distinction matters whenever
+a report uses the phrase drop rate.
+
+450
+00:35:49,520 --> 00:35:53,790
+Now imagine a different
+order at each destination.
+
+451
+00:35:53,790 --> 00:35:57,630
+A loses token three and B loses token two.
+
+452
+00:35:57,630 --> 00:35:59,950
+Token three still has D.
+
+453
+00:35:59,950 --> 00:36:01,400
+Token two still has C.
+
+454
+00:36:01,400 --> 00:36:05,370
+We lost exactly two routes again,
+
+455
+00:36:05,370 --> 00:36:09,480
+yet every original position
+has at least one result.
+
+456
+00:36:09,480 --> 00:36:14,420
+Whether to rescale surviving
+weights is another design choice.
+
+457
+00:36:14,420 --> 00:36:19,164
+Write down the policy
+before comparing output vectors.
+
+458
+00:36:21,320 --> 00:36:26,830
+A common starting point is to take
+the number of assignments in a routing
+
+459
+00:36:26,830 --> 00:36:32,210
+group and divide by the number
+of experts sharing that work.
+
+460
+00:36:32,210 --> 00:36:36,080
+In this example eight
+divided by four gives two.
+
+461
+00:36:36,080 --> 00:36:41,940
+Multiply by a capacity factor,
+then round as the implementation requires.
+
+462
+00:36:41,940 --> 00:36:48,430
+For single choice routing, the number
+of assignments equals the number of tokens.
+
+463
+00:36:50,520 --> 00:36:53,540
+Choose a factor of one and a half.
+
+464
+00:36:53,540 --> 00:36:56,450
+Our per expert limit becomes three.
+
+465
+00:36:56,450 --> 00:36:59,276
+Every ticket in this batch fits.
+
+466
+00:36:59,276 --> 00:37:00,910
+But look at C and D.
+
+467
+00:37:00,910 --> 00:37:04,850
+They're each using one slot out of three.
+
+468
+00:37:04,850 --> 00:37:10,710
+Across all experts we reserved twelve
+positions to serve eight assignments.
+
+469
+00:37:10,710 --> 00:37:15,704
+Four positions are empty.
+How expensive is that empty space?
+
+470
+00:37:20,920 --> 00:37:26,740
+With fixed rectangular buffers,
+an implementation may fill the empty space
+
+471
+00:37:26,740 --> 00:37:30,270
+with padding and run calculations on it.
+
+472
+00:37:30,270 --> 00:37:36,142
+Eight useful positions divided by
+twelve is about sixty seven percent
+
+473
+00:37:36,142 --> 00:37:42,229
+occupancy. It can be worthwhile
+if the predictable shape lets the hardware
+
+474
+00:37:42,229 --> 00:37:48,060
+run efficiently. A flexible implementation
+may skip the extra arithmetic
+
+475
+00:37:48,060 --> 00:37:51,758
+but needs a way to manage irregular shapes.
+
+476
+00:37:55,120 --> 00:38:00,990
+If an assignment is dropped, the original
+word doesn't get deleted from the
+
+477
+00:38:00,990 --> 00:38:04,640
+sentence.
+In a residual architecture like Switch,
+
+478
+00:38:04,640 --> 00:38:10,070
+a token that misses its expert can
+still travel through the shortcut.
+
+479
+00:38:10,070 --> 00:38:14,610
+What's missing is that expert's
+contribution at this layer.
+
+480
+00:38:14,610 --> 00:38:18,820
+It may still get normal
+processing in the next layer.
+
+481
+00:38:18,820 --> 00:38:22,949
+That's a much more precise
+description of the failure.
+
+482
+00:38:26,320 --> 00:38:29,770
+Change the loads to four, two, one, one.
+
+483
+00:38:29,770 --> 00:38:32,040
+Keep three spaces per expert.
+
+484
+00:38:32,040 --> 00:38:38,309
+A overflows again. A factor that was
+perfect for the previous batch didn't
+
+485
+00:38:38,309 --> 00:38:42,620
+solve this one.
+If you're operating the system,
+
+486
+00:38:42,620 --> 00:38:47,230
+measure the distribution of loads
+over many groups and layers.
+
+487
+00:38:47,230 --> 00:38:52,212
+An average across the whole day
+can hide a difficult second.
+
+488
+00:38:54,320 --> 00:39:00,600
+There are also designs that process
+every assigned row with variable size
+
+489
+00:39:00,600 --> 00:39:05,775
+work groups. Removing a fixed limit
+takes away this particular source of
+
+490
+00:39:05,775 --> 00:39:09,360
+dropped routes.
+It doesn't make skew disappear.
+
+491
+00:39:09,360 --> 00:39:15,590
+The worker with the most rows can still
+delay everyone waiting at the next
+
+492
+00:39:15,590 --> 00:39:21,287
+communication step. And it may need more
+temporary memory than its neighbors.
+
+493
+00:39:23,320 --> 00:39:25,820
+Buying more room handles symptoms.
+
+494
+00:39:25,820 --> 00:39:30,160
+What if the router keeps
+choosing the same two experts,
+
+495
+00:39:30,160 --> 00:39:33,300
+even when there are many others available?
+
+496
+00:39:33,300 --> 00:39:35,760
+To understand why that can happen,
+
+497
+00:39:35,760 --> 00:39:39,880
+we have to leave the inference
+picture for a moment.
+
+498
+00:39:39,880 --> 00:39:45,110
+Let's run one tiny training example
+backwards and see which parts of the
+
+499
+00:39:45,110 --> 00:39:48,183
+network get a useful learning signal.
+
+500
+00:39:53,800 --> 00:39:59,380
+Suppose a language model assigns very
+little probability to the correct
+
+501
+00:39:59,380 --> 00:40:03,200
+next word.
+The training loss measures that error.
+
+502
+00:40:03,200 --> 00:40:08,720
+Backpropagation traces how small
+changes in earlier calculations would
+
+503
+00:40:08,720 --> 00:40:13,850
+affect the loss. Inside a mixture
+layer there are two questions.
+
+504
+00:40:13,850 --> 00:40:17,220
+How should an expert change its answer,
+
+505
+00:40:17,220 --> 00:40:21,550
+and how should the router change
+the influence of each answer?
+
+506
+00:40:26,720 --> 00:40:30,650
+For the next minute use
+a one dimensional example.
+
+507
+00:40:30,650 --> 00:40:33,500
+A returns three and B returns one.
+
+508
+00:40:33,500 --> 00:40:37,220
+The router currently gives
+each half the weight.
+
+509
+00:40:37,220 --> 00:40:39,570
+The desired output is three.
+
+510
+00:40:39,570 --> 00:40:43,380
+We aren't modeling a whole vocabulary here.
+
+511
+00:40:43,380 --> 00:40:48,630
+We're isolating a single decision so
+we can do the derivatives ourselves.
+
+512
+00:40:48,630 --> 00:40:51,811
+What does the mixture produce right now?
+
+513
+00:40:56,920 --> 00:41:02,790
+The output is two. Define the loss
+as half the squared distance from the
+
+514
+00:41:02,790 --> 00:41:06,050
+target. Two minus three is negative one.
+
+515
+00:41:06,050 --> 00:41:08,540
+Square it and divide by two.
+
+516
+00:41:08,540 --> 00:41:10,790
+The loss is point five.
+
+517
+00:41:10,790 --> 00:41:16,550
+The derivative with respect to our output
+is simply output minus target,
+
+518
+00:41:16,550 --> 00:41:21,410
+which is negative one.
+Increasing the output a little should help.
+
+519
+00:41:24,720 --> 00:41:28,510
+A contributes half its value to the mixture.
+
+520
+00:41:28,510 --> 00:41:34,460
+If its output rises by a tiny amount,
+the mixture rises by half that much.
+
+521
+00:41:34,460 --> 00:41:38,740
+Multiply the negative one
+from the loss by one half.
+
+522
+00:41:38,740 --> 00:41:43,060
+A receives an output gradient
+of negative point five.
+
+523
+00:41:43,060 --> 00:41:46,300
+B receives the same gradient here.
+
+524
+00:41:46,300 --> 00:41:51,487
+Their internal weight gradients still
+depend on their own computations.
+
+525
+00:41:54,920 --> 00:41:58,840
+Call A's share p. B gets one minus p.
+
+526
+00:41:58,840 --> 00:42:04,300
+Expand the expression.
+We have three times p, plus one, minus p.
+
+527
+00:42:04,300 --> 00:42:07,412
+That simplifies to one plus twice p.
+
+528
+00:42:07,412 --> 00:42:13,710
+Moving A's share up by one percentage
+point raises the output by point zero
+
+529
+00:42:13,710 --> 00:42:20,260
+two. Multiplying that slope of two by
+negative one gives a loss derivative
+
+530
+00:42:20,260 --> 00:42:22,199
+of negative two.
+
+531
+00:42:25,520 --> 00:42:31,490
+For two softmax choices the probability
+of A is a sigmoid of the score
+
+532
+00:42:31,490 --> 00:42:37,630
+difference. Its derivative with respect
+to A's score is p times one minus
+
+533
+00:42:37,630 --> 00:42:40,700
+p. At one half that's one quarter.
+
+534
+00:42:40,700 --> 00:42:43,690
+Multiply negative two by one quarter.
+
+535
+00:42:43,690 --> 00:42:47,870
+The gradient on A's score
+is negative point five.
+
+536
+00:42:47,870 --> 00:42:52,124
+A gradient descent step nudges
+that score upwards.
+
+537
+00:42:55,520 --> 00:42:59,060
+Don't worry if you haven't
+studied derivatives yet.
+
+538
+00:42:59,060 --> 00:43:04,340
+Test the direction directly.
+Give A sixty percent and B forty percent.
+
+539
+00:43:04,340 --> 00:43:07,230
+The answer becomes two point two.
+
+540
+00:43:07,230 --> 00:43:10,080
+The distance to three is point eight.
+
+541
+00:43:10,080 --> 00:43:12,820
+Half its square is point three two.
+
+542
+00:43:12,820 --> 00:43:18,495
+We reduced the loss from point five,
+so our proposed direction makes sense.
+
+543
+00:43:21,920 --> 00:43:28,050
+Return to a four expert layer that
+applies softmax only within the top two.
+
+544
+00:43:28,050 --> 00:43:30,910
+While that selected pair stays fixed,
+
+545
+00:43:30,910 --> 00:43:35,490
+the unused experts do no
+forward work for this token.
+
+546
+00:43:35,490 --> 00:43:40,350
+Their private weights receive no
+task gradient from this example.
+
+547
+00:43:40,350 --> 00:43:43,530
+A different token can still train them.
+
+548
+00:43:43,530 --> 00:43:48,877
+Auxiliary losses can also send
+signals to the router in other ways.
+
+549
+00:43:50,920 --> 00:43:56,770
+Now imagine taking just one winner
+and normalizing only that single score.
+
+550
+00:43:56,770 --> 00:43:58,780
+Its share is always one.
+
+551
+00:43:58,780 --> 00:44:04,050
+A tiny change in the winning logit leaves
+that share unchanged.
+
+552
+00:44:04,050 --> 00:44:07,660
+The selection itself jumps at a boundary.
+
+553
+00:44:07,660 --> 00:44:11,010
+Where will a smooth
+training signal come from?
+
+554
+00:44:11,010 --> 00:44:15,800
+This is one reason the exact
+gate definition is important when
+
+555
+00:44:15,800 --> 00:44:17,814
+we read the Switch paper.
+
+556
+00:44:21,120 --> 00:44:26,620
+An expert that is selected frequently
+gets more opportunities to improve.
+
+557
+00:44:26,620 --> 00:44:30,250
+If those improvements
+make selecting it helpful,
+
+558
+00:44:30,250 --> 00:44:33,440
+the gate may send it even more examples.
+
+559
+00:44:33,440 --> 00:44:39,100
+This feedback can concentrate traffic
+and leave other experts undertrained.
+
+560
+00:44:39,100 --> 00:44:44,660
+It isn't inevitable. The next question
+is how to detect it early and what
+
+561
+00:44:44,660 --> 00:44:48,988
+to do without forcing every
+decision to look identical.
+
+562
+00:44:54,600 --> 00:44:59,000
+Imagine eight single choice tokens
+and four experts.
+
+563
+00:44:59,000 --> 00:45:01,100
+Every token goes to A.
+
+564
+00:45:01,100 --> 00:45:04,170
+The mean is two. The peak is eight.
+
+565
+00:45:04,170 --> 00:45:09,350
+Their ratio is four.
+That is severe imbalance for this group.
+
+566
+00:45:09,350 --> 00:45:15,320
+If the pattern persists across training,
+we may be seeing expert collapse.
+
+567
+00:45:15,320 --> 00:45:19,784
+One unusual batch by itself
+is much weaker evidence.
+
+568
+00:45:23,120 --> 00:45:28,770
+Keep two records. The first counts
+which expert actually won for each
+
+569
+00:45:28,770 --> 00:45:33,980
+token. The second averages the router
+probabilities before selection.
+
+570
+00:45:33,980 --> 00:45:37,460
+Two routers could both
+send every token to A,
+
+571
+00:45:37,460 --> 00:45:43,200
+while one gives A just over a quarter
+of the probability and the other
+
+572
+00:45:43,200 --> 00:45:47,480
+gives it almost everything.
+Their hard counts match.
+
+573
+00:45:47,480 --> 00:45:50,053
+Their confidence profiles differ.
+
+574
+00:45:52,120 --> 00:45:57,060
+Let's read equations four through
+six in Switch Transformers.
+
+575
+00:45:57,060 --> 00:46:02,180
+For each expert, f is its fraction
+of the winning assignments.
+
+576
+00:46:02,180 --> 00:46:05,880
+Capital P is its mean router probability.
+
+577
+00:46:05,880 --> 00:46:10,290
+Multiply the two for each expert,
+add the products,
+
+578
+00:46:10,290 --> 00:46:13,160
+and multiply by the number of experts.
+
+579
+00:46:13,160 --> 00:46:19,143
+The paper scales this term by a small
+coefficient before adding it to the
+
+580
+00:46:19,143 --> 00:46:20,686
+training objective.
+
+581
+00:46:24,120 --> 00:46:29,920
+Give every expert a quarter of the traffic
+and a quarter of the mean
+
+582
+00:46:29,920 --> 00:46:33,680
+probability. Each product is one sixteenth.
+
+583
+00:46:33,680 --> 00:46:36,570
+Four such products sum to one quarter.
+
+584
+00:46:36,570 --> 00:46:41,660
+Multiply by four experts.
+The unscaled expression is one.
+
+585
+00:46:41,660 --> 00:46:45,820
+Use that as a balanced
+reference for this calculation.
+
+586
+00:46:45,820 --> 00:46:51,255
+It is not a universal threshold
+for judging the quality of a model.
+
+587
+00:46:54,720 --> 00:47:00,793
+Now every token selects A,
+and A receives seventy percent of the router
+
+588
+00:47:00,793 --> 00:47:05,740
+probability on average.
+The other assignment fractions are zero.
+
+589
+00:47:05,740 --> 00:47:10,230
+Only one product survives,
+one times point seven.
+
+590
+00:47:10,230 --> 00:47:13,560
+Four times that gives two point eight.
+
+591
+00:47:13,560 --> 00:47:16,860
+With a coefficient of point zero one,
+
+592
+00:47:16,860 --> 00:47:22,519
+this term contributes point zero
+two eight to the combined objective.
+
+593
+00:47:25,920 --> 00:47:29,550
+The winning counts involve
+discrete decisions.
+
+594
+00:47:29,550 --> 00:47:35,390
+They're treated as fixed in the usual
+gradient calculation for this loss.
+
+595
+00:47:35,390 --> 00:47:38,610
+The mean probabilities can move smoothly.
+
+596
+00:47:38,610 --> 00:47:43,430
+If A has received an unusually
+large fraction of assignments,
+
+597
+00:47:43,430 --> 00:47:47,360
+reducing its probability
+can reduce this penalty.
+
+598
+00:47:47,360 --> 00:47:53,931
+The language modeling objective still has
+a say in which changes are worth making.
+
+599
+00:47:55,920 --> 00:48:01,399
+Suppose four routes are perfectly balanced
+but the model keeps choosing
+
+600
+00:48:01,399 --> 00:48:04,970
+poor transformations
+for a group of rare words.
+
+601
+00:48:04,970 --> 00:48:09,200
+Would you ship it on the strength
+of that beautiful histogram?
+
+602
+00:48:09,200 --> 00:48:13,980
+Track validation quality
+alongside the load measurement.
+
+603
+00:48:13,980 --> 00:48:18,460
+A strong balancing pressure
+may fight a useful preference.
+
+604
+00:48:18,460 --> 00:48:23,693
+A weak one may leave hardware waiting
+and some experts undertrained.
+
+605
+00:48:25,720 --> 00:48:30,010
+Here's a deliberately extreme
+example with two experts.
+
+606
+00:48:30,010 --> 00:48:33,660
+All eight tokens
+in the first batch choose A.
+
+607
+00:48:33,660 --> 00:48:36,230
+All eight in the next choose B.
+
+608
+00:48:36,230 --> 00:48:41,410
+Add the batches and the chart
+shows a perfect fifty fifty split.
+
+609
+00:48:41,410 --> 00:48:46,990
+Yet during each batch one of the two
+workers did all the expert work.
+
+610
+00:48:46,990 --> 00:48:51,137
+Timing and grouping change
+the meaning of the graph.
+
+611
+00:48:53,120 --> 00:48:57,730
+For each layer,
+keep counts by expert and routing group.
+
+612
+00:48:57,730 --> 00:49:03,640
+Inspect how often capacity is exceeded,
+the size of the busiest group,
+
+613
+00:49:03,640 --> 00:49:07,230
+and how the soft
+probabilities are distributed.
+
+614
+00:49:07,230 --> 00:49:12,270
+Line those measurements up
+with task loss and elapsed time.
+
+615
+00:49:12,270 --> 00:49:17,740
+You want to know whether a change
+improved the system or just made an
+
+616
+00:49:17,740 --> 00:49:20,145
+individual chart look nicer.
+
+617
+00:49:22,120 --> 00:49:26,930
+We have enough vocabulary now
+to read the original diagrams.
+
+618
+00:49:26,930 --> 00:49:32,740
+We'll visit a sequence of designs
+and ask the same questions each time.
+
+619
+00:49:32,740 --> 00:49:35,330
+How many networks are available?
+
+620
+00:49:35,330 --> 00:49:40,080
+How many are chosen?
+What gives the winners their weights?
+
+621
+00:49:40,080 --> 00:49:44,300
+And what stops one destination
+getting all the work?
+
+622
+00:49:44,300 --> 00:49:48,356
+Let's begin before the modern
+transformer examples.
+
+623
+00:49:55,200 --> 00:49:59,320
+Open the paper called Outrageously
+Large Neural Networks,
+
+624
+00:49:59,320 --> 00:50:04,220
+by Shazeer and colleagues.
+We've linked it in the guide.
+
+625
+00:50:04,220 --> 00:50:08,480
+The authors describe
+a sparsely gated mixture layer.
+
+626
+00:50:08,480 --> 00:50:12,480
+When you encounter the summation,
+read it out loud.
+
+627
+00:50:12,480 --> 00:50:15,710
+Run each selected function on the input,
+
+628
+00:50:15,710 --> 00:50:20,720
+multiply its answer by its gate value,
+and add the results.
+
+629
+00:50:20,720 --> 00:50:23,279
+We already did that calculation.
+
+630
+00:50:25,320 --> 00:50:27,740
+The interesting part is the gate.
+
+631
+00:50:27,740 --> 00:50:32,550
+In section two point one,
+find the noisy top K rule.
+
+632
+00:50:32,550 --> 00:50:35,240
+Start with four ordinary scores.
+
+633
+00:50:35,240 --> 00:50:37,520
+Watch B and C in particular.
+
+634
+00:50:37,520 --> 00:50:40,050
+B gets one. C gets point nine.
+
+635
+00:50:40,050 --> 00:50:46,770
+B would narrowly take the last seat
+if we simply ranked the base scores.
+
+636
+00:50:46,770 --> 00:50:51,062
+What happens if we perturb
+those scores during training?
+
+637
+00:50:56,120 --> 00:51:01,310
+The paper describes adding Gaussian
+noise with a learned scale before
+
+638
+00:51:01,310 --> 00:51:07,620
+selecting the winners. A draw of noise
+can occasionally let another expert
+
+639
+00:51:07,620 --> 00:51:12,680
+receive an example. That gives training
+a chance to explore alternatives.
+
+640
+00:51:12,680 --> 00:51:18,180
+It also complicates estimates of how
+heavily an expert will be used.
+
+641
+00:51:18,180 --> 00:51:21,810
+Treat this as a specific
+design in the paper,
+
+642
+00:51:21,810 --> 00:51:25,038
+rather than a rule every router follows.
+
+643
+00:51:28,320 --> 00:51:31,210
+Try the illustrative draw on the board.
+
+644
+00:51:31,210 --> 00:51:36,450
+B receives negative point two,
+taking it to point eight.
+
+645
+00:51:36,450 --> 00:51:40,420
+C receives positive point four,
+taking it to one point three.
+
+646
+00:51:40,420 --> 00:51:42,660
+A remains ahead of both.
+
+647
+00:51:42,660 --> 00:51:45,570
+This time A and C run together.
+
+648
+00:51:45,570 --> 00:51:48,890
+Noise changed membership for this example.
+
+649
+00:51:48,890 --> 00:51:51,230
+It didn't train C by itself.
+
+650
+00:51:51,230 --> 00:51:54,558
+The subsequent loss still does that work.
+
+651
+00:51:56,720 --> 00:52:02,160
+Now open Switch Transformers,
+by Fedus, Zoph and Shazeer.
+
+652
+00:52:02,160 --> 00:52:07,300
+Look at figure two. Start at the input
+and follow just one token.
+
+653
+00:52:07,300 --> 00:52:11,298
+A solid route leads to one
+feed-forward network.
+
+654
+00:52:11,298 --> 00:52:17,390
+The gate also supplies a value
+that scales the returned answer.
+
+655
+00:52:17,390 --> 00:52:22,935
+This is the single expert case we
+worried about in the training chapter.
+
+656
+00:52:26,320 --> 00:52:31,420
+Suppose the router computes
+a distribution over four candidates.
+
+657
+00:52:31,420 --> 00:52:35,670
+Fifty five percent,
+twenty five, fifteen, and five.
+
+658
+00:52:35,670 --> 00:52:42,210
+A wins. The key detail is that fifty
+five percent came from a denominator
+
+659
+00:52:42,210 --> 00:52:47,160
+containing all four candidates.
+We keep that share for the winner.
+
+660
+00:52:47,160 --> 00:52:52,000
+We do not run another softmax
+on a list containing just A.
+
+661
+00:52:55,320 --> 00:52:58,120
+Let's make A return the number ten.
+
+662
+00:52:58,120 --> 00:53:04,120
+With the Switch style gate,
+the expert contribution is point five five
+
+663
+00:53:04,120 --> 00:53:06,440
+times ten. That's five and a half.
+
+664
+00:53:06,440 --> 00:53:10,790
+With a single survivor normalized to one,
+we'd get ten.
+
+665
+00:53:10,790 --> 00:53:15,530
+Both diagrams could have
+a single arrow pointing to A.
+
+666
+00:53:15,530 --> 00:53:19,974
+You have to read the equation
+to see why their answers differ.
+
+667
+00:53:23,320 --> 00:53:29,040
+Imagine A's probability goes from fifty
+five percent to sixty percent while
+
+668
+00:53:29,040 --> 00:53:32,410
+the identity of the winner stays the same.
+
+669
+00:53:32,410 --> 00:53:36,420
+The contribution moves from five
+and a half to six.
+
+670
+00:53:36,420 --> 00:53:42,209
+Now the task loss can respond smoothly
+to changes in the gate value within
+
+671
+00:53:42,209 --> 00:53:48,494
+that region. We still have a discrete switch
+when a different expert overtakes A.
+
+672
+00:53:51,920 --> 00:53:54,820
+Figure three is the capacity picture.
+
+673
+00:53:54,820 --> 00:54:00,160
+Here's our own version with eight
+separate tokens making one choice each.
+
+674
+00:54:00,160 --> 00:54:04,690
+The queue sizes happen to be three,
+three, one, one.
+
+675
+00:54:04,690 --> 00:54:09,400
+Earlier we got those counts
+from four tokens choosing twice.
+
+676
+00:54:09,400 --> 00:54:12,300
+Today it's eight tokens choosing once.
+
+677
+00:54:12,300 --> 00:54:16,890
+Same number of tickets,
+different number of original rows.
+
+678
+00:54:16,890 --> 00:54:19,459
+Check the denominator every time.
+
+679
+00:54:22,920 --> 00:54:26,310
+The appeal of one choice is straightforward.
+
+680
+00:54:26,310 --> 00:54:31,730
+There are fewer expert visits
+and fewer destinations for each token.
+
+681
+00:54:31,730 --> 00:54:36,510
+It also puts the whole routed
+update in one expert's hands.
+
+682
+00:54:36,510 --> 00:54:38,570
+What if we want a blend,
+
+683
+00:54:38,570 --> 00:54:44,294
+and we want to see whether particular
+experts really learn subjects like
+
+684
+00:54:44,294 --> 00:54:50,483
+biology and mathematics? The Mixtral
+authors actually investigated that question.
+
+685
+00:54:56,000 --> 00:55:01,030
+Open Mixtral of Experts.
+The first figure should feel familiar.
+
+686
+00:55:01,030 --> 00:55:06,237
+Follow an input to the router
+and then to two out of eight feed-forward
+
+687
+00:55:06,237 --> 00:55:11,897
+experts. I've drawn a new pair of routes
+here so you can practice reading
+
+688
+00:55:11,897 --> 00:55:16,170
+it yourself.
+The two outputs return to a weighted sum.
+
+689
+00:55:16,170 --> 00:55:20,215
+Look for the equation below
+the architecture discussion.
+
+690
+00:55:23,520 --> 00:55:27,100
+There are two pieces to read
+inside the expression.
+
+691
+00:55:27,100 --> 00:55:33,420
+The gating function keeps the two
+largest logits and applies softmax over
+
+692
+00:55:33,420 --> 00:55:39,530
+the survivors. Each chosen function
+is a gated feed-forward block called
+
+693
+00:55:39,530 --> 00:55:43,540
+SwiGLU. Our classroom experts
+used a simpler activation,
+
+694
+00:55:43,540 --> 00:55:47,320
+but we used the same selection
+and mixing rule.
+
+695
+00:55:47,320 --> 00:55:51,992
+The outer routing math is independent
+of that simplification.
+
+696
+00:55:55,320 --> 00:55:59,130
+The next layer receives
+a transformed representation.
+
+697
+00:55:59,130 --> 00:56:03,360
+It has another router
+and another set of expert weights.
+
+698
+00:56:03,360 --> 00:56:09,055
+Following token one to expert two in one
+layer says very little about where
+
+699
+00:56:09,055 --> 00:56:10,930
+it will go in the next.
+
+700
+00:56:10,930 --> 00:56:15,750
+Even the name expert two refers
+to different parameters at different
+
+701
+00:56:15,750 --> 00:56:21,950
+depths. Never treat the index like a
+permanent employee number across the model.
+
+702
+00:56:24,120 --> 00:56:27,240
+Here's a question
+that catches lots of people.
+
+703
+00:56:27,240 --> 00:56:30,490
+The name says eight times seven billion.
+
+704
+00:56:30,490 --> 00:56:34,980
+Why doesn't the model contain
+fifty six billion parameters?
+
+705
+00:56:34,980 --> 00:56:38,150
+The experts are pieces of the transformer.
+
+706
+00:56:38,150 --> 00:56:42,720
+The model isn't storing eight full
+copies of every attention layer,
+
+707
+00:56:42,720 --> 00:56:45,640
+embedding table and output head.
+
+708
+00:56:45,640 --> 00:56:51,233
+The authors report about forty six
+point seven billion parameters in total.
+
+709
+00:56:54,520 --> 00:57:00,150
+Mistral's release article gives twelve
+point nine billion active parameters
+
+710
+00:57:00,150 --> 00:57:06,310
+per token. Divide that by forty six
+point seven and you get about twenty
+
+711
+00:57:06,310 --> 00:57:10,830
+seven point six percent.
+Yet two out of eight is twenty five percent.
+
+712
+00:57:10,830 --> 00:57:15,860
+Both statements can hold. Components
+outside the routed pool are part of
+
+713
+00:57:15,860 --> 00:57:22,268
+the accounting too. The paper rounds
+those headline totals to whole billions.
+
+714
+00:57:25,720 --> 00:57:28,340
+Turn to section five of the paper.
+
+715
+00:57:28,340 --> 00:57:33,870
+If experts had clear subject specialties,
+what would you expect to see?
+
+716
+00:57:33,870 --> 00:57:39,430
+Maybe one expert would receive a much
+larger share of mathematics tokens,
+
+717
+00:57:39,430 --> 00:57:42,450
+and another would light up on philosophy.
+
+718
+00:57:42,450 --> 00:57:48,000
+Figure seven compares routing across
+groups of texts at several depths.
+
+719
+00:57:48,000 --> 00:57:52,262
+Read each panel as a distribution
+over expert choices.
+
+720
+00:57:54,320 --> 00:57:59,890
+The authors didn't see a clean
+separation by subject of the kind we just
+
+721
+00:57:59,890 --> 00:58:05,370
+predicted. That finding is limited
+to their analysis of this particular
+
+722
+00:58:05,370 --> 00:58:09,790
+model and data. It doesn't prove
+all experts do the same thing.
+
+723
+00:58:09,790 --> 00:58:15,400
+Averages over entire documents could
+easily hide sharp differences that
+
+724
+00:58:15,400 --> 00:58:18,859
+only appear around specific kinds of tokens.
+
+725
+00:58:20,920 --> 00:58:24,930
+The paper then looks at
+individual tokens in examples.
+
+726
+00:58:24,930 --> 00:58:28,790
+Some selections show
+patterns related to syntax.
+
+727
+00:58:28,790 --> 00:58:32,860
+Imagine studying punctuation,
+repeated pieces of code,
+
+728
+00:58:32,860 --> 00:58:35,830
+or the boundaries between words.
+
+729
+00:58:35,830 --> 00:58:41,380
+This is a different question from
+asking whether a whole document belongs
+
+730
+00:58:41,380 --> 00:58:45,550
+to a particular subject.
+A pattern in routing is a clue.
+
+731
+00:58:45,550 --> 00:58:49,710
+It still doesn't establish
+the expert's exact function.
+
+732
+00:58:53,120 --> 00:58:56,780
+Suppose we wanted
+to investigate bank for real.
+
+733
+00:58:56,780 --> 00:59:01,400
+Collect many matched sentence pairs
+with different preceding clues.
+
+734
+00:59:01,400 --> 00:59:05,360
+Keep tokenization
+and the position under control.
+
+735
+00:59:05,360 --> 00:59:09,810
+At each layer,
+record both winners and their weights.
+
+736
+00:59:09,810 --> 00:59:14,030
+Compare repeated contexts
+against changed contexts.
+
+737
+00:59:14,030 --> 00:59:17,950
+A single colorful screenshot
+can suggest a hypothesis.
+
+738
+00:59:17,950 --> 00:59:22,932
+To test it, we need repeated examples
+and meaningful comparisons.
+
+739
+00:59:26,320 --> 00:59:31,430
+We've treated each expert as one
+fairly large feed-forward block.
+
+740
+00:59:31,430 --> 00:59:36,700
+What if we split the same hidden
+width into smaller pieces and let the
+
+741
+00:59:36,700 --> 00:59:41,904
+router choose more pieces?
+And what if some computations are so widely
+
+742
+00:59:41,904 --> 00:59:45,100
+useful that we run them for every token?
+
+743
+00:59:45,100 --> 00:59:50,006
+Those are the two ideas
+that take us back to the opening puzzle.
+
+744
+00:59:57,000 --> 01:00:01,650
+Start with four wide experts
+and choose one for each token.
+
+745
+01:00:01,650 --> 01:00:06,790
+Now imagine splitting the intermediate
+width of every expert in half.
+
+746
+01:00:06,790 --> 01:00:09,380
+We get eight narrower candidates.
+
+747
+01:00:09,380 --> 01:00:13,080
+Select two of those.
+Ignoring router overhead,
+
+748
+01:00:13,080 --> 01:00:18,800
+we can retain a similar amount of active
+hidden width while giving the gate
+
+749
+01:00:18,800 --> 01:00:21,040
+more ways to assemble an answer.
+
+750
+01:00:21,040 --> 01:00:25,339
+This is the intuition behind
+fine-grained segmentation.
+
+751
+01:00:28,720 --> 01:00:33,490
+Count the options. Choosing one
+of four gives four possibilities.
+
+752
+01:00:33,490 --> 01:00:39,000
+Choosing an unordered pair from eight
+gives eight times seven divided by
+
+753
+01:00:39,000 --> 01:00:43,983
+two. That's twenty eight.
+Some of those combinations mix pieces from
+
+754
+01:00:43,983 --> 01:00:48,870
+different original groups.
+A greater number of combinations doesn't
+
+755
+01:00:48,870 --> 01:00:54,360
+guarantee better predictions.
+It describes a larger menu of possible routes
+
+756
+01:00:54,360 --> 01:00:56,577
+at a comparable expert width.
+
+757
+01:00:59,920 --> 01:01:05,530
+In the DeepSeek mixture paper,
+the authors also describe isolating shared
+
+758
+01:01:05,530 --> 01:01:11,400
+experts. The idea is to make room
+for broadly useful computations on a path
+
+759
+01:01:11,400 --> 01:01:16,118
+that always runs. Routed experts
+can then spend more capacity on
+
+760
+01:01:16,118 --> 01:01:21,650
+differences between inputs.
+The diagram shows one shared path and a few
+
+761
+01:01:21,650 --> 01:01:26,460
+candidates. We're going to separate
+that teaching sketch from the actual
+
+762
+01:01:26,460 --> 01:01:29,035
+version three configuration.
+
+763
+01:01:31,120 --> 01:01:36,520
+In the DeepSeek version three report,
+look at the model hyperparameters.
+
+764
+01:01:36,520 --> 01:01:40,580
+The first three layers use
+dense feed-forward blocks.
+
+765
+01:01:40,580 --> 01:01:44,240
+In each mixture layer
+there's one shared expert,
+
+766
+01:01:44,240 --> 01:01:48,760
+plus a pool of two hundred
+and fifty six routed experts.
+
+767
+01:01:48,760 --> 01:01:52,140
+Eight of that pool are activated per token.
+
+768
+01:01:52,140 --> 01:01:54,490
+Count the shared one as well.
+
+769
+01:01:54,490 --> 01:01:58,202
+That's nine expert
+computations in such a layer.
+
+770
+01:02:00,320 --> 01:02:05,850
+Eight divided by two hundred and fifty
+six is a little over three percent.
+
+771
+01:02:05,850 --> 01:02:11,920
+Thirty seven divided by six hundred
+and seventy one is about five and a
+
+772
+01:02:11,920 --> 01:02:17,090
+half percent. The first ratio describes
+selection within a routed pool.
+
+773
+01:02:17,090 --> 01:02:20,820
+The second is a model
+level parameter estimate.
+
+774
+01:02:20,820 --> 01:02:26,458
+The shared expert, dense layers
+and attention are among the reasons those
+
+775
+01:02:26,458 --> 01:02:27,942
+denominators differ.
+
+776
+01:02:31,320 --> 01:02:34,630
+Now visit section two point one point two.
+
+777
+01:02:34,630 --> 01:02:38,720
+Version three computes
+affinities using a sigmoid.
+
+778
+01:02:38,720 --> 01:02:43,980
+For load balancing, a bias can
+change the scores used for selecting
+
+779
+01:02:43,980 --> 01:02:48,840
+experts. The gate values for combining
+their answers still come from the
+
+780
+01:02:48,840 --> 01:02:54,010
+original affinities. Let's shrink this
+to three candidates and two winners
+
+781
+01:02:54,010 --> 01:02:57,708
+to see why that distinction is important.
+
+782
+01:02:59,720 --> 01:03:04,310
+Give A point eight, B point six,
+and C point five five.
+
+783
+01:03:04,310 --> 01:03:06,830
+Without adjustments, A and B win.
+
+784
+01:03:06,830 --> 01:03:11,880
+Subtract point one from B for ranking
+and add point one to C.
+
+785
+01:03:11,880 --> 01:03:14,230
+B now ranks at point five.
+
+786
+01:03:14,230 --> 01:03:16,540
+C ranks at point six five.
+
+787
+01:03:16,540 --> 01:03:21,813
+A and C win. Which value should C
+bring to the mixing calculation?
+
+788
+01:03:26,920 --> 01:03:29,960
+C brings the original point five five.
+
+789
+01:03:29,960 --> 01:03:35,270
+For the relative shares,
+divide by point eight plus point five five.
+
+790
+01:03:35,270 --> 01:03:40,610
+C gets about forty one percent
+and A gets about fifty nine percent.
+
+791
+01:03:40,610 --> 01:03:46,180
+We're illustrating relative weights
+and leaving aside any overall scaling.
+
+792
+01:03:46,180 --> 01:03:50,960
+Using the adjusted point six
+five here would mix two distinct
+
+793
+01:03:50,960 --> 01:03:53,783
+responsibilities into a single number.
+
+794
+01:03:57,120 --> 01:04:02,670
+During training the report describes
+decreasing the bias for overloaded
+
+795
+01:04:02,670 --> 01:04:06,280
+experts and increasing
+it for underloaded ones.
+
+796
+01:04:06,280 --> 01:04:11,840
+It also describes a smaller complementary
+sequence level balancing loss.
+
+797
+01:04:11,840 --> 01:04:15,840
+So read the phrase auxiliary
+loss free in context.
+
+798
+01:04:15,840 --> 01:04:19,460
+It refers to the main balancing mechanism.
+
+799
+01:04:19,460 --> 01:04:24,250
+The same section still discusses
+another safeguard against extreme
+
+800
+01:04:24,250 --> 01:04:26,537
+imbalance within a sequence.
+
+801
+01:04:28,520 --> 01:04:31,430
+We can solve half the opening puzzle now.
+
+802
+01:04:31,430 --> 01:04:34,700
+The other parameters
+still belong to the model.
+
+803
+01:04:34,700 --> 01:04:39,290
+A given token follows a sparse
+route through only part of them.
+
+804
+01:04:39,290 --> 01:04:42,330
+Another token can take a different route.
+
+805
+01:04:42,330 --> 01:04:45,700
+But where are those other
+weights physically sitting?
+
+806
+01:04:45,700 --> 01:04:50,430
+What happens when a router selects
+an expert on a different machine?
+
+807
+01:04:50,430 --> 01:04:52,135
+That's our next journey.
+
+808
+01:04:57,800 --> 01:05:03,810
+Imagine that one graphics processor
+can fit only two of our four experts.
+
+809
+01:05:03,810 --> 01:05:08,890
+Put A and B on the first device
+and C and D on the second.
+
+810
+01:05:08,890 --> 01:05:12,510
+Each device can now handle some of the work.
+
+811
+01:05:12,510 --> 01:05:18,250
+Splitting expert ownership across
+devices is called expert parallelism.
+
+812
+01:05:18,250 --> 01:05:21,190
+It immediately introduces a question.
+
+813
+01:05:21,190 --> 01:05:24,462
+Where is the input when routing begins?
+
+814
+01:05:29,520 --> 01:05:32,520
+Start token one on the first device.
+
+815
+01:05:32,520 --> 01:05:34,270
+It selects A and B.
+
+816
+01:05:34,270 --> 01:05:38,110
+Both sets of expert weights
+are already present.
+
+817
+01:05:38,110 --> 01:05:43,980
+In this example we can complete
+both expert calculations on the same
+
+818
+01:05:43,980 --> 01:05:48,080
+device. We still pay for grouping
+and combining the rows,
+
+819
+01:05:48,080 --> 01:05:51,990
+but no remote expert has
+to receive this token.
+
+820
+01:05:51,990 --> 01:05:55,044
+That's our cheapest communication case.
+
+821
+01:05:57,120 --> 01:06:00,150
+Token two starts on the same device.
+
+822
+01:06:00,150 --> 01:06:02,810
+This time it needs A and D.
+
+823
+01:06:02,810 --> 01:06:08,110
+Keep a copy near A and send
+the other to the device that owns D.
+
+824
+01:06:08,110 --> 01:06:12,970
+We usually move a representation
+of the token to the expert,
+
+825
+01:06:12,970 --> 01:06:18,320
+rather than transferring the full
+expert matrices on every decision.
+
+826
+01:06:18,320 --> 01:06:22,092
+The two updates have
+to meet again afterwards.
+
+827
+01:06:24,120 --> 01:06:30,050
+Zoom out. Many devices simultaneously
+have rows that belong to experts on
+
+828
+01:06:30,050 --> 01:06:35,502
+other devices. We can gather outgoing
+rows by destination and exchange
+
+829
+01:06:35,502 --> 01:06:41,200
+groups. You'll hear the term all
+to all for this communication pattern.
+
+830
+01:06:41,200 --> 01:06:46,440
+Think of several post offices
+sending sorted bags to one another.
+
+831
+01:06:46,440 --> 01:06:52,280
+After local processing there's a return
+exchange to get results back into
+
+832
+01:06:52,280 --> 01:06:53,786
+the right places.
+
+833
+01:06:55,920 --> 01:07:01,050
+Take a hidden vector containing
+four thousand and ninety six values.
+
+834
+01:07:01,050 --> 01:07:03,600
+Store each value in two bytes.
+
+835
+01:07:03,600 --> 01:07:08,890
+Multiply and you get eight thousand
+one hundred and ninety two bytes.
+
+836
+01:07:08,890 --> 01:07:13,880
+Divide by a thousand and twenty four
+and that's eight kibibytes.
+
+837
+01:07:13,880 --> 01:07:19,190
+We'll count just the data in those vectors,
+leaving out routing metadata,
+
+838
+01:07:19,190 --> 01:07:23,216
+alignment, protocol overhead
+and any compression.
+
+839
+01:07:25,320 --> 01:07:30,510
+Suppose we send a separate vector
+to each of two remote experts.
+
+840
+01:07:30,510 --> 01:07:36,730
+That's sixteen kibibytes outbound.
+If each sends back a vector of the same
+
+841
+01:07:36,730 --> 01:07:40,550
+width,
+we have another sixteen on the return path.
+
+842
+01:07:40,550 --> 01:07:47,350
+Thirty two kibibytes altogether.
+If both experts live on the same remote
+
+843
+01:07:47,350 --> 01:07:52,933
+device, an optimized system might send
+one copy and duplicate it on arrival.
+
+844
+01:07:54,920 --> 01:08:00,510
+Now take a thousand and twenty four
+tokens with the same two remote visits
+
+845
+01:08:00,510 --> 01:08:06,387
+and no deduplication.
+Thirty two kibibytes each becomes thirty two
+
+846
+01:08:06,387 --> 01:08:11,700
+mebibytes across this exchange.
+That's just one layer under these
+
+847
+01:08:11,700 --> 01:08:15,540
+assumptions.
+The exact time depends on topology,
+
+848
+01:08:15,540 --> 01:08:21,634
+bandwidth and how much of the exchange
+overlaps with independent computation.
+
+849
+01:08:23,720 --> 01:08:28,820
+Suppose the first device finishes its
+group in three milliseconds and the
+
+850
+01:08:28,820 --> 01:08:33,010
+second needs eight.
+If the next step waits for both,
+
+851
+01:08:33,010 --> 01:08:37,510
+it cannot begin at the average
+time of five and a half.
+
+852
+01:08:37,510 --> 01:08:43,226
+The longer job matters. Even equal
+ticket counts may take different amounts
+
+853
+01:08:43,226 --> 01:08:47,653
+of time if the links
+or the devices have different speeds.
+
+854
+01:08:49,720 --> 01:08:52,880
+Look again at the version three report.
+
+855
+01:08:52,880 --> 01:08:58,700
+It describes limiting the number
+of nodes reached by one token to at most
+
+856
+01:08:58,700 --> 01:09:02,100
+four, while selecting eight routed experts.
+
+857
+01:09:02,100 --> 01:09:05,380
+A node here can contain multiple devices.
+
+858
+01:09:05,380 --> 01:09:08,940
+Several experts can share a destination.
+
+859
+01:09:08,940 --> 01:09:13,920
+The number of chosen functions
+and the number of machines that must
+
+860
+01:09:13,920 --> 01:09:17,873
+exchange data are related
+but different quantities.
+
+861
+01:09:21,320 --> 01:09:24,270
+So our answer now has three pieces.
+
+862
+01:09:24,270 --> 01:09:28,100
+We count calculations,
+movement between devices,
+
+863
+01:09:28,100 --> 01:09:31,700
+and time spent waiting for the slowest work.
+
+864
+01:09:31,700 --> 01:09:34,510
+Some can happen at the same time.
+
+865
+01:09:34,510 --> 01:09:40,280
+Adding every isolated timing can
+therefore overstate wall clock latency.
+
+866
+01:09:40,280 --> 01:09:46,500
+Let's use that insight to examine
+a question people ask before downloading
+
+867
+01:09:46,500 --> 01:09:50,056
+a model. Will it fit, and will it feel fast?
+
+868
+01:09:58,800 --> 01:10:01,540
+Let's put the first question to bed.
+
+869
+01:10:01,540 --> 01:10:07,210
+Suppose all six hundred and seventy
+one billion weights are stored at two
+
+870
+01:10:07,210 --> 01:10:13,240
+bytes per weight. That is one thousand
+three hundred and forty two billion
+
+871
+01:10:13,240 --> 01:10:17,470
+bytes. In decimal units,
+about one point three four terabytes.
+
+872
+01:10:17,470 --> 01:10:21,440
+That's the raw weight payload
+before temporary workspace,
+
+873
+01:10:21,440 --> 01:10:25,358
+attention caches
+and other runtime allocations.
+
+874
+01:10:27,520 --> 01:10:32,400
+Using thirty seven billion instead
+gives seventy four gigabytes.
+
+875
+01:10:32,400 --> 01:10:37,710
+That number describes a hypothetical
+two byte representation of the active
+
+876
+01:10:37,710 --> 01:10:43,200
+weight count. It isn't a memory
+plan for keeping the complete model
+
+877
+01:10:43,200 --> 01:10:47,990
+available. The next token might
+need entirely different weights.
+
+878
+01:10:47,990 --> 01:10:51,300
+You need a way to store and access those,
+
+879
+01:10:51,300 --> 01:10:54,540
+even if some live in another memory tier.
+
+880
+01:10:57,920 --> 01:10:59,910
+Try one byte per weight.
+
+881
+01:10:59,910 --> 01:11:04,340
+Now the raw payload is six hundred
+and seventy one gigabytes.
+
+882
+01:11:04,340 --> 01:11:07,670
+At four bits, two weights fit in a byte.
+
+883
+01:11:07,670 --> 01:11:13,380
+The ideal packed figure is three hundred
+and thirty five point five
+
+884
+01:11:13,380 --> 01:11:18,590
+gigabytes. Real quantized representations
+also need metadata such as
+
+885
+01:11:18,590 --> 01:11:22,340
+scales, and some components
+may use higher precision.
+
+886
+01:11:22,340 --> 01:11:25,013
+These are arithmetic estimates.
+
+887
+01:11:27,120 --> 01:11:32,600
+Could you keep only some weights on
+the accelerator and fetch missing
+
+888
+01:11:32,600 --> 01:11:35,280
+experts when needed? Yes, in principle.
+
+889
+01:11:35,280 --> 01:11:40,740
+But an unexpected route can now trigger
+a transfer on the critical path.
+
+890
+01:11:40,740 --> 01:11:45,050
+You have traded resident memory
+for movement and waiting.
+
+891
+01:11:45,050 --> 01:11:50,660
+A useful evaluation has to include how
+often those transfers happen and how
+
+892
+01:11:50,660 --> 01:11:53,244
+much work can overlap with them.
+
+893
+01:11:55,320 --> 01:11:59,510
+Here's another reason per
+token counts can be misleading.
+
+894
+01:11:59,510 --> 01:12:05,580
+Imagine eight experts, with every token
+picking a uniformly random pair of
+
+895
+01:12:05,580 --> 01:12:11,020
+distinct experts. Choices are
+independent across tokens in this thought
+
+896
+01:12:11,020 --> 01:12:16,780
+experiment. For a particular expert,
+a single token has two chances in
+
+897
+01:12:16,780 --> 01:12:22,735
+eight of selecting it. The probability
+of missing that expert is three quarters.
+
+898
+01:12:24,720 --> 01:12:30,090
+For two independent tokens,
+multiply three quarters by three quarters.
+
+899
+01:12:30,090 --> 01:12:36,220
+The chance that our chosen expert sees
+neither token is point five six two
+
+900
+01:12:36,220 --> 01:12:41,390
+five. Subtract from one,
+then multiply by eight possible experts.
+
+901
+01:12:41,390 --> 01:12:45,420
+We expect three and a half
+different experts to run.
+
+902
+01:12:45,420 --> 01:12:50,280
+Of course, no individual batch
+can wake up half an expert.
+
+903
+01:12:50,280 --> 01:12:51,872
+This is an average.
+
+904
+01:12:55,320 --> 01:13:00,610
+With eight independent tokens,
+raise three quarters to the eighth power.
+
+905
+01:13:00,610 --> 01:13:04,510
+The chance of being missed
+falls to about ten percent.
+
+906
+01:13:04,510 --> 01:13:10,300
+On average roughly seven point two
+out of eight experts now receive work.
+
+907
+01:13:10,300 --> 01:13:12,970
+Real routing can be correlated.
+
+908
+01:13:12,970 --> 01:13:18,787
+This example shows how a batch can
+touch almost the entire pool while each
+
+909
+01:13:18,787 --> 01:13:21,857
+individual token still only selects two.
+
+910
+01:13:25,320 --> 01:13:30,190
+Suppose our original request spends
+sixty milliseconds inside the part
+
+911
+01:13:30,190 --> 01:13:34,090
+we're optimizing
+and forty on everything else.
+
+912
+01:13:34,090 --> 01:13:39,512
+A hundred milliseconds altogether.
+An engineer makes the first part four
+
+913
+01:13:39,512 --> 01:13:43,370
+times faster. Pause here.
+What's the new total,
+
+914
+01:13:43,370 --> 01:13:48,040
+and how close is the whole request
+to being four times faster?
+
+915
+01:13:48,040 --> 01:13:52,080
+Keep the unchanged forty visible
+while you calculate.
+
+916
+01:13:55,520 --> 01:13:58,460
+Sixty divided by four gives fifteen.
+
+917
+01:13:58,460 --> 01:14:02,230
+Add forty and we're at
+fifty five milliseconds.
+
+918
+01:14:02,230 --> 01:14:05,510
+A speedup of about one point eight two.
+
+919
+01:14:05,510 --> 01:14:10,570
+If routing adds another five milliseconds
+that we cannot overlap,
+
+920
+01:14:10,570 --> 01:14:16,910
+the total becomes sixty.
+Now the speedup falls to about one point six
+
+921
+01:14:16,910 --> 01:14:21,972
+seven. These are example budgets,
+not measurements of a released model.
+
+922
+01:14:25,320 --> 01:14:30,390
+Measure time until the first token,
+time between later tokens,
+
+923
+01:14:30,390 --> 01:14:33,450
+and aggregate tokens per second separately.
+
+924
+01:14:33,450 --> 01:14:39,260
+Keep prompt sizes, output lengths,
+precision and hardware comparable.
+
+925
+01:14:39,260 --> 01:14:44,550
+An improvement for a large batch might
+not help one person typing into an
+
+926
+01:14:44,550 --> 01:14:47,930
+empty service.
+We've done a lot of reasoning.
+
+927
+01:14:47,930 --> 01:14:53,093
+Let's check the core router using
+just a handful of Python lines.
+
+928
+01:15:00,000 --> 01:15:02,890
+This is our entire coding detour.
+
+929
+01:15:02,890 --> 01:15:05,980
+Open router dot py from the lesson,
+
+930
+01:15:05,980 --> 01:15:09,770
+or follow the highlighted lines on screen.
+
+931
+01:15:09,770 --> 01:15:14,720
+There's no training job,
+no framework and no project setup.
+
+932
+01:15:14,720 --> 01:15:17,930
+We want to ask one precise question.
+
+933
+01:15:17,930 --> 01:15:21,750
+Given a row of scores
+and a number of winners,
+
+934
+01:15:21,750 --> 01:15:27,004
+can we reproduce our normalized
+mixture by hand and in Python?
+
+935
+01:15:32,120 --> 01:15:36,380
+Here's the input.
+Two, one, negative one, zero.
+
+936
+01:15:36,380 --> 01:15:39,270
+The positions stand for A, B, C and D.
+
+937
+01:15:39,270 --> 01:15:45,220
+We sort the indices instead
+of sorting the score values in place.
+
+938
+01:15:45,220 --> 01:15:47,120
+Why? When the calculation is over,
+
+939
+01:15:47,120 --> 01:15:52,520
+we need to know which function
+should receive each weight.
+
+940
+01:15:52,520 --> 01:15:57,154
+The identifier is the return
+address for our calculation.
+
+941
+01:15:59,320 --> 01:16:04,260
+Python's sorted function normally
+goes from smaller to larger.
+
+942
+01:16:04,260 --> 01:16:10,580
+The little negative sign in the key
+reverses that preference for the
+
+943
+01:16:10,580 --> 01:16:15,970
+scores. With these inputs,
+the index order is zero, one, three, two.
+
+944
+01:16:15,970 --> 01:16:21,780
+If two values tie, Python's stable
+sort preserves their original order.
+
+945
+01:16:21,780 --> 01:16:27,200
+That's the deterministic convention
+we used in our pencil exercise.
+
+946
+01:16:29,320 --> 01:16:32,680
+Slice the first two
+positions from that order.
+
+947
+01:16:32,680 --> 01:16:34,880
+We keep zero and one.
+
+948
+01:16:34,880 --> 01:16:41,020
+Our little function assumes a nonempty
+row of finite scores and a valid
+
+949
+01:16:41,020 --> 01:16:45,050
+positive count no larger
+than the number of candidates.
+
+950
+01:16:45,050 --> 01:16:50,920
+The downloadable demonstration checks
+these assumptions before calling the
+
+951
+01:16:50,920 --> 01:16:55,350
+function. If you're experimenting,
+try asking for five out
+
+952
+01:16:55,350 --> 01:16:57,876
+of four and inspect the message.
+
+953
+01:17:01,320 --> 01:17:05,690
+The first surviving index
+points to the largest score.
+
+954
+01:17:05,690 --> 01:17:08,600
+Read it back from the original row.
+
+955
+01:17:08,600 --> 01:17:13,740
+That's our peak. Subtracting it turns
+the largest surviving exponent into
+
+956
+01:17:13,740 --> 01:17:20,333
+zero. Even if you change the scores
+to a thousand and two and a thousand
+
+957
+01:17:20,333 --> 01:17:26,560
+and one, this version can calculate
+the same pair of shares without trying
+
+958
+01:17:26,560 --> 01:17:28,461
+to exponentiate a thousand.
+
+959
+01:17:31,920 --> 01:17:36,610
+Import the exponential function
+from Python's math module.
+
+960
+01:17:36,610 --> 01:17:40,810
+The list expression applies
+it once per winning index.
+
+961
+01:17:40,810 --> 01:17:43,140
+Our first result is one.
+
+962
+01:17:43,140 --> 01:17:46,700
+Our second is about point three six eight.
+
+963
+01:17:46,700 --> 01:17:51,800
+We're not spending time evaluating
+the losing expert functions.
+
+964
+01:17:51,800 --> 01:17:55,290
+In fact this helper just produces weights.
+
+965
+01:17:55,290 --> 01:18:00,036
+The expert calculation
+is a separate step in the download.
+
+966
+01:18:03,320 --> 01:18:06,100
+The next little operation is zip.
+
+967
+01:18:06,100 --> 01:18:10,770
+Imagine putting the two lists
+on parallel strips of paper.
+
+968
+01:18:10,770 --> 01:18:14,890
+The first identifier stays
+with the first value.
+
+969
+01:18:14,890 --> 01:18:18,370
+The second identifier stays with the second.
+
+970
+01:18:18,370 --> 01:18:24,674
+We now have pairs. If you accidentally
+pair these values with the unsorted
+
+971
+01:18:24,674 --> 01:18:29,370
+list of all experts,
+the first example might still work.
+
+972
+01:18:29,370 --> 01:18:32,040
+Try reversing the winning order.
+
+973
+01:18:34,120 --> 01:18:39,330
+For each pair divide the raw
+value by the sum of the raw list.
+
+974
+01:18:39,330 --> 01:18:43,980
+Place the answer in a dictionary
+under the original index.
+
+975
+01:18:43,980 --> 01:18:49,020
+Reading it back,
+we get the same values we found by hand.
+
+976
+01:18:49,020 --> 01:18:52,840
+For two winners,
+recomputing the sum is cheap.
+
+977
+01:18:52,840 --> 01:18:59,478
+For a larger number, calculate the denominator
+once before building the dictionary.
+
+978
+01:19:01,520 --> 01:19:05,920
+Three tests tell us more
+than a single printed answer.
+
+979
+01:19:05,920 --> 01:19:11,160
+The selected weights must sum to one
+within floating point tolerance.
+
+980
+01:19:11,160 --> 01:19:16,350
+Adding the same constant to every
+score should preserve the result.
+
+981
+01:19:16,350 --> 01:19:20,670
+And the keys should correspond
+to the largest entries.
+
+982
+01:19:20,670 --> 01:19:24,660
+The supplied checks
+include a reversed ranking,
+
+983
+01:19:24,660 --> 01:19:27,790
+a tie and a very large common shift.
+
+984
+01:19:29,920 --> 01:19:34,780
+A full sort is a clear reference
+calculation for four numbers.
+
+985
+01:19:34,780 --> 01:19:40,390
+A large accelerator kernel will handle
+selection and grouping differently.
+
+986
+01:19:40,390 --> 01:19:44,240
+Our small program proves
+nothing about throughput.
+
+987
+01:19:44,240 --> 01:19:46,830
+It does let you check the math.
+
+988
+01:19:46,830 --> 01:19:52,520
+Now let's leave the code behind
+and change the route with our fingertips.
+
+989
+01:19:52,520 --> 01:19:55,529
+Predict the winners before every move.
+
+990
+01:20:01,200 --> 01:20:07,430
+Open the practice tab on the lesson page
+or launch the offline lab in the
+
+991
+01:20:07,430 --> 01:20:10,490
+download. Choose the router and press reset.
+
+992
+01:20:10,490 --> 01:20:13,520
+The input coordinates are two and one.
+
+993
+01:20:13,520 --> 01:20:15,650
+The number of winners is two.
+
+994
+01:20:15,650 --> 01:20:18,140
+Look at the four scores.
+
+995
+01:20:18,140 --> 01:20:24,000
+Before reading the percentages,
+say out loud which two rows should light
+
+996
+01:20:24,000 --> 01:20:26,683
+up, and which of those gets more weight.
+
+997
+01:20:30,120 --> 01:20:34,500
+Change the first coordinate to one
+and the second to three.
+
+998
+01:20:34,500 --> 01:20:39,449
+Imagine this represents
+the change in the earlier words.
+
+999
+01:20:39,449 --> 01:20:43,400
+A scores one,
+B scores three and C scores two.
+
+1000
+01:20:43,400 --> 01:20:47,540
+D stays at zero. The winning names changed.
+
+1001
+01:20:47,540 --> 01:20:50,200
+The gap between the winners is still one.
+
+1002
+01:20:50,200 --> 01:20:54,457
+What does that tell you
+about the two percentages?
+
+1003
+01:20:59,520 --> 01:21:04,760
+The percentages are unchanged,
+but now they belong to B and C.
+
+1004
+01:21:04,760 --> 01:21:10,050
+Keep the first coordinate at one
+and change the second to two.
+
+1005
+01:21:10,050 --> 01:21:11,560
+Look at A and C.
+
+1006
+01:21:11,560 --> 01:21:15,460
+Each scores one. B wins the first seat.
+
+1007
+01:21:15,460 --> 01:21:21,330
+Our example resolves the second seat
+in favor of A by its stable order.
+
+1008
+01:21:21,330 --> 01:21:25,048
+Record the selected pair
+before the next move.
+
+1009
+01:21:28,320 --> 01:21:32,650
+Type two point zero one
+into the second coordinate.
+
+1010
+01:21:32,650 --> 01:21:36,630
+The score for C is now one point zero one.
+
+1011
+01:21:36,630 --> 01:21:38,190
+It has edged past A.
+
+1012
+01:21:38,190 --> 01:21:41,790
+The shares of first
+and second place hardly move,
+
+1013
+01:21:41,790 --> 01:21:46,500
+yet a different function
+supplies the second result.
+
+1014
+01:21:46,500 --> 01:21:52,860
+This is one reason an experiment
+comparing two implementations should check
+
+1015
+01:21:52,860 --> 01:21:57,040
+the selected identities as
+well as the percentages.
+
+1016
+01:22:00,320 --> 01:22:03,270
+Reset the input and pick one winner.
+
+1017
+01:22:03,270 --> 01:22:07,300
+The selected only rule
+gives A one hundred percent.
+
+1018
+01:22:07,300 --> 01:22:10,100
+Switch to the full softmax rule.
+
+1019
+01:22:10,100 --> 01:22:15,150
+A still wins, but its share
+is now about sixty four percent.
+
+1020
+01:22:15,150 --> 01:22:18,263
+The other scores remain in the denominator.
+
+1021
+01:22:18,263 --> 01:22:24,222
+Don't confuse that number with the separate
+fifty five percent example from
+
+1022
+01:22:24,222 --> 01:22:25,939
+the paper walkthrough.
+
+1023
+01:22:29,320 --> 01:22:31,950
+Move to the capacity experiment.
+
+1024
+01:22:31,950 --> 01:22:36,380
+Start with our four tokens
+and their two routes each.
+
+1025
+01:22:36,380 --> 01:22:39,120
+Set capacity to two per expert.
+
+1026
+01:22:39,120 --> 01:22:41,640
+Look at the rejected tickets.
+
+1027
+01:22:41,640 --> 01:22:46,570
+With the fixed arrival order,
+both belong to token four.
+
+1028
+01:22:46,570 --> 01:22:52,278
+Can you explain why two overflowing
+assignments don't necessarily mean two
+
+1029
+01:22:52,278 --> 01:22:56,701
+original tokens have lost
+their entire expert output?
+
+1030
+01:23:01,920 --> 01:23:06,650
+Increase the limit to three
+and keep the original load pattern.
+
+1031
+01:23:06,650 --> 01:23:09,310
+There should be no overflow.
+
+1032
+01:23:09,310 --> 01:23:16,030
+Count the unoccupied positions.
+C has two free places and D has two free
+
+1033
+01:23:16,030 --> 01:23:21,421
+places. We've gained four empty slots
+compared with the total amount of
+
+1034
+01:23:21,421 --> 01:23:25,930
+useful work.
+Imagine using much wider feature vectors.
+
+1035
+01:23:25,930 --> 01:23:29,988
+What would filling those
+slots with padding cost?
+
+1036
+01:23:35,120 --> 01:23:40,220
+Choose the skewed batch.
+Its load vector is four, two, one, one.
+
+1037
+01:23:40,220 --> 01:23:42,240
+Keep the limit at three.
+
+1038
+01:23:42,240 --> 01:23:46,510
+This time A has one more
+assignment than it can serve.
+
+1039
+01:23:46,510 --> 01:23:49,200
+Look at the spare slots elsewhere.
+
+1040
+01:23:49,200 --> 01:23:51,100
+There are five of them.
+
+1041
+01:23:51,100 --> 01:23:54,610
+The problem isn't a shortage of total space.
+
+1042
+01:23:54,610 --> 01:23:58,080
+It's the destination
+attached to each ticket.
+
+1043
+01:24:00,120 --> 01:24:02,140
+Raise the limit to four.
+
+1044
+01:24:02,140 --> 01:24:05,550
+Eight assignments now fit in sixteen slots.
+
+1045
+01:24:05,550 --> 01:24:09,789
+Occupancy is fifty percent
+if you reserve every slot.
+
+1046
+01:24:09,789 --> 01:24:15,440
+Compare this run with a system
+that groups rows without fixed padding.
+
+1047
+01:24:15,440 --> 01:24:21,020
+Which costs could fall? And which
+worker would you still expect to finish
+
+1048
+01:24:21,020 --> 01:24:25,864
+last if each assigned row
+took the same amount of time?
+
+1049
+01:24:30,920 --> 01:24:36,480
+If you're studying with someone,
+let them change the inputs while you look
+
+1050
+01:24:36,480 --> 01:24:40,910
+away. Ask for the winning scores,
+then predict the mixture.
+
+1051
+01:24:40,910 --> 01:24:44,420
+Ask for the load vector
+and predict overflow.
+
+1052
+01:24:44,420 --> 01:24:48,930
+Finally ask which measurements
+you would need to predict speed.
+
+1053
+01:24:48,930 --> 01:24:53,760
+We're ready to put those answers
+together in a short interview,
+
+1054
+01:24:53,760 --> 01:24:56,218
+starting with the original puzzle.
+
+1055
+01:25:01,800 --> 01:25:07,930
+Imagine someone hands you the model card
+and asks how both numbers can be
+
+1056
+01:25:07,930 --> 01:25:10,680
+true. Try answering before I do.
+
+1057
+01:25:10,680 --> 01:25:14,930
+The model stores many
+possible expert functions,
+
+1058
+01:25:14,930 --> 01:25:19,790
+and each token activates a subset
+of them alongside the parts of the
+
+1059
+01:25:19,790 --> 01:25:23,500
+network that still run for that token.
+
+1060
+01:25:23,500 --> 01:25:29,800
+The selected subset can change as
+the representation moves through the layers.
+
+1061
+01:25:31,920 --> 01:25:37,267
+Now they ask whether enough memory
+for thirty seven billion weights
+
+1062
+01:25:37,267 --> 01:25:40,390
+guarantees you can serve the entire model.
+
+1063
+01:25:40,390 --> 01:25:45,330
+No. You still have to make
+the remaining weights accessible.
+
+1064
+01:25:45,330 --> 01:25:49,160
+Ask about precision,
+where each group is stored,
+
+1065
+01:25:49,160 --> 01:25:52,740
+the memory needed
+for cached attention state,
+
+1066
+01:25:52,740 --> 01:25:55,550
+and how many requests run together.
+
+1067
+01:25:55,550 --> 01:25:59,792
+Give a storage estimate
+before promising a deployment.
+
+1068
+01:26:01,920 --> 01:26:06,260
+Next question.
+Will bank always use the same experts?
+
+1069
+01:26:06,260 --> 01:26:08,780
+Think back to our two vectors.
+
+1070
+01:26:08,780 --> 01:26:13,400
+Changing the preceding words
+can change the hidden state.
+
+1071
+01:26:13,400 --> 01:26:18,890
+In our example the winning pair
+changed from A and B to B and C.
+
+1072
+01:26:18,890 --> 01:26:22,500
+The model could also keep the same pair.
+
+1073
+01:26:22,500 --> 01:26:28,510
+The token identifier alone doesn't
+determine the route in this kind of router.
+
+1074
+01:26:30,520 --> 01:26:34,430
+In our little ledger,
+four candidates became eight.
+
+1075
+01:26:34,430 --> 01:26:38,730
+We held the expert widths fixed
+and still selected two.
+
+1076
+01:26:38,730 --> 01:26:43,060
+The active matrix count went
+from forty to forty eight.
+
+1077
+01:26:43,060 --> 01:26:49,120
+The router became wider. The number
+of expert evaluations stayed the same.
+
+1078
+01:26:49,120 --> 01:26:54,340
+That's a useful answer because you
+stated exactly which quantities stayed
+
+1079
+01:26:54,340 --> 01:26:56,943
+fixed when you changed the model.
+
+1080
+01:27:00,320 --> 01:27:03,960
+Suppose the interviewer wants a yes or a no.
+
+1081
+01:27:03,960 --> 01:27:07,980
+Start with no guarantee.
+Then describe a case.
+
+1082
+01:27:07,980 --> 01:27:14,299
+A small batch spread across many devices
+might spend more time moving tiny
+
+1083
+01:27:14,299 --> 01:27:17,140
+rows than doing useful arithmetic.
+
+1084
+01:27:17,140 --> 01:27:21,820
+A larger batch might use those
+same experts efficiently.
+
+1085
+01:27:21,820 --> 01:27:27,880
+Ask what baseline was measured
+and whether the target is response time or
+
+1086
+01:27:27,880 --> 01:27:29,343
+total throughput.
+
+1087
+01:27:32,720 --> 01:27:36,490
+Our capacity puzzle
+offers a quick diagnostic.
+
+1088
+01:27:36,490 --> 01:27:41,380
+At two places per expert
+the first two queues overflow,
+
+1089
+01:27:41,380 --> 01:27:44,240
+even though the last two have space.
+
+1090
+01:27:44,240 --> 01:27:49,850
+You could increase capacity,
+improve the distribution during training,
+
+1091
+01:27:49,850 --> 01:27:53,840
+or change the runtime
+to handle variable groups.
+
+1092
+01:27:53,840 --> 01:27:58,060
+These choices affect
+different parts of the system.
+
+1093
+01:27:58,060 --> 01:28:02,676
+Measure quality and latency
+together before picking one.
+
+1094
+01:28:04,720 --> 01:28:09,510
+One last calculation.
+The winning scores were two and one.
+
+1095
+01:28:09,510 --> 01:28:13,650
+Subtract the maximum
+and normalize the exponentials.
+
+1096
+01:28:13,650 --> 01:28:18,130
+We get roughly seventy three
+and twenty seven percent.
+
+1097
+01:28:18,130 --> 01:28:23,560
+Scale three zero by the first share
+and zero four by the second.
+
+1098
+01:28:23,560 --> 01:28:28,050
+Their sum lands on the line
+between the two endpoints.
+
+1099
+01:28:28,050 --> 01:28:32,568
+Only afterwards do we add
+the residual in this example.
+
+1100
+01:28:35,920 --> 01:28:41,730
+The next time you open a paper,
+put your finger on a single input row.
+
+1101
+01:28:41,730 --> 01:28:46,880
+Find the scores.
+Circle the rule for choosing destinations.
+
+1102
+01:28:46,880 --> 01:28:51,120
+Underline the denominator
+that sets their influence.
+
+1103
+01:28:51,120 --> 01:28:55,120
+Trace the results back
+to their original position.
+
+1104
+01:28:55,120 --> 01:28:59,110
+Look for any computation
+every token receives.
+
+1105
+01:28:59,110 --> 01:29:04,411
+You now have a reliable way into
+a rather intimidating diagram.
+
+1106
+01:29:06,520 --> 01:29:11,480
+At the station, the number of counters
+in the building tells you how much
+
+1107
+01:29:11,480 --> 01:29:16,670
+equipment you need. The tickets
+in your hand tell you how many visits
+
+1108
+01:29:16,670 --> 01:29:21,000
+you'll make. The longest queue
+can decide when you get home.
+
+1109
+01:29:21,000 --> 01:29:24,410
+A model has more moving
+parts than a station,
+
+1110
+01:29:24,410 --> 01:29:28,718
+but those three different questions
+are worth taking with you.
+
+1111
+01:29:30,720 --> 01:29:33,480
+I'll leave you with two sentences.
+
+1112
+01:29:33,480 --> 01:29:35,420
+The dog chased the cat.
+
+1113
+01:29:35,420 --> 01:29:37,430
+The cat chased the dog.
+
+1114
+01:29:37,430 --> 01:29:41,440
+The same words appear,
+yet the meaning changed.
+
+1115
+01:29:41,440 --> 01:29:44,390
+How does a transformer know their order,
+
+1116
+01:29:44,390 --> 01:29:47,520
+and why would rotating a vector help?
+
+1117
+01:29:47,520 --> 01:29:52,730
+That's the question we'll explore
+when we look at rotary position
+
+1118
+01:29:52,730 --> 01:29:57,242
+embeddings. Thanks for learning
+with me on Backend Roadmap.

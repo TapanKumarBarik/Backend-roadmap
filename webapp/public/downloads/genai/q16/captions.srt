@@ -1,0 +1,4027 @@
+1
+00:00:00,350 --> 00:00:03,970
+You download a four gigabyte language model.
+
+2
+00:00:03,970 --> 00:00:07,110
+Your machine has eight gigabytes free.
+
+3
+00:00:07,110 --> 00:00:10,220
+The first question works beautifully.
+
+4
+00:00:10,220 --> 00:00:16,370
+Halfway through a long conversation,
+the application runs out of memory.
+
+5
+00:00:16,370 --> 00:00:18,910
+Where did the other four gigabytes go?
+
+6
+00:00:18,910 --> 00:00:25,498
+And how did eight billion numbers fit
+inside four gigabytes in the first place?
+
+7
+00:00:30,520 --> 00:00:33,720
+Welcome to BackendRoadmap. I'm Michael.
+
+8
+00:00:33,720 --> 00:00:37,800
+Let's unpack that download
+one number at a time.
+
+9
+00:00:37,800 --> 00:00:43,020
+Imagine our model contains exactly
+eight billion learned weights.
+
+10
+00:00:43,020 --> 00:00:48,370
+If we give every weight thirty two bits,
+each takes four bytes.
+
+11
+00:00:48,370 --> 00:00:53,860
+Multiply by eight billion.
+You need thirty two billion bytes.
+
+12
+00:00:53,860 --> 00:00:57,380
+I'll count in decimal gigabytes throughout,
+
+13
+00:00:57,380 --> 00:01:01,972
+so that's thirty two gigabytes
+before we even open the chat.
+
+14
+00:01:04,120 --> 00:01:09,030
+Cut the width in half and the raw
+weights take sixteen gigabytes.
+
+15
+00:01:09,030 --> 00:01:13,010
+Eight bits per weight gets
+us down to eight gigabytes.
+
+16
+00:01:13,010 --> 00:01:17,430
+At four bits we can pack two
+weights into a single byte.
+
+17
+00:01:17,430 --> 00:01:19,560
+That's how we got four.
+
+18
+00:01:19,560 --> 00:01:25,940
+These are payload calculations.
+We still owe the computer instructions for
+
+19
+00:01:25,940 --> 00:01:30,988
+interpreting those tiny numbers,
+and we haven't budgeted a single byte for
+
+20
+00:01:30,988 --> 00:01:32,253
+the conversation.
+
+21
+00:01:34,320 --> 00:01:39,990
+Imagine a shop with price labels
+that can only show whole dollars.
+
+22
+00:01:39,990 --> 00:01:45,430
+An item costing four dollars
+and fifty eight cents becomes five.
+
+23
+00:01:45,430 --> 00:01:48,900
+Another costing four twelve becomes four.
+
+24
+00:01:48,900 --> 00:01:54,190
+You've saved space on each label,
+but you've changed the bill.
+
+25
+00:01:54,190 --> 00:01:58,860
+If the shop sells a thousand
+copies of the first item,
+
+26
+00:01:58,860 --> 00:02:02,726
+will the rounding errors
+magically cancel out?
+
+27
+00:02:07,920 --> 00:02:11,390
+Each copy was rounded in the same direction.
+
+28
+00:02:11,390 --> 00:02:17,020
+A thousand copies would add four hundred
+and twenty dollars to the bill.
+
+29
+00:02:17,020 --> 00:02:20,000
+So the owner asks a better question.
+
+30
+00:02:20,000 --> 00:02:22,280
+Could the labels count dimes?
+
+31
+00:02:22,280 --> 00:02:25,610
+Forty six dimes gets much closer.
+
+32
+00:02:25,610 --> 00:02:28,100
+Counting cents would be exact here,
+
+33
+00:02:28,100 --> 00:02:32,760
+but the label would have to hold
+four hundred and fifty eight.
+
+34
+00:02:32,760 --> 00:02:37,271
+Suddenly the choice of unit
+matters as much as the label.
+
+35
+00:02:39,320 --> 00:02:42,830
+A neural network has its own price labels.
+
+36
+00:02:42,830 --> 00:02:48,260
+A weight tells a connection how
+strongly to influence a calculation.
+
+37
+00:02:48,260 --> 00:02:51,740
+We'll keep every connection in our example,
+
+38
+00:02:51,740 --> 00:02:55,180
+but store a nearby value for each weight.
+
+39
+00:02:55,180 --> 00:02:58,910
+If you watched our mixture
+of experts episode,
+
+40
+00:02:58,910 --> 00:03:01,380
+keep that distinction in mind.
+
+41
+00:03:01,380 --> 00:03:07,340
+Choosing which weights participate
+in a calculation and choosing how to
+
+42
+00:03:07,340 --> 00:03:10,705
+represent each weight are
+independent decisions.
+
+43
+00:03:14,120 --> 00:03:18,330
+We'll follow one weight,
+zero point seven three,
+
+44
+00:03:18,330 --> 00:03:22,240
+from a floating point
+number to a four bit code.
+
+45
+00:03:22,240 --> 00:03:28,151
+Then we'll put it back inside a tiny
+network and see whether the final
+
+46
+00:03:28,151 --> 00:03:33,390
+decision changes. You'll be able
+to repeat the calculation by hand,
+
+47
+00:03:33,390 --> 00:03:38,730
+and later in a simulator where
+you can move the numbers yourself.
+
+48
+00:03:38,730 --> 00:03:43,280
+No model download
+or programming experience is needed.
+
+49
+00:03:46,720 --> 00:03:50,920
+As we go,
+keep three columns on a piece of paper.
+
+50
+00:03:50,920 --> 00:03:53,270
+How much space did we save?
+
+51
+00:03:53,270 --> 00:03:58,040
+Which answers changed?
+And how long did a request take?
+
+52
+00:03:58,040 --> 00:04:01,863
+A smaller file answers
+only the first question.
+
+53
+00:04:01,863 --> 00:04:08,420
+To tackle the second, we need to see
+what a number actually looks like in
+
+54
+00:04:08,420 --> 00:04:12,261
+memory.
+Let's open a single thirty two bit weight.
+
+55
+00:04:17,800 --> 00:04:20,940
+Before we look at zero point seven three,
+
+56
+00:04:20,940 --> 00:04:24,380
+use a number that behaves
+beautifully in binary.
+
+57
+00:04:24,380 --> 00:04:29,490
+Six and a half.
+You could write it as sixty five tenths,
+
+58
+00:04:29,490 --> 00:04:31,870
+or as point six five times ten.
+
+59
+00:04:31,870 --> 00:04:37,430
+You've moved the decimal point
+and adjusted the multiplier to compensate.
+
+60
+00:04:37,430 --> 00:04:41,590
+A computer does something
+similar with powers of two.
+
+61
+00:04:41,590 --> 00:04:44,951
+That's the floating part of floating point.
+
+62
+00:04:48,320 --> 00:04:53,490
+Write four, two, one and a half
+across the top of your page as four
+
+63
+00:04:53,490 --> 00:04:58,570
+separate column headings.
+Put a one under four, another under two,
+
+64
+00:04:58,570 --> 00:05:02,440
+a zero under one, and a one under the half.
+
+65
+00:05:02,440 --> 00:05:06,520
+Read across with the point just
+before the last digit.
+
+66
+00:05:06,520 --> 00:05:08,990
+One one zero point one.
+
+67
+00:05:08,990 --> 00:05:13,816
+Add up the columns with ones
+and we're back at six and a half.
+
+68
+00:05:15,920 --> 00:05:21,080
+Slide the point left twice until
+exactly one leading one remains.
+
+69
+00:05:21,080 --> 00:05:24,830
+We get one point one zero one in binary.
+
+70
+00:05:24,830 --> 00:05:31,090
+Moving left twice divided our value by four,
+so multiply it back by four.
+
+71
+00:05:31,090 --> 00:05:37,130
+The little two in the exponent tells
+us how many places we moved the point.
+
+72
+00:05:37,130 --> 00:05:42,370
+It lets one format describe both
+a microscopic measurement and
+
+73
+00:05:42,370 --> 00:05:44,316
+a very large distance.
+
+74
+00:05:46,320 --> 00:05:50,290
+Here's the layout of a normal FP32 value.
+
+75
+00:05:50,290 --> 00:05:52,980
+A single bit records the sign.
+
+76
+00:05:52,980 --> 00:05:55,300
+Eight bits encode the exponent.
+
+77
+00:05:55,300 --> 00:05:59,780
+Twenty three hold the fraction
+following that leading one.
+
+78
+00:05:59,780 --> 00:06:04,930
+For ordinary normalized values
+the leading one is always there,
+
+79
+00:06:04,930 --> 00:06:07,650
+so we can leave it out of storage.
+
+80
+00:06:07,650 --> 00:06:13,070
+Zero, exceptionally small values
+and special patterns follow separate
+
+81
+00:06:13,070 --> 00:06:16,703
+rules. We'll meet some of those shortly.
+
+82
+00:06:20,120 --> 00:06:24,430
+Six and a half is positive,
+so our sign is zero.
+
+83
+00:06:24,430 --> 00:06:30,480
+Add a fixed offset of one hundred
+and twenty seven to our exponent of two.
+
+84
+00:06:30,480 --> 00:06:34,740
+The stored exponent is one
+hundred and twenty nine.
+
+85
+00:06:34,740 --> 00:06:39,400
+That's a one at either end
+of the eight exponent slots.
+
+86
+00:06:39,400 --> 00:06:45,330
+Finally write one zero one into the fraction
+and fill the remaining twenty
+
+87
+00:06:45,330 --> 00:06:47,128
+places with zeros.
+
+88
+00:06:50,520 --> 00:06:54,040
+Let's check.
+Recover the invisible leading one.
+
+89
+00:06:54,040 --> 00:06:57,620
+In the fraction,
+the first place contributes a half,
+
+90
+00:06:57,620 --> 00:07:02,898
+the second contributes nothing,
+and the third contributes an eighth.
+
+91
+00:07:02,898 --> 00:07:05,340
+That gives one and five eighths.
+
+92
+00:07:05,340 --> 00:07:09,830
+Subtract the offset from
+the exponent field and we get two.
+
+93
+00:07:09,830 --> 00:07:14,290
+Multiply by two squared.
+Six and a half comes back exactly.
+
+94
+00:07:14,290 --> 00:07:19,127
+What single bit would you flip
+to get negative six and a half?
+
+95
+00:07:24,320 --> 00:07:28,300
+Just flip the sign.
+Now go back to our weight.
+
+96
+00:07:28,300 --> 00:07:34,400
+Seventy three hundredths has a factor
+of five in its reduced denominator.
+
+97
+00:07:34,400 --> 00:07:40,540
+Adding up a finite number of binary
+fractions can only produce powers of
+
+98
+00:07:40,540 --> 00:07:44,410
+two in that denominator.
+So our digits keep going.
+
+99
+00:07:44,410 --> 00:07:47,140
+Even FP32 rounds this decimal.
+
+100
+00:07:47,140 --> 00:07:51,630
+The stored value is slightly
+above point seven three,
+
+101
+00:07:51,630 --> 00:07:54,008
+by about nineteen billionths.
+
+102
+00:07:57,320 --> 00:08:01,320
+Imagine a camera whose
+zoom changes as you move.
+
+103
+00:08:01,320 --> 00:08:06,373
+Around one, adjacent FP32 numbers
+are extremely close together.
+
+104
+00:08:06,373 --> 00:08:09,899
+Near a million the gaps are visibly wider.
+
+105
+00:08:09,899 --> 00:08:12,320
+The exponent picks the neighborhood.
+
+106
+00:08:12,320 --> 00:08:16,950
+The fraction chooses a house
+in that neighborhood.
+
+107
+00:08:16,950 --> 00:08:21,080
+If we cut the entire address
+down to sixteen bits,
+
+108
+00:08:21,080 --> 00:08:24,810
+what happens to the neighborhoods
+and the houses?
+
+109
+00:08:24,810 --> 00:08:26,947
+Let's do that split next.
+
+110
+00:08:32,600 --> 00:08:34,910
+The sign still needs one bit.
+
+111
+00:08:34,910 --> 00:08:40,960
+Standard half precision uses five
+bits for the exponent and ten for the
+
+112
+00:08:40,960 --> 00:08:46,070
+fraction. We can reach fewer neighborhoods
+and identify fewer houses within
+
+113
+00:08:46,070 --> 00:08:51,410
+each one. Engineers call those two
+properties range and precision.
+
+114
+00:08:51,410 --> 00:08:53,860
+You can have a problem with either.
+
+115
+00:08:53,860 --> 00:08:59,791
+Let's give each problem a separate example
+so you'll recognize it when it happens.
+
+116
+00:09:03,120 --> 00:09:05,630
+First try six and a half again.
+
+117
+00:09:05,630 --> 00:09:08,640
+The new exponent offset is fifteen.
+
+118
+00:09:08,640 --> 00:09:11,310
+Add two and store seventeen.
+
+119
+00:09:11,310 --> 00:09:16,403
+We still have room for one zero
+one followed by seven zeros in the
+
+120
+00:09:16,403 --> 00:09:19,270
+fraction. Decode exactly as before.
+
+121
+00:09:19,270 --> 00:09:25,140
+We used half the storage and lost
+absolutely nothing on this particular
+
+122
+00:09:25,140 --> 00:09:30,848
+number. Whether a conversion hurts
+depends on the values you're converting.
+
+123
+00:09:34,120 --> 00:09:37,300
+Here comes our less cooperative weight.
+
+124
+00:09:37,300 --> 00:09:43,260
+In half precision the closest
+representable value is point seven two nine
+
+125
+00:09:43,260 --> 00:09:46,790
+nine eight zero four six eight seven five.
+
+126
+00:09:46,790 --> 00:09:50,500
+You can see it sits just below the original.
+
+127
+00:09:50,500 --> 00:09:54,360
+Look at the distance,
+roughly twenty millionths.
+
+128
+00:09:54,360 --> 00:09:59,300
+For a single multiplication
+that can sound impressively small.
+
+129
+00:09:59,300 --> 00:10:02,237
+Let's test precision somewhere else.
+
+130
+00:10:04,320 --> 00:10:07,810
+Between one and two, the exponent is fixed.
+
+131
+00:10:07,810 --> 00:10:14,050
+Ten fraction bits give us a thousand
+and twenty four equally spaced steps
+
+132
+00:10:14,050 --> 00:10:19,730
+across that interval. Half a step
+is about point zero zero zero four eight
+
+133
+00:10:19,730 --> 00:10:24,880
+eight. Start at one and try
+to add point zero zero zero four.
+
+134
+00:10:24,880 --> 00:10:30,030
+Which representable number is closer,
+the one we started at or the next
+
+135
+00:10:30,030 --> 00:10:31,891
+tick to the right?
+
+136
+00:10:36,920 --> 00:10:39,100
+We're still closer to one.
+
+137
+00:10:39,100 --> 00:10:43,880
+Imagine rounding back to half
+precision after every addition.
+
+138
+00:10:43,880 --> 00:10:49,940
+Repeat the very same addition ten times
+and you'll stay at one every time.
+
+139
+00:10:49,940 --> 00:10:54,950
+An exact running total would
+reach one point zero zero four.
+
+140
+00:10:54,950 --> 00:10:59,940
+If you've ever watched a small
+training update seem to disappear,
+
+141
+00:10:59,940 --> 00:11:03,450
+this is one mechanism worth investigating.
+
+142
+00:11:03,450 --> 00:11:07,142
+The order and precision
+of accumulation matter.
+
+143
+00:11:10,520 --> 00:11:16,126
+Think of a cashier who keeps the running
+total in cents and only rounds
+
+144
+00:11:16,126 --> 00:11:18,330
+when printing the final receipt.
+
+145
+00:11:18,330 --> 00:11:22,700
+Many mixed precision computations
+do something similar.
+
+146
+00:11:22,700 --> 00:11:27,110
+They read smaller operands
+but keep a wider running sum.
+
+147
+00:11:27,110 --> 00:11:31,590
+You still inherit any error
+already present in the inputs.
+
+148
+00:11:31,590 --> 00:11:37,853
+What you save is the repeated rounding
+of your growing total to a coarse format.
+
+149
+00:11:39,920 --> 00:11:45,940
+Now try seventy thousand. The largest
+finite positive value in standard
+
+150
+00:11:45,940 --> 00:11:50,330
+FP16 is sixty five thousand
+five hundred and four.
+
+151
+00:11:50,330 --> 00:11:56,500
+With ordinary rounding to nearest,
+seventy thousand overflows to infinity.
+
+152
+00:11:56,500 --> 00:12:03,070
+Another sixteen bit format, BF16,
+gives eight bits to the exponent but only
+
+153
+00:12:03,070 --> 00:12:08,029
+seven to the fraction.
+It can reach much larger magnitudes,
+
+154
+00:12:08,029 --> 00:12:11,638
+at the price of coarser spacing near one.
+
+155
+00:12:14,920 --> 00:12:19,770
+Both floating point formats carry
+an exponent with every number.
+
+156
+00:12:19,770 --> 00:12:25,210
+What if a whole shelf of weights
+could agree on a common unit instead?
+
+157
+00:12:25,210 --> 00:12:30,440
+We could write that unit once,
+and give each weight a tiny integer label.
+
+158
+00:12:30,440 --> 00:12:36,060
+This is where our shopkeeper's idea
+of counting dimes becomes useful.
+
+159
+00:12:36,060 --> 00:12:41,424
+Next we'll make an eight bit ruler
+and measure a real row of weights.
+
+160
+00:12:47,000 --> 00:12:52,090
+An eight bit box has two hundred
+and fifty six possible patterns.
+
+161
+00:12:52,090 --> 00:12:57,401
+A common signed interpretation assigns
+them integers from negative one
+
+162
+00:12:57,401 --> 00:13:02,650
+hundred and twenty eight through
+positive one hundred and twenty seven.
+
+163
+00:13:02,650 --> 00:13:08,060
+For our first example,
+we'll leave the extra negative code unused.
+
+164
+00:13:08,060 --> 00:13:13,290
+That gives us the same number
+of steps in each direction from zero.
+
+165
+00:13:13,290 --> 00:13:17,460
+Keep this convention in mind
+when comparing libraries.
+
+166
+00:13:19,520 --> 00:13:23,250
+Here's a tiny row from
+our imaginary network.
+
+167
+00:13:23,250 --> 00:13:29,294
+Negative one point four, negative point
+one six, positive point zero four,
+
+168
+00:13:29,294 --> 00:13:32,950
+and our old friend point seven three.
+
+169
+00:13:32,950 --> 00:13:36,130
+Which weight sits farthest from zero?
+
+170
+00:13:36,130 --> 00:13:41,040
+It's the first one. Its sign doesn't matter
+when measuring distance.
+
+171
+00:13:41,040 --> 00:13:46,864
+We need our ruler to reach at least
+one point four in either direction.
+
+172
+00:13:50,320 --> 00:13:55,450
+We have a hundred and twenty seven
+steps from the center to the positive
+
+173
+00:13:55,450 --> 00:13:59,780
+end. Divide one point four by
+a hundred and twenty seven.
+
+174
+00:13:59,780 --> 00:14:03,940
+Each little step represents
+about point zero one one.
+
+175
+00:14:03,940 --> 00:14:06,460
+This number is called the scale.
+
+176
+00:14:06,460 --> 00:14:10,680
+It's measured in units
+of real weight per code step.
+
+177
+00:14:10,680 --> 00:14:13,820
+Keep the full fraction in your calculator.
+
+178
+00:14:13,820 --> 00:14:17,775
+Rounding the scale now would
+introduce another error.
+
+179
+00:14:21,120 --> 00:14:24,930
+Take point seven three
+and divide by that scale.
+
+180
+00:14:24,930 --> 00:14:28,080
+How many steps from zero would we need?
+
+181
+00:14:28,080 --> 00:14:30,110
+A little over sixty six.
+
+182
+00:14:30,110 --> 00:14:33,980
+Round to the nearest integer,
+giving sixty six.
+
+183
+00:14:33,980 --> 00:14:36,670
+Check it against the allowed limits.
+
+184
+00:14:36,670 --> 00:14:39,010
+It's inside, so store it.
+
+185
+00:14:39,010 --> 00:14:43,080
+If I mailed you just the number
+sixty six without the ruler,
+
+186
+00:14:43,080 --> 00:14:46,352
+could you tell me the original weight?
+
+187
+00:14:51,520 --> 00:14:57,150
+You couldn't. Sixty six pennies
+and sixty six dollars are different
+
+188
+00:14:57,150 --> 00:14:59,540
+amounts. Send the scale too.
+
+189
+00:14:59,540 --> 00:15:05,240
+Multiply sixty six by one point four
+over one hundred and twenty seven.
+
+190
+00:15:05,240 --> 00:15:09,570
+We get about point seven two seven five six.
+
+191
+00:15:09,570 --> 00:15:15,220
+This is called dequantization.
+It returns a floating point approximation.
+
+192
+00:15:15,220 --> 00:15:20,213
+Any digits discarded when we
+rounded to sixty six are gone.
+
+193
+00:15:22,320 --> 00:15:28,520
+The largest negative weight lands right
+on negative one hundred and twenty
+
+194
+00:15:28,520 --> 00:15:33,459
+seven. Negative point one six
+rounds to negative fifteen steps.
+
+195
+00:15:33,459 --> 00:15:36,100
+Point zero four becomes four steps.
+
+196
+00:15:36,100 --> 00:15:39,520
+And our final value became sixty six.
+
+197
+00:15:39,520 --> 00:15:44,560
+Notice how the small positive
+signal still has its own label.
+
+198
+00:15:44,560 --> 00:15:47,930
+If the real input had been exactly zero,
+
+199
+00:15:47,930 --> 00:15:52,175
+the code would also be zero
+on this symmetric grid.
+
+200
+00:15:54,320 --> 00:15:59,860
+Between adjacent ticks, the greatest
+distance to the closer tick is half
+
+201
+00:15:59,860 --> 00:16:05,070
+the spacing. For this row that's
+about five and a half thousandths.
+
+202
+00:16:05,070 --> 00:16:08,790
+We get that guarantee
+because we round to nearest,
+
+203
+00:16:08,790 --> 00:16:13,578
+assume exact scale arithmetic,
+and stay inside the endpoints.
+
+204
+00:16:13,578 --> 00:16:19,700
+Give this frozen ruler a new weight of two
+and the closest endpoint is one
+
+205
+00:16:19,700 --> 00:16:22,304
+point four. How large is that error?
+
+206
+00:16:27,520 --> 00:16:29,330
+The miss is six tenths.
+
+207
+00:16:29,330 --> 00:16:32,290
+That's more than a hundred half steps.
+
+208
+00:16:32,290 --> 00:16:37,660
+Clipping to a limit is a different
+source of loss from rounding between
+
+209
+00:16:37,660 --> 00:16:42,750
+neighbors. We'll use both effects later
+when handling unusual values.
+
+210
+00:16:42,750 --> 00:16:47,700
+First keep all four original weights fixed
+and shrink the labels.
+
+211
+00:16:47,700 --> 00:16:53,448
+With only four bits available, which
+of our signals will disappear completely?
+
+212
+00:17:02,000 --> 00:17:05,350
+Four bits give sixteen distinct patterns.
+
+213
+00:17:05,350 --> 00:17:11,700
+With ordinary signed four bit integers
+we can count from negative eight
+
+214
+00:17:11,700 --> 00:17:16,118
+through positive seven.
+Again we'll use the symmetric subset,
+
+215
+00:17:16,118 --> 00:17:21,530
+leaving negative eight aside.
+Count seven steps left, seven right,
+
+216
+00:17:21,530 --> 00:17:23,340
+and one tick at zero.
+
+217
+00:17:23,340 --> 00:17:28,950
+That's fifteen usable ticks.
+Other four bit schemes use all sixteen,
+
+218
+00:17:28,950 --> 00:17:31,964
+sometimes at very different positions.
+
+219
+00:17:34,120 --> 00:17:38,457
+We still have to reach
+a magnitude of one point four,
+
+220
+00:17:38,457 --> 00:17:41,277
+but only seven steps to get there.
+
+221
+00:17:41,277 --> 00:17:43,540
+Divide one point four by seven.
+
+222
+00:17:43,540 --> 00:17:46,730
+Each step now represents two tenths.
+
+223
+00:17:46,730 --> 00:17:52,540
+Picture a staircase with the same height as
+before and far fewer stairs.
+
+224
+00:17:52,540 --> 00:17:54,620
+Each jump is much bigger.
+
+225
+00:17:54,620 --> 00:17:57,580
+Trace our old weight up those stairs.
+
+226
+00:17:57,580 --> 00:18:00,600
+Where should point seven three land?
+
+227
+00:18:05,720 --> 00:18:11,180
+Point seven three divided by
+point two is three point six five.
+
+228
+00:18:11,180 --> 00:18:13,980
+Four steps is closer than three.
+
+229
+00:18:13,980 --> 00:18:19,320
+Store the integer four.
+When we multiply it back by the scale,
+
+230
+00:18:19,320 --> 00:18:25,170
+we recover point eight.
+The error is positive point zero seven.
+
+231
+00:18:25,170 --> 00:18:29,850
+Compare that to the small negative
+miss we saw at eight bits.
+
+232
+00:18:29,850 --> 00:18:33,735
+Even the direction of the error has changed.
+
+233
+00:18:37,120 --> 00:18:41,730
+Try point zero four.
+That's only one fifth of a step.
+
+234
+00:18:41,730 --> 00:18:43,920
+It rounds to the center.
+
+235
+00:18:43,920 --> 00:18:49,830
+A small positive connection now
+contributes exactly zero whenever we use
+
+236
+00:18:49,830 --> 00:18:55,470
+this approximation. In a moment
+we'll see why even that can matter.
+
+237
+00:18:55,470 --> 00:18:59,800
+First predict the code
+for negative point one six.
+
+238
+00:18:59,800 --> 00:19:04,042
+Does it vanish as well,
+or does it keep its sign?
+
+239
+00:19:09,120 --> 00:19:14,420
+It survives. Minus point one
+six is minus point eight steps,
+
+240
+00:19:14,420 --> 00:19:17,500
+closer to negative one than to zero.
+
+241
+00:19:17,500 --> 00:19:20,480
+Decode that as negative point two.
+
+242
+00:19:20,480 --> 00:19:22,920
+Read the whole row aloud.
+
+243
+00:19:22,920 --> 00:19:28,790
+Negative one point four,
+negative point two, zero and point eight.
+
+244
+00:19:28,790 --> 00:19:33,940
+These four tiny labels contain
+just sixteen bits of payload.
+
+245
+00:19:33,940 --> 00:19:38,536
+That's the same space as
+a single half precision number.
+
+246
+00:19:40,520 --> 00:19:46,140
+Let's actually pack them.
+Use the usual two's complement bit patterns,
+
+247
+00:19:46,140 --> 00:19:50,750
+and put the first code
+in the high half of the byte.
+
+248
+00:19:50,750 --> 00:19:55,485
+For negative seven,
+add sixteen and write nine in binary.
+
+249
+00:19:55,485 --> 00:19:57,490
+That's one zero zero one.
+
+250
+00:19:57,490 --> 00:19:59,880
+Negative one is four ones.
+
+251
+00:19:59,880 --> 00:20:03,760
+Together they make
+the hexadecimal byte nine F.
+
+252
+00:20:03,760 --> 00:20:08,465
+The next pair, zero and four,
+makes the byte zero four.
+
+253
+00:20:11,920 --> 00:20:17,630
+Suppose we store one two byte scale
+alongside those two bytes of labels.
+
+254
+00:20:17,630 --> 00:20:20,860
+We've spent four bytes for four weights.
+
+255
+00:20:20,860 --> 00:20:26,720
+That's an average of eight bits per
+weight even though the codes use four.
+
+256
+00:20:26,720 --> 00:20:30,520
+Our scale may itself
+round slightly in storage.
+
+257
+00:20:30,520 --> 00:20:35,990
+We'll keep using the exact mathematical
+scale for the worked examples,
+
+258
+00:20:35,990 --> 00:20:40,249
+and include the metadata
+when we estimate real memory.
+
+259
+00:20:42,320 --> 00:20:46,180
+So far, the center of every ruler was zero.
+
+260
+00:20:46,180 --> 00:20:52,400
+Imagine measuring brightness after
+a layer has removed every negative
+
+261
+00:20:52,400 --> 00:20:57,860
+value. A symmetric ruler leaves all
+those negative positions unused.
+
+262
+00:20:57,860 --> 00:21:03,880
+Could we slide the labels sideways so
+that every position is useful?
+
+263
+00:21:03,880 --> 00:21:11,225
+We'll do that next, and learn why an integer
+zero sometimes means a negative number.
+
+264
+00:21:16,800 --> 00:21:20,210
+Switch to an unsigned four bit container.
+
+265
+00:21:20,210 --> 00:21:23,380
+We have integers zero through fifteen.
+
+266
+00:21:23,380 --> 00:21:28,270
+Suppose a sensor only produces
+values from zero to three.
+
+267
+00:21:28,270 --> 00:21:33,940
+Fifteen intervals across a width
+of three give a step of point two.
+
+268
+00:21:33,940 --> 00:21:37,710
+Zero maps to zero,
+and three maps to fifteen.
+
+269
+00:21:37,710 --> 00:21:40,850
+All the labels are useful now.
+
+270
+00:21:40,850 --> 00:21:45,896
+The same strategy can work
+when just a few readings are negative.
+
+271
+00:21:47,920 --> 00:21:50,960
+A second sensor measures a correction.
+
+272
+00:21:50,960 --> 00:21:57,140
+Its lowest reading is negative point six
+and the highest is positive two
+
+273
+00:21:57,140 --> 00:22:00,320
+point four.
+We still have three units of width,
+
+274
+00:22:00,320 --> 00:22:03,000
+so the step remains point two.
+
+275
+00:22:03,000 --> 00:22:05,980
+Put code zero at the left endpoint.
+
+276
+00:22:05,980 --> 00:22:11,510
+Now start there and count how many
+steps you need to reach real zero.
+
+277
+00:22:11,510 --> 00:22:13,212
+Where do you end up?
+
+278
+00:22:18,320 --> 00:22:21,910
+Three steps. We call three the zero point.
+
+279
+00:22:21,910 --> 00:22:25,620
+It's the integer code assigned to real zero.
+
+280
+00:22:25,620 --> 00:22:30,910
+This detail sounds small until
+you add padding around an image.
+
+281
+00:22:30,910 --> 00:22:37,180
+Fill a border with the literal code zero
+and the next layer sees a border
+
+282
+00:22:37,180 --> 00:22:43,070
+of negative point six. Fill with three
+and it sees the intended zeros.
+
+283
+00:22:43,070 --> 00:22:47,679
+A wrong offset can turn
+padding into a visible signal.
+
+284
+00:22:51,120 --> 00:22:57,040
+Return to our weight. Divide by the step
+and round to four as before.
+
+285
+00:22:57,040 --> 00:23:01,380
+Then add the zero point,
+three, to get code seven.
+
+286
+00:23:01,380 --> 00:23:06,020
+Finally constrain the result
+to the allowed code range.
+
+287
+00:23:06,020 --> 00:23:09,470
+That's the affine convention we're using.
+
+288
+00:23:09,470 --> 00:23:12,260
+We round the scaled value first.
+
+289
+00:23:12,260 --> 00:23:19,387
+This detail matters for exact half steps
+when a rounding rule prefers even integers.
+
+290
+00:23:22,720 --> 00:23:25,950
+Reading the value back goes in reverse.
+
+291
+00:23:25,950 --> 00:23:32,190
+Subtract three from the stored code seven
+and multiply the remaining four
+
+292
+00:23:32,190 --> 00:23:35,460
+by point two. We recover point eight again.
+
+293
+00:23:35,460 --> 00:23:38,630
+Same approximation, different stored bits.
+
+294
+00:23:38,630 --> 00:23:45,560
+A file reader that knows the width
+but misses the zero point would multiply
+
+295
+00:23:45,560 --> 00:23:49,430
+seven directly by point two
+and report one point four,
+
+296
+00:23:49,430 --> 00:23:51,846
+a completely different answer.
+
+297
+00:23:55,120 --> 00:23:59,060
+Send a new reading of three
+to this second sensor.
+
+298
+00:23:59,060 --> 00:24:03,200
+Fifteen steps plus the offset
+would produce eighteen.
+
+299
+00:24:03,200 --> 00:24:06,850
+Four unsigned bits can only reach fifteen.
+
+300
+00:24:06,850 --> 00:24:10,130
+Clamp the code to fifteen and decode.
+
+301
+00:24:10,130 --> 00:24:12,850
+We're stuck at two point four.
+
+302
+00:24:12,850 --> 00:24:18,130
+Notice how the first sensor could
+represent three perfectly with exactly
+
+303
+00:24:18,130 --> 00:24:24,231
+the same bit budget. The interval you
+expect determines what you can recover.
+
+304
+00:24:27,520 --> 00:24:32,280
+Let's land exactly between
+neighbors using ideal arithmetic.
+
+305
+00:24:32,280 --> 00:24:37,120
+A real half divided by point
+two is two and a half steps.
+
+306
+00:24:37,120 --> 00:24:39,700
+With ties to even, choose two.
+
+307
+00:24:39,700 --> 00:24:42,950
+Add the offset three to store five.
+
+308
+00:24:42,950 --> 00:24:44,600
+Decode that as point four.
+
+309
+00:24:44,600 --> 00:24:48,830
+A different tie rule
+could produce point six.
+
+310
+00:24:48,830 --> 00:24:52,279
+When two implementations
+disagree on a boundary,
+
+311
+00:24:52,279 --> 00:24:57,736
+check the rounding convention
+and the precision of the stored scale.
+
+312
+00:25:01,120 --> 00:25:05,930
+So far each row of weights
+or each sensor shared one ruler.
+
+313
+00:25:05,930 --> 00:25:09,950
+That's easy to store, and cheap to describe.
+
+314
+00:25:09,950 --> 00:25:14,880
+What if one reading is a hundred
+times larger than all the others?
+
+315
+00:25:14,880 --> 00:25:19,690
+Do we really want it setting
+the spacing for everybody else?
+
+316
+00:25:19,690 --> 00:25:25,839
+Next we'll split a row in two and measure
+exactly what that choice buys us.
+
+317
+00:25:31,400 --> 00:25:33,940
+Consider a row of eight weights.
+
+318
+00:25:33,940 --> 00:25:35,970
+The first four are small.
+
+319
+00:25:35,970 --> 00:25:39,320
+Even the largest is just point three five.
+
+320
+00:25:39,320 --> 00:25:42,820
+The second half climbs all the way to seven.
+
+321
+00:25:42,820 --> 00:25:47,110
+Imagine photographing a candle
+next to a bright window.
+
+322
+00:25:47,110 --> 00:25:52,210
+Expose for the bright sky
+and you lose detail around the candle.
+
+323
+00:25:52,210 --> 00:25:58,638
+A single shared scale can do exactly that
+to the small end of a weight distribution.
+
+324
+00:26:00,720 --> 00:26:03,390
+Use our symmetric four bit recipe.
+
+325
+00:26:03,390 --> 00:26:06,150
+The largest magnitude is seven.
+
+326
+00:26:06,150 --> 00:26:09,470
+Divide by seven and you get a step of one.
+
+327
+00:26:09,470 --> 00:26:13,330
+Our first four values are
+all below half a step.
+
+328
+00:26:13,330 --> 00:26:15,710
+Every one rounds to zero.
+
+329
+00:26:15,710 --> 00:26:19,930
+We've preserved the brightest
+part of the photograph perfectly,
+
+330
+00:26:19,930 --> 00:26:23,010
+but the candle has completely disappeared.
+
+331
+00:26:23,010 --> 00:26:27,064
+Can we rescue it
+while keeping the four bit labels?
+
+332
+00:26:32,120 --> 00:26:35,050
+Give each half of the row its own scale.
+
+333
+00:26:35,050 --> 00:26:39,450
+For the first group divide
+point three five by seven.
+
+334
+00:26:39,450 --> 00:26:44,800
+That's point zero five.
+For the second group the scale stays at one.
+
+335
+00:26:44,800 --> 00:26:48,940
+We have changed the agreement
+about who shares a ruler.
+
+336
+00:26:48,940 --> 00:26:53,350
+Now point zero four gets
+its own nonzero code,
+
+337
+00:26:53,350 --> 00:26:58,545
+and the giant seven can still be
+represented exactly in its separate group.
+
+338
+00:27:01,920 --> 00:27:07,820
+The four small weights now come back
+as point zero five, point one five,
+
+339
+00:27:07,820 --> 00:27:10,410
+point two and point three five.
+
+340
+00:27:10,410 --> 00:27:15,550
+Three miss by a hundredth and one is exact,
+using ideal scales.
+
+341
+00:27:15,550 --> 00:27:21,780
+Previously the absolute errors in that
+first group added to point seven
+
+342
+00:27:21,780 --> 00:27:24,920
+four. Now they add to point zero three.
+
+343
+00:27:24,920 --> 00:27:29,854
+That's a substantial improvement,
+but what did the extra scale cost?
+
+344
+00:27:34,920 --> 00:27:38,140
+Eight four bit codes take thirty two bits.
+
+345
+00:27:38,140 --> 00:27:42,920
+At sixteen bits per scale,
+two scales take another thirty two.
+
+346
+00:27:42,920 --> 00:27:48,300
+That makes sixty four bits,
+versus forty eight with a single scale.
+
+347
+00:27:48,300 --> 00:27:51,610
+The numbers look extreme
+because our groups are tiny.
+
+348
+00:27:51,610 --> 00:27:54,440
+Try a more realistic accounting example.
+
+349
+00:27:54,440 --> 00:27:59,960
+How many extra bits per weight does
+one sixteen bit scale cost across a
+
+350
+00:27:59,960 --> 00:28:03,119
+group of one hundred and twenty eight?
+
+351
+00:28:08,320 --> 00:28:11,730
+One eighth of a bit per weight on average.
+
+352
+00:28:11,730 --> 00:28:17,570
+Add four bits of payload to get four
+point one two five bits per weight.
+
+353
+00:28:17,570 --> 00:28:22,950
+Across eight billion weights,
+that's four point one two five decimal
+
+354
+00:28:22,950 --> 00:28:28,990
+gigabytes. This assumes full groups,
+tightly packed codes, no zero points,
+
+355
+00:28:28,990 --> 00:28:34,128
+and every weight eligible.
+An actual file may include other tensors at
+
+356
+00:28:34,128 --> 00:28:37,125
+higher precision and alignment padding.
+
+357
+00:28:40,520 --> 00:28:44,570
+Picture a matrix where each
+row produces one output.
+
+358
+00:28:44,570 --> 00:28:47,970
+A scale for the whole matrix is per tensor.
+
+359
+00:28:47,970 --> 00:28:51,910
+One per row in this layout
+is per output channel.
+
+360
+00:28:51,910 --> 00:28:57,340
+Split each row into shorter consecutive
+blocks for group quantization.
+
+361
+00:28:57,340 --> 00:29:02,920
+Always check the axis. A library can store
+that same matrix transposed.
+
+362
+00:29:02,920 --> 00:29:06,760
+The word channel tells
+you what shares a scale,
+
+363
+00:29:06,760 --> 00:29:10,117
+and the layout tells you where to find it.
+
+364
+00:29:12,120 --> 00:29:15,080
+Smaller groups helped our tiny values.
+
+365
+00:29:15,080 --> 00:29:20,320
+But suppose the model never uses
+the input connected to those weights.
+
+366
+00:29:20,320 --> 00:29:25,280
+Have we actually improved
+anything a customer would notice?
+
+367
+00:29:25,280 --> 00:29:27,590
+To find out, we need to multiply.
+
+368
+00:29:27,590 --> 00:29:32,120
+We'll take the four weights
+from the earlier example,
+
+369
+00:29:32,120 --> 00:29:36,130
+give them a real input vector,
+and watch the output move.
+
+370
+00:29:36,130 --> 00:29:40,599
+One tiny weight is about
+to become surprisingly important.
+
+371
+00:29:46,200 --> 00:29:52,020
+Imagine a tiny scoring layer
+that flags support tickets for human review.
+
+372
+00:29:52,020 --> 00:29:55,750
+Four features arrive as zero,
+one, ten and one.
+
+373
+00:29:55,750 --> 00:29:59,420
+The third feature might
+count repeated failures.
+
+374
+00:29:59,420 --> 00:30:03,090
+The rule in this toy service is simple.
+
+375
+00:30:03,090 --> 00:30:08,030
+Send the ticket to a person
+if the score reaches point eight.
+
+376
+00:30:08,030 --> 00:30:13,632
+We'll use exactly the same rule
+for every version of our four weights.
+
+377
+00:30:16,920 --> 00:30:20,340
+Multiply each input by its matching weight.
+
+378
+00:30:20,340 --> 00:30:22,480
+The first product is zero.
+
+379
+00:30:22,480 --> 00:30:25,520
+The second is negative point one six.
+
+380
+00:30:25,520 --> 00:30:31,080
+Ten failures times point zero four
+contributes positive point four.
+
+381
+00:30:31,080 --> 00:30:34,190
+The last product is point seven three.
+
+382
+00:30:34,190 --> 00:30:39,380
+Add them to get point nine seven
+in our decimal reference calculation.
+
+383
+00:30:39,380 --> 00:30:42,710
+That's seventeen hundredths above the line.
+
+384
+00:30:42,710 --> 00:30:46,747
+The original system sends
+this ticket to a person.
+
+385
+00:30:50,120 --> 00:30:52,620
+Here are the eight bit codes again.
+
+386
+00:30:52,620 --> 00:30:58,550
+Since they share one scale,
+we can distribute that common factor outside
+
+387
+00:30:58,550 --> 00:31:01,430
+the sum in exact arithmetic.
+
+388
+00:31:01,430 --> 00:31:04,948
+Ignore the first weight
+because its input is zero.
+
+389
+00:31:04,948 --> 00:31:09,170
+Negative fifteen plus forty
+plus sixty six is ninety one.
+
+390
+00:31:09,170 --> 00:31:14,500
+Multiply by the scale.
+We get about one point zero zero three.
+
+391
+00:31:14,500 --> 00:31:19,028
+The score changed.
+Did our handling of the ticket change?
+
+392
+00:31:24,120 --> 00:31:26,840
+Eight bits kept the same decision.
+
+393
+00:31:26,840 --> 00:31:32,340
+Now try four. The third feature
+has been multiplied by a zero code.
+
+394
+00:31:32,340 --> 00:31:36,720
+Add negative one and four,
+then multiply by point two.
+
+395
+00:31:36,720 --> 00:31:40,400
+The result is point six,
+below our threshold.
+
+396
+00:31:40,400 --> 00:31:43,840
+This time the ticket skips human review.
+
+397
+00:31:43,840 --> 00:31:46,730
+Think about where we lost the most score.
+
+398
+00:31:46,730 --> 00:31:50,281
+Was it the largest weight,
+or the smallest one?
+
+399
+00:31:55,320 --> 00:32:00,540
+The largest weight has no influence
+because the first input is zero.
+
+400
+00:32:00,540 --> 00:32:03,670
+The second term loses four hundredths.
+
+401
+00:32:03,670 --> 00:32:06,230
+The third loses four tenths.
+
+402
+00:32:06,230 --> 00:32:08,910
+The last gains seven hundredths.
+
+403
+00:32:08,910 --> 00:32:12,970
+Together the score drops
+by thirty seven hundredths.
+
+404
+00:32:12,970 --> 00:32:18,280
+This is why looking only at a histogram
+of weight errors can miss the
+
+405
+00:32:18,280 --> 00:32:23,403
+practical damage.
+Each error arrives multiplied by something.
+
+406
+00:32:26,720 --> 00:32:29,320
+Set the number of failures to zero.
+
+407
+00:32:29,320 --> 00:32:32,450
+The reference now gives point five seven,
+
+408
+00:32:32,450 --> 00:32:35,220
+while four bits still gives point six.
+
+409
+00:32:35,220 --> 00:32:37,730
+The two agree about skipping review.
+
+410
+00:32:37,730 --> 00:32:42,420
+If your calibration set never contained
+a ticket with repeated failures,
+
+411
+00:32:42,420 --> 00:32:47,600
+would you have discovered the problem
+from the previous example?
+
+412
+00:32:47,600 --> 00:32:52,700
+This is how the requests you sample
+can steer the engineering decision.
+
+413
+00:32:56,120 --> 00:32:58,370
+There's a useful safety check.
+
+414
+00:32:58,370 --> 00:33:02,940
+Measure the distance from the reference
+score to the decision boundary.
+
+415
+00:33:02,940 --> 00:33:08,230
+If the absolute score change
+is strictly smaller, it cannot cross.
+
+416
+00:33:08,230 --> 00:33:11,920
+A larger change means you
+have to check direction.
+
+417
+00:33:11,920 --> 00:33:16,090
+Here the change went down far
+enough to flip the answer.
+
+418
+00:33:16,090 --> 00:33:20,910
+In a language model you might compare
+the gap between the top two token
+
+419
+00:33:20,910 --> 00:33:23,382
+scores and changes to both.
+
+420
+00:33:26,720 --> 00:33:32,380
+A support team might care much more
+about missing urgent cases than
+
+421
+00:33:32,380 --> 00:33:35,980
+reviewing one extra ticket.
+So record error size,
+
+422
+00:33:35,980 --> 00:33:40,480
+decision changes and which
+direction each change went.
+
+423
+00:33:40,480 --> 00:33:44,400
+This one synthetic ticket
+illustrates a mechanism.
+
+424
+00:33:44,400 --> 00:33:48,210
+It says nothing about
+accuracy on real traffic.
+
+425
+00:33:48,210 --> 00:33:52,150
+To find a ruler
+that works for future requests,
+
+426
+00:33:52,150 --> 00:33:55,250
+we'll need a process called calibration.
+
+427
+00:34:00,800 --> 00:34:05,920
+When a trained model is frozen we
+can inspect the weights directly.
+
+428
+00:34:05,920 --> 00:34:09,870
+The values flowing between
+layers are another story.
+
+429
+00:34:09,870 --> 00:34:13,490
+These intermediate results
+are called activations.
+
+430
+00:34:13,490 --> 00:34:15,770
+They change with the prompt.
+
+431
+00:34:15,770 --> 00:34:21,234
+We need some evidence about what
+tomorrow's activations might look like if
+
+432
+00:34:21,234 --> 00:34:24,410
+we're going to choose their scales today.
+
+433
+00:34:24,410 --> 00:34:28,439
+Collecting that evidence
+is one purpose of calibration.
+
+434
+00:34:30,520 --> 00:34:33,520
+Picture the support system going live.
+
+435
+00:34:33,520 --> 00:34:36,020
+Most messages are two sentences.
+
+436
+00:34:36,020 --> 00:34:39,730
+Some customers paste long
+logs full of numbers.
+
+437
+00:34:39,730 --> 00:34:44,000
+Others switch languages
+in the middle of a conversation.
+
+438
+00:34:44,000 --> 00:34:49,450
+Collect a permitted, representative
+sample with those differences intact.
+
+439
+00:34:49,450 --> 00:34:55,130
+Run it through the reference model
+and observe the layers you plan to
+
+440
+00:34:55,130 --> 00:35:00,082
+compress. Keep separate examples
+untouched for your final evaluation.
+
+441
+00:35:02,120 --> 00:35:06,140
+Let's build a deliberately
+extreme toy distribution.
+
+442
+00:35:06,140 --> 00:35:10,930
+Ninety nine readings equal point four
+and one equals seven.
+
+443
+00:35:10,930 --> 00:35:15,770
+Choose a symmetric four bit
+scale from the largest magnitude.
+
+444
+00:35:15,770 --> 00:35:20,790
+The step becomes one.
+Every ordinary reading rounds to zero,
+
+445
+00:35:20,790 --> 00:35:23,600
+and the exceptional reading is exact.
+
+446
+00:35:23,600 --> 00:35:27,970
+If we scored this decision
+by adding absolute errors,
+
+447
+00:35:27,970 --> 00:35:29,868
+what total would we get?
+
+448
+00:35:34,920 --> 00:35:39,370
+Ninety nine times point four
+is thirty nine point six.
+
+449
+00:35:39,370 --> 00:35:43,850
+Now choose a much tighter
+endpoint of one point four.
+
+450
+00:35:43,850 --> 00:35:45,790
+Our step becomes point two.
+
+451
+00:35:45,790 --> 00:35:49,380
+All ninety nine ordinary readings are exact.
+
+452
+00:35:49,380 --> 00:35:55,140
+The single seven clips down to one
+point four, losing five point six.
+
+453
+00:35:55,140 --> 00:36:00,950
+If total absolute error is our objective,
+the tighter range wins easily.
+
+454
+00:36:00,950 --> 00:36:04,123
+Now let's change only how we score it.
+
+455
+00:36:07,520 --> 00:36:10,370
+Square the errors before adding them.
+
+456
+00:36:10,370 --> 00:36:14,320
+The wide range now costs
+fifteen point eight four.
+
+457
+00:36:14,320 --> 00:36:18,320
+The tight range costs
+thirty one point three six.
+
+458
+00:36:18,320 --> 00:36:24,440
+The winner switches. Squaring charges
+a larger penalty for the single bad
+
+459
+00:36:24,440 --> 00:36:29,477
+miss. Neither objective tells us
+whether the exceptional reading was
+
+460
+00:36:29,477 --> 00:36:32,220
+harmless noise or a crucial alarm.
+
+461
+00:36:32,220 --> 00:36:36,656
+For that, we need task examples
+with meaningful outcomes.
+
+462
+00:36:40,120 --> 00:36:44,580
+Static activation quantization
+picks scales ahead of time,
+
+463
+00:36:44,580 --> 00:36:50,710
+often using calibration. A dynamic
+strategy can determine a scale from the
+
+464
+00:36:50,710 --> 00:36:55,620
+current token or batch.
+It can adapt to unusually large readings,
+
+465
+00:36:55,620 --> 00:37:00,440
+but finding the range
+and applying the conversion costs work.
+
+466
+00:37:00,440 --> 00:37:04,500
+And a single outlier can
+still dominate its group.
+
+467
+00:37:04,500 --> 00:37:09,047
+Measure that cost inside
+the runtime you'll actually use.
+
+468
+00:37:11,120 --> 00:37:14,550
+You may see the shorthand W four A sixteen.
+
+469
+00:37:14,550 --> 00:37:18,690
+It means four bit weights
+and sixteen bit activations.
+
+470
+00:37:18,690 --> 00:37:23,570
+It leaves the activation format
+and the exact arithmetic to the
+
+471
+00:37:23,570 --> 00:37:28,810
+implementation. Basic weight rounding
+can work directly from the weights.
+
+472
+00:37:28,810 --> 00:37:34,140
+More sophisticated weight only
+methods may still collect activations,
+
+473
+00:37:34,140 --> 00:37:39,530
+because they want to know which weight
+errors affect real outputs most.
+
+474
+00:37:41,520 --> 00:37:45,680
+Record the scale rule,
+grouping axis, clipping choice,
+
+475
+00:37:45,680 --> 00:37:50,150
+calibration data and software
+version alongside the artifact.
+
+476
+00:37:50,150 --> 00:37:52,770
+Evaluate on the untouched requests.
+
+477
+00:37:52,770 --> 00:37:56,152
+If they fail, you can change the conversion,
+
+478
+00:37:56,152 --> 00:38:01,290
+or let the network practice living
+with rounding during training.
+
+479
+00:38:01,290 --> 00:38:04,640
+Those are the two paths we'll compare next.
+
+480
+00:38:04,640 --> 00:38:08,826
+The tricky bit is teaching
+a network through a staircase.
+
+481
+00:38:15,800 --> 00:38:19,610
+Suppose you inherit
+a trained network on Friday.
+
+482
+00:38:19,610 --> 00:38:24,900
+You have its weights, a set of example
+inputs, and a target device.
+
+483
+00:38:24,900 --> 00:38:30,070
+Trying a conversion after training
+is a reasonable first experiment.
+
+484
+00:38:30,070 --> 00:38:33,440
+That's post training quantization, or PTQ.
+
+485
+00:38:33,440 --> 00:38:37,940
+If you have access to training data
+and a training pipeline,
+
+486
+00:38:37,940 --> 00:38:42,891
+quantization aware training,
+or QAT, gives you another lever.
+
+487
+00:38:44,920 --> 00:38:47,770
+Keep the original checkpoint unchanged.
+
+488
+00:38:47,770 --> 00:38:51,940
+Create an eight bit candidate
+and a four bit candidate.
+
+489
+00:38:51,940 --> 00:38:57,070
+Choose the target format and grouping
+based on what your device supports.
+
+490
+00:38:57,070 --> 00:39:02,410
+Fit any calibration parameters,
+convert copies, then check outputs.
+
+491
+00:39:02,410 --> 00:39:07,628
+Some post training algorithms do
+substantial numerical optimization during
+
+492
+00:39:07,628 --> 00:39:13,057
+conversion. The useful distinction
+is whether you're running a quantization
+
+493
+00:39:13,057 --> 00:39:14,606
+aware training loop.
+
+494
+00:39:16,720 --> 00:39:21,770
+Open the paper by Jacob
+and colleagues on integer only inference.
+
+495
+00:39:21,770 --> 00:39:27,180
+Their first equation gives the real
+value as scale times the difference
+
+496
+00:39:27,180 --> 00:39:30,090
+between an integer and its zero point.
+
+497
+00:39:30,090 --> 00:39:33,310
+It's the sensor example in one line.
+
+498
+00:39:33,310 --> 00:39:38,520
+The paper then uses that relationship
+to understand layer arithmetic.
+
+499
+00:39:38,520 --> 00:39:44,957
+Let's take two tiny encoded values and see
+where the wider accumulator comes from.
+
+500
+00:39:48,320 --> 00:39:53,700
+Our first number has code seven,
+zero point three and step point two.
+
+501
+00:39:53,700 --> 00:39:56,890
+That's point eight. The second has code six,
+
+502
+00:39:56,890 --> 00:40:00,020
+zero point two and step point one.
+
+503
+00:40:00,020 --> 00:40:04,560
+That's point four.
+Subtract both offsets before multiplying.
+
+504
+00:40:04,560 --> 00:40:07,230
+Four times four gives sixteen.
+
+505
+00:40:07,230 --> 00:40:11,730
+Multiply by the two scales
+and we recover point three two.
+
+506
+00:40:11,730 --> 00:40:15,640
+A long dot product can sum
+many integer terms before
+
+507
+00:40:15,640 --> 00:40:18,567
+rescaling when the factors are shared.
+
+508
+00:40:21,920 --> 00:40:27,480
+Now imagine a training run with a high
+precision copy of our point seven
+
+509
+00:40:27,480 --> 00:40:29,990
+three weight. On the forward pass,
+
+510
+00:40:29,990 --> 00:40:35,630
+insert an operation that rounds it
+to four steps and converts back to point
+
+511
+00:40:35,630 --> 00:40:39,810
+eight. The next layer can use
+ordinary floating point math,
+
+512
+00:40:39,810 --> 00:40:42,170
+but sees the rounded value.
+
+513
+00:40:42,170 --> 00:40:46,930
+This is fake quantization.
+It simulates a deployment effect so that the
+
+514
+00:40:46,930 --> 00:40:49,535
+training objective can react.
+
+515
+00:40:51,520 --> 00:40:54,970
+Change the original weight
+to point seven four.
+
+516
+00:40:54,970 --> 00:40:57,870
+The rounded value is still point eight.
+
+517
+00:40:57,870 --> 00:41:02,480
+A tiny nudge does nothing almost
+everywhere along the staircase,
+
+518
+00:41:02,480 --> 00:41:04,770
+and the jumps are discontinuous.
+
+519
+00:41:04,770 --> 00:41:09,400
+Ordinary derivatives give poor
+guidance for moving between steps.
+
+520
+00:41:09,400 --> 00:41:13,470
+A common training trick
+is a straight through estimator.
+
+521
+00:41:13,470 --> 00:41:18,380
+It substitutes a more useful backward rule
+while keeping the rounded
+
+522
+00:41:18,380 --> 00:41:19,778
+forward calculation.
+
+523
+00:41:23,120 --> 00:41:28,710
+For example, pass gradients through
+unchanged inside a chosen range and
+
+524
+00:41:28,710 --> 00:41:34,700
+stop them outside it. This is a design
+choice and only an approximation to
+
+525
+00:41:34,700 --> 00:41:40,145
+guide learning. Small updates can
+accumulate in the master weight until the
+
+526
+00:41:40,145 --> 00:41:43,120
+rounded value finally crosses a boundary.
+
+527
+00:41:43,120 --> 00:41:49,050
+After training, export the actual
+packed model and compare it with the
+
+528
+00:41:49,050 --> 00:41:54,048
+simulation. Kernel rounding
+and saturation details may still disagree.
+
+529
+00:41:57,320 --> 00:41:59,550
+We've seen the basic choices.
+
+530
+00:41:59,550 --> 00:42:03,300
+Now imagine we cannot
+afford another training run.
+
+531
+00:42:03,300 --> 00:42:08,300
+Can the conversion itself be smarter
+about the errors it introduces?
+
+532
+00:42:08,300 --> 00:42:13,499
+In the next two chapters we'll read
+four research ideas through small
+
+533
+00:42:13,499 --> 00:42:18,210
+calculations. Start with the observation
+from our support ticket.
+
+534
+00:42:18,210 --> 00:42:21,670
+Two weights with identical
+numerical errors can
+
+535
+00:42:21,670 --> 00:42:24,985
+have radically different effects on a layer.
+
+536
+00:42:30,600 --> 00:42:34,400
+Open the GPTQ paper by Frantar
+and colleagues.
+
+537
+00:42:34,400 --> 00:42:38,710
+Look for the expression that compares
+a layer's original output with its
+
+538
+00:42:38,710 --> 00:42:44,280
+quantized output. Put a column
+of features into a matrix called X.
+
+539
+00:42:44,280 --> 00:42:49,780
+Multiply by the original weights,
+then by the proposed compressed weights.
+
+540
+00:42:49,780 --> 00:42:53,640
+The difference tells us what
+changed on that example.
+
+541
+00:42:53,640 --> 00:42:58,488
+Add more columns and we have a small
+rehearsal for the whole layer.
+
+542
+00:43:00,520 --> 00:43:05,820
+The squared Frobenius norm in that
+expression is less intimidating than it
+
+543
+00:43:05,820 --> 00:43:10,643
+looks. Subtract corresponding output
+entries, square each difference,
+
+544
+00:43:10,643 --> 00:43:15,556
+and sum. It rewards keeping
+the layer's behavior close across those
+
+545
+00:43:15,556 --> 00:43:20,910
+calibration inputs. It doesn't
+directly measure answer quality for an
+
+546
+00:43:20,910 --> 00:43:25,980
+entire chatbot. The important move
+is that our input examples now help
+
+547
+00:43:25,980 --> 00:43:28,321
+determine which weight errors matter.
+
+548
+00:43:30,320 --> 00:43:35,660
+Consider a row of only two weights,
+point seven three and point two five.
+
+549
+00:43:35,660 --> 00:43:38,790
+For a calibration input of one and one,
+
+550
+00:43:38,790 --> 00:43:41,500
+the target output is point nine eight.
+
+551
+00:43:41,500 --> 00:43:43,600
+Use a grid spaced by two tenths.
+
+552
+00:43:43,600 --> 00:43:47,105
+If the first weight
+rounds up to point eight,
+
+553
+00:43:47,105 --> 00:43:51,380
+what value would you ideally
+want for the second one,
+
+554
+00:43:51,380 --> 00:43:53,872
+before you have to round that one too?
+
+555
+00:43:58,920 --> 00:44:03,850
+Point one eight would restore
+the exact target on that example.
+
+556
+00:44:03,850 --> 00:44:07,820
+Round it to point two and we end at one,
+just two hundredths away.
+
+557
+00:44:07,820 --> 00:44:12,420
+In this tiny case independent
+rounding happens to land there too.
+
+558
+00:44:12,420 --> 00:44:16,530
+Change the second original
+weight to point three one.
+
+559
+00:44:16,530 --> 00:44:20,550
+Independent rounding now gives
+point eight plus point four.
+
+560
+00:44:20,550 --> 00:44:23,520
+The target is one point zero four.
+
+561
+00:44:23,520 --> 00:44:25,418
+Can compensation do better?
+
+562
+00:44:30,520 --> 00:44:35,450
+Yes. After fixing point eight,
+the remaining target is point two four.
+
+563
+00:44:35,450 --> 00:44:37,330
+Round that to point two.
+
+564
+00:44:37,330 --> 00:44:42,410
+Our sum becomes one, only four
+hundredths away instead of sixteen.
+
+565
+00:44:42,410 --> 00:44:47,850
+GPTQ uses information about how input
+features vary together to update
+
+566
+00:44:47,850 --> 00:44:50,440
+weights that haven't yet been quantized.
+
+567
+00:44:50,440 --> 00:44:54,880
+Our two number illustration shows
+why compensating might help.
+
+568
+00:44:54,880 --> 00:45:00,101
+The paper uses a second order approximation
+and efficient block updates.
+
+569
+00:45:03,520 --> 00:45:08,260
+Now turn to activation aware
+weight quantization, called AWQ.
+
+570
+00:45:08,260 --> 00:45:11,750
+Remember the feature
+that counted ten failures?
+
+571
+00:45:11,750 --> 00:45:16,150
+The corresponding weight was tiny,
+yet losing it mattered.
+
+572
+00:45:16,150 --> 00:45:21,690
+AWQ uses activation statistics to identify
+important channels and searches
+
+573
+00:45:21,690 --> 00:45:26,330
+for a scaling strategy
+that reduces quantization damage.
+
+574
+00:45:26,330 --> 00:45:30,850
+Let's use that same connection
+to understand the maneuver without
+
+575
+00:45:30,850 --> 00:45:33,780
+reproducing the full search algorithm.
+
+576
+00:45:35,920 --> 00:45:40,650
+Multiply the small weight by five
+and divide its input by five.
+
+577
+00:45:40,650 --> 00:45:44,950
+Point zero four times ten
+becomes point two times two.
+
+578
+00:45:44,950 --> 00:45:47,310
+The product remains point four.
+
+579
+00:45:47,310 --> 00:45:52,580
+On a fixed point two grid, the transformed
+weight lands exactly on a tick.
+
+580
+00:45:52,580 --> 00:45:55,110
+The original rounded to zero.
+
+581
+00:45:55,110 --> 00:45:59,680
+This worked beautifully because
+another weight still set the range.
+
+582
+00:45:59,680 --> 00:46:04,142
+Rescaling can hurt neighbors
+if it expands the group maximum.
+
+583
+00:46:07,520 --> 00:46:13,350
+For GPTQ, picture committing a rounded value
+and adjusting the remaining
+
+584
+00:46:13,350 --> 00:46:18,287
+choices. For AWQ, picture changing
+the size of a sensitive channel before
+
+585
+00:46:18,287 --> 00:46:23,100
+rounding the weights.
+Both approaches use evidence from inputs.
+
+586
+00:46:23,100 --> 00:46:26,100
+If our two features stop moving together,
+
+587
+00:46:26,100 --> 00:46:29,740
+the compensation we liked
+might lose its advantage.
+
+588
+00:46:29,740 --> 00:46:32,470
+Next, turn the camera around.
+
+589
+00:46:32,470 --> 00:46:37,130
+What happens when the difficult
+numbers are the activations themselves?
+
+590
+00:46:45,800 --> 00:46:51,240
+Imagine three activation channels.
+Two read point two and point three.
+
+591
+00:46:51,240 --> 00:46:54,890
+The third reads fifty.
+On a symmetric eight bit grid,
+
+592
+00:46:54,890 --> 00:47:00,769
+fifty divided by a hundred and twenty
+seven gives a step just under point
+
+593
+00:47:00,769 --> 00:47:04,538
+four.
+Both small readings round to the same code.
+
+594
+00:47:04,538 --> 00:47:09,140
+We lost the difference between
+them despite having eight bits.
+
+595
+00:47:09,140 --> 00:47:12,033
+How could we preserve that difference?
+
+596
+00:47:17,120 --> 00:47:20,230
+One option is to split the computation.
+
+597
+00:47:20,230 --> 00:47:26,180
+Let the ordinary features use a smaller
+range and handle the exceptional
+
+598
+00:47:26,180 --> 00:47:28,970
+feature separately at higher precision.
+
+599
+00:47:28,970 --> 00:47:33,600
+The paper called LLM dot int
+eight describes a mixed precision
+
+600
+00:47:33,600 --> 00:47:38,670
+decomposition for outlier feature
+dimensions alongside vector wise
+
+601
+00:47:38,670 --> 00:47:44,780
+quantization. The principle is easiest
+to see by breaking a single dot
+
+602
+00:47:44,780 --> 00:47:46,546
+product into two parts.
+
+603
+00:47:49,920 --> 00:47:53,950
+Give those features the weights two,
+three and point one.
+
+604
+00:47:53,950 --> 00:47:57,990
+The ordinary channels contribute
+point four plus point nine,
+
+605
+00:47:57,990 --> 00:48:00,290
+which makes one point three.
+
+606
+00:48:00,290 --> 00:48:05,790
+The third contributes five. Add the two
+partial sums and we're back at six
+
+607
+00:48:05,790 --> 00:48:10,739
+point three before rounding.
+This identity lets different pieces use
+
+608
+00:48:10,739 --> 00:48:15,400
+different computation paths.
+The engineering question is whether the extra
+
+609
+00:48:15,400 --> 00:48:17,647
+path is worth its cost.
+
+610
+00:48:20,920 --> 00:48:26,451
+SmoothQuant takes another approach.
+Find the equation in the paper where a
+
+611
+00:48:26,451 --> 00:48:31,450
+diagonal scaling matrix and its
+inverse appear between two factors.
+
+612
+00:48:31,450 --> 00:48:36,771
+Those matrices are shorthand
+for multiplying individual channels by their
+
+613
+00:48:36,771 --> 00:48:42,040
+own constants. Shrink an extreme activation
+and enlarge the corresponding
+
+614
+00:48:42,040 --> 00:48:47,018
+weight. This shifts some
+of the difficulty of quantization from the
+
+615
+00:48:47,018 --> 00:48:49,972
+changing inputs into the fixed weights.
+
+616
+00:48:52,120 --> 00:48:56,280
+Divide fifty by ten
+and multiply point one by ten.
+
+617
+00:48:56,280 --> 00:48:59,820
+Our third product is now five times one.
+
+618
+00:48:59,820 --> 00:49:04,952
+The result stays five. The biggest
+activation dropped from fifty to five,
+
+619
+00:49:04,952 --> 00:49:09,820
+while the biggest weight in this
+little vector is still three.
+
+620
+00:49:09,820 --> 00:49:15,380
+At eight bits the new activation step
+is roughly point zero three nine.
+
+621
+00:49:15,380 --> 00:49:19,097
+What codes do our two
+smaller readings get now?
+
+622
+00:49:24,120 --> 00:49:27,910
+Point two divided by
+that step is just over five.
+
+623
+00:49:27,910 --> 00:49:31,710
+Point three is a little over seven
+and a half steps.
+
+624
+00:49:31,710 --> 00:49:34,210
+Round those to five and eight.
+
+625
+00:49:34,210 --> 00:49:38,640
+We recovered a distinction
+the old grid couldn't express.
+
+626
+00:49:38,640 --> 00:49:44,330
+The corresponding decoded numbers are
+about point one nine seven and point
+
+627
+00:49:44,330 --> 00:49:47,350
+three one five.
+They're still approximations.
+
+628
+00:49:47,350 --> 00:49:51,959
+Distinct labels alone don't
+guarantee a good final prediction.
+
+629
+00:49:54,120 --> 00:49:59,390
+Suppose the original third weight
+had been thirty instead of point one.
+
+630
+00:49:59,390 --> 00:50:04,630
+Multiplying by ten would create
+a weight of three hundred and stretch a
+
+631
+00:50:04,630 --> 00:50:10,720
+shared weight grid. The paper uses
+a parameter called alpha to control how
+
+632
+00:50:10,720 --> 00:50:15,430
+the scaling is shared, using observed
+activation and weight magnitudes.
+
+633
+00:50:15,430 --> 00:50:19,880
+Choose it with evidence from
+both sides of the multiplication.
+
+634
+00:50:19,880 --> 00:50:24,020
+One perfect looking histogram
+can hide damage elsewhere.
+
+635
+00:50:26,120 --> 00:50:32,030
+When reading these papers, ask
+which numbers are troublesome and where the
+
+636
+00:50:32,030 --> 00:50:36,960
+extra precision went. One approach
+keeps a separate path for exceptional
+
+637
+00:50:36,960 --> 00:50:42,370
+features. Another redistributes range
+before converting both operands.
+
+638
+00:50:42,370 --> 00:50:47,450
+So far, adjacent codes on every
+integer ruler have been evenly spaced.
+
+639
+00:50:47,450 --> 00:50:52,360
+What if four bits simply picked
+one of sixteen values from a list?
+
+640
+00:50:52,360 --> 00:50:54,024
+That's our next idea.
+
+641
+00:51:01,000 --> 00:51:04,830
+Imagine a paint shop
+with sixteen color samples.
+
+642
+00:51:04,830 --> 00:51:07,460
+The label on the can says seven.
+
+643
+00:51:07,460 --> 00:51:11,070
+Nobody thinks
+that means seven units of blue.
+
+644
+00:51:11,070 --> 00:51:13,560
+It means look up sample seven.
+
+645
+00:51:13,560 --> 00:51:16,820
+A four bit code can work the same way.
+
+646
+00:51:16,820 --> 00:51:19,850
+Its bits choose an entry in a table,
+
+647
+00:51:19,850 --> 00:51:26,143
+and the table tells us which numerical
+value to use before applying a block scale.
+
+648
+00:51:28,120 --> 00:51:32,730
+Suppose almost every customer
+orders a shade close to gray.
+
+649
+00:51:32,730 --> 00:51:38,480
+You might use more samples around gray
+and spread the remaining colors far
+
+650
+00:51:38,480 --> 00:51:41,860
+apart. For weights that cluster around zero,
+
+651
+00:51:41,860 --> 00:51:47,140
+a nonuniform list can put many
+reconstruction points near the center.
+
+652
+00:51:47,140 --> 00:51:49,960
+The cost is larger gaps elsewhere.
+
+653
+00:51:49,960 --> 00:51:55,420
+Whether that trade works depends on
+the distribution of the weights inside
+
+654
+00:51:55,420 --> 00:51:56,881
+each scaled block.
+
+655
+00:51:58,920 --> 00:52:03,780
+For a tiny example,
+compare two lists with five entries each.
+
+656
+00:52:03,780 --> 00:52:09,350
+The first is negative one,
+negative one half, zero, one half, one.
+
+657
+00:52:09,350 --> 00:52:14,300
+The second replaces the two inner
+neighbors with negative and positive
+
+658
+00:52:14,300 --> 00:52:20,628
+point zero five. A normalized weight
+of point zero four prefers zero in the
+
+659
+00:52:20,628 --> 00:52:24,340
+first list and point
+zero five in the second.
+
+660
+00:52:24,340 --> 00:52:28,213
+Which list would you
+choose for point four nine?
+
+661
+00:52:33,320 --> 00:52:37,860
+For point four nine,
+the evenly spaced list wins easily.
+
+662
+00:52:37,860 --> 00:52:41,180
+Those five value lists were illustrations.
+
+663
+00:52:41,180 --> 00:52:45,740
+In the QLoRA paper,
+look for four bit NormalFloat, or NF4.
+
+664
+00:52:45,740 --> 00:52:51,216
+The authors derive sixteen reconstruction
+values using quantiles of a
+
+665
+00:52:51,216 --> 00:52:55,200
+normal distribution
+and include an exact zero.
+
+666
+00:52:55,200 --> 00:52:59,550
+Block scaling maps the weights
+into the working range.
+
+667
+00:52:59,550 --> 00:53:05,764
+Calling this ordinary signed integer rounding
+would miss the essential lookup step.
+
+668
+00:53:07,920 --> 00:53:10,570
+Remember that a ruler costs space.
+
+669
+00:53:10,570 --> 00:53:16,560
+Imagine one thirty two bit scaling
+constant shared by sixty four four bit
+
+670
+00:53:16,560 --> 00:53:19,880
+weights.
+The constant adds half a bit per weight.
+
+671
+00:53:19,880 --> 00:53:23,520
+Double quantization compresses
+those constants too.
+
+672
+00:53:23,520 --> 00:53:27,650
+If the first level scales
+use eight bits each,
+
+673
+00:53:27,650 --> 00:53:31,790
+their direct cost falls to one
+eighth of a bit per weight.
+
+674
+00:53:31,790 --> 00:53:36,160
+We must still pay for the next
+level of scaling information.
+
+675
+00:53:39,520 --> 00:53:42,340
+Now separate storage from learning.
+
+676
+00:53:42,340 --> 00:53:48,479
+In QLoRA, a compressed base model stays
+frozen while small low rank adapter
+
+677
+00:53:48,479 --> 00:53:53,910
+matrices are trained. Imagine a large
+printed manual with editable notes in
+
+678
+00:53:53,910 --> 00:53:59,750
+the margin. Every answer uses
+both the manual and the notes,
+
+679
+00:53:59,750 --> 00:54:02,180
+but training changes the notes.
+
+680
+00:54:02,180 --> 00:54:07,811
+Gradients travel through computations
+involving the frozen model to reach
+
+681
+00:54:07,811 --> 00:54:09,930
+those trainable parameters.
+
+682
+00:54:11,920 --> 00:54:17,486
+For a matrix operation, the implementation
+can recover values in a wider
+
+683
+00:54:17,486 --> 00:54:20,290
+computation format as it needs them.
+
+684
+00:54:20,290 --> 00:54:25,900
+A four bit checkpoint doesn't imply
+four bit gradients or four bit
+
+685
+00:54:25,900 --> 00:54:30,440
+arithmetic everywhere.
+Optimizer state for the trainable adapters,
+
+686
+00:54:30,440 --> 00:54:35,420
+saved activations and temporary
+buffers still occupy memory.
+
+687
+00:54:35,420 --> 00:54:39,070
+If you're estimating
+the size of a training run,
+
+688
+00:54:39,070 --> 00:54:42,416
+list those separately
+from the frozen weights.
+
+689
+00:54:44,520 --> 00:54:49,040
+So four bits can mean a signed grid,
+an offset grid,
+
+690
+00:54:49,040 --> 00:54:51,030
+or entries from a codebook.
+
+691
+00:54:51,030 --> 00:54:55,210
+Before loading a file,
+ask how numbers are represented,
+
+692
+00:54:55,210 --> 00:55:00,605
+how they're arranged,
+and whether your runtime supports that exact
+
+693
+00:55:00,605 --> 00:55:06,430
+combination. We're ready to revisit
+the mystery of the four gigabyte
+
+694
+00:55:06,430 --> 00:55:10,490
+download. This time we'll leave
+room for the conversation.
+
+695
+00:55:16,000 --> 00:55:18,620
+Back to our eight gigabyte device.
+
+696
+00:55:18,620 --> 00:55:23,120
+Let's choose a completely specified
+hypothetical configuration.
+
+697
+00:55:23,120 --> 00:55:28,740
+Our eight billion weights use four bit codes
+and one sixteen bit scale per
+
+698
+00:55:28,740 --> 00:55:31,670
+group of a hundred and twenty eight.
+
+699
+00:55:31,670 --> 00:55:34,750
+That's four point one two five gigabytes.
+
+700
+00:55:34,750 --> 00:55:40,770
+Reserve one more gigabyte for runtime
+overhead and other buffers in this
+
+701
+00:55:40,770 --> 00:55:43,388
+example. What's left for our conversation?
+
+702
+00:55:48,520 --> 00:55:52,240
+We have two point eight
+seven five gigabytes left.
+
+703
+00:55:52,240 --> 00:55:57,669
+Suppose the model keeps keys
+and values for each previous token so it can
+
+704
+00:55:57,669 --> 00:56:01,440
+reuse them during generation.
+That's the KV cache.
+
+705
+00:56:01,440 --> 00:56:06,070
+Assume thirty two layers,
+eight key and value heads per layer,
+
+706
+00:56:06,070 --> 00:56:11,590
+and a hundred and twenty eight numbers
+per head for each of the key and the
+
+707
+00:56:11,590 --> 00:56:15,599
+value. We'll assume full attention
+and one conversation.
+
+708
+00:56:17,720 --> 00:56:21,530
+Count two arrays,
+one for keys and one for values.
+
+709
+00:56:21,530 --> 00:56:26,544
+Multiply by thirty two layers,
+eight heads and a hundred and twenty eight
+
+710
+00:56:26,544 --> 00:56:31,890
+elements. That's sixty five thousand
+five hundred and thirty six elements
+
+711
+00:56:31,890 --> 00:56:35,310
+per token.
+Each takes two bytes in our example.
+
+712
+00:56:35,310 --> 00:56:40,050
+One more token costs a hundred
+and thirty one thousand and seventy two
+
+713
+00:56:40,050 --> 00:56:45,085
+bytes of cache payload. The four bit
+weight setting didn't change that.
+
+714
+00:56:47,120 --> 00:56:51,810
+At sixteen thousand three hundred
+and eighty four cached tokens,
+
+715
+00:56:51,810 --> 00:56:55,870
+multiply that per token
+cost by the sequence length.
+
+716
+00:56:55,870 --> 00:57:00,030
+The cache is about two point
+one five decimal gigabytes.
+
+717
+00:57:00,030 --> 00:57:05,920
+Add weights and our fixed reserve
+and we get roughly seven point two seven.
+
+718
+00:57:05,920 --> 00:57:10,140
+It fits under eight in this
+idealized calculation.
+
+719
+00:57:10,140 --> 00:57:15,370
+That leaves less than three quarters
+of a gigabyte for anything we've missed.
+
+720
+00:57:17,520 --> 00:57:22,574
+Now paste a document that brings
+the total to twenty four thousand five
+
+721
+00:57:22,574 --> 00:57:24,410
+hundred and seventy six tokens.
+
+722
+00:57:24,410 --> 00:57:27,950
+Assume the model supports
+this context length.
+
+723
+00:57:27,950 --> 00:57:31,340
+The cache grows past
+three point two gigabytes.
+
+724
+00:57:31,340 --> 00:57:35,160
+The full estimate reaches
+eight point three five.
+
+725
+00:57:35,160 --> 00:57:38,860
+We've crossed the limit without
+changing a single weight.
+
+726
+00:57:38,860 --> 00:57:43,487
+Can you think of a way to cross
+it with shorter conversations too?
+
+727
+00:57:48,520 --> 00:57:53,650
+Two independent conversations of twelve
+thousand two hundred and eighty
+
+728
+00:57:53,650 --> 00:57:59,050
+eight tokens each need the same total
+number of cached positions in this
+
+729
+00:57:59,050 --> 00:58:04,372
+simplified model. The requests can
+share model weights but need separate
+
+730
+00:58:04,372 --> 00:58:09,940
+state. Some runtimes share identical
+prefixes or allocate fixed capacity
+
+731
+00:58:09,940 --> 00:58:13,380
+ahead of time.
+Others keep only a sliding window.
+
+732
+00:58:13,380 --> 00:58:19,436
+Inspect your actual cache policy before
+using this estimate for admission control.
+
+733
+00:58:21,520 --> 00:58:25,670
+A file extension such as
+GGUF describes a container.
+
+734
+00:58:25,670 --> 00:58:30,060
+Inside, different tensors can
+have different storage types.
+
+735
+00:58:30,060 --> 00:58:33,720
+Look for the tensor inventory, block sizes,
+
+736
+00:58:33,720 --> 00:58:37,160
+metadata and the runtime's loading behavior.
+
+737
+00:58:37,160 --> 00:58:41,490
+A loader might repack data
+or create temporary copies.
+
+738
+00:58:41,490 --> 00:58:45,990
+Peak memory during startup
+can differ from steady state.
+
+739
+00:58:45,990 --> 00:58:50,689
+A file size alone can't promise
+that loading will succeed.
+
+740
+00:58:52,720 --> 00:58:58,890
+If memory grows with context,
+reducing weight precision further may be a
+
+741
+00:58:58,890 --> 00:59:01,740
+poor first move. Try limiting live tokens,
+
+742
+00:59:01,740 --> 00:59:07,032
+adjusting concurrency or testing
+supported cache compression with long
+
+743
+00:59:07,032 --> 00:59:11,100
+context evaluations.
+Measure the peak during loading,
+
+744
+00:59:11,100 --> 00:59:15,280
+prompt processing and generation.
+Once everything fits,
+
+745
+00:59:15,280 --> 00:59:20,861
+one last question remains.
+Does moving fewer weight bytes actually make
+
+746
+00:59:20,861 --> 00:59:22,722
+your application faster?
+
+747
+00:59:31,400 --> 00:59:36,730
+Imagine a restaurant where one cook
+spends most of the evening fetching
+
+748
+00:59:36,730 --> 00:59:41,800
+ingredients. Smaller packages might help
+if they reduce those trips.
+
+749
+00:59:41,800 --> 00:59:43,840
+But if the oven is always full,
+
+750
+00:59:43,840 --> 00:59:47,680
+a faster walk to the storeroom
+barely matters.
+
+751
+00:59:47,680 --> 00:59:53,180
+In inference, ask whether you're waiting
+on moving bytes, doing arithmetic,
+
+752
+00:59:53,180 --> 00:59:55,810
+or some other part of the request.
+
+753
+00:59:55,810 --> 00:59:59,080
+We'll put rough numbers on each possibility.
+
+754
+01:00:01,120 --> 01:00:06,550
+Suppose one decoding step streams
+sixteen gigabytes of weights from memory
+
+755
+01:00:06,550 --> 01:00:12,080
+once. Assume a sustained bandwidth
+of four hundred gigabytes per second for
+
+756
+01:00:12,080 --> 01:00:15,350
+this calculation.
+Divide bytes by bytes per second.
+
+757
+01:00:15,350 --> 01:00:19,346
+That's forty milliseconds
+for the traffic alone.
+
+758
+01:00:19,346 --> 01:00:24,000
+We are deliberately ignoring other reads,
+writes and computation.
+
+759
+01:00:24,000 --> 01:00:28,100
+This is a conditional estimate
+for an imaginary machine.
+
+760
+01:00:28,100 --> 01:00:32,304
+It's useful precisely because
+the assumptions are visible.
+
+761
+01:00:34,320 --> 01:00:37,260
+With our grouped four bit representation,
+
+762
+01:00:37,260 --> 01:00:43,400
+the same idealized pass moves four
+point one two five gigabytes including
+
+763
+01:00:43,400 --> 01:00:48,530
+scales. At unchanged bandwidth that's
+about ten point three milliseconds.
+
+764
+01:00:48,530 --> 01:00:54,700
+Compare the two traffic times
+and the ratio is roughly three point nine.
+
+765
+01:00:54,700 --> 01:00:58,660
+Have we just proved a nearly
+four times faster chatbot?
+
+766
+01:00:58,660 --> 01:01:03,602
+Think about how a request reaches
+the device in the first place.
+
+767
+01:01:05,720 --> 01:01:11,140
+In a simple sequential example,
+suppose the other work takes sixty
+
+768
+01:01:11,140 --> 01:01:15,499
+milliseconds either way.
+Original total, one hundred milliseconds.
+
+769
+01:01:15,499 --> 01:01:18,060
+New total, just over seventy.
+
+770
+01:01:18,060 --> 01:01:20,599
+Divide the old total by the new one.
+
+771
+01:01:20,599 --> 01:01:24,510
+That's about one point four
+two times as fast overall.
+
+772
+01:01:24,510 --> 01:01:29,170
+If unpacking adds more time,
+the improvement shrinks again.
+
+773
+01:01:29,170 --> 01:01:34,474
+In a real kernel some work overlaps,
+so measure elapsed time directly.
+
+774
+01:01:37,920 --> 01:01:42,910
+During prompt processing,
+a layer can use the same weights for many
+
+775
+01:01:42,910 --> 01:01:46,850
+positions.
+During generation for a single conversation,
+
+776
+01:01:46,850 --> 01:01:48,810
+each step adds one token.
+
+777
+01:01:48,810 --> 01:01:52,840
+A larger batch can reuse
+weights across requests.
+
+778
+01:01:52,840 --> 01:01:57,460
+Those different workloads can put
+pressure on different parts of the
+
+779
+01:01:57,460 --> 01:02:02,988
+device. A conversion that helps single
+user generation may give you a very
+
+780
+01:02:02,988 --> 01:02:07,157
+different result during a large prompt
+or a busy batch.
+
+781
+01:02:10,520 --> 01:02:15,220
+A well matched kernel can read
+packed groups, unpack nearby,
+
+782
+01:02:15,220 --> 01:02:21,370
+apply scales and multiply without
+writing an entire expanded matrix back to
+
+783
+01:02:21,370 --> 01:02:26,730
+memory. An unsupported path might
+expand the weights first or run a slower
+
+784
+01:02:26,730 --> 01:02:30,320
+fallback.
+Record the actual kernel and device.
+
+785
+01:02:30,320 --> 01:02:36,010
+A four bit file doesn't guarantee
+a hardware instruction with the same
+
+786
+01:02:36,010 --> 01:02:40,159
+name, or that the model stays
+packed throughout execution.
+
+787
+01:02:42,320 --> 01:02:47,208
+Match tokenizer, prompt tokens,
+output length, sampling settings,
+
+788
+01:02:47,208 --> 01:02:51,060
+hardware and concurrency.
+Report startup separately.
+
+789
+01:02:51,060 --> 01:02:54,730
+Warm up the device,
+then repeat the measurement.
+
+790
+01:02:54,730 --> 01:02:58,900
+Track time to first token,
+time between later tokens,
+
+791
+01:02:58,900 --> 01:03:01,440
+total throughput and peak memory.
+
+792
+01:03:01,440 --> 01:03:07,270
+Include a high percentile so slow
+requests can't hide inside a nice
+
+793
+01:03:07,270 --> 01:03:12,689
+average. Compare task quality on the same
+held out examples at the same time.
+
+794
+01:03:14,720 --> 01:03:18,640
+Put those results beside
+our original three questions.
+
+795
+01:03:18,640 --> 01:03:23,600
+A candidate can fit comfortably
+and still be too slow or lose too many
+
+796
+01:03:23,600 --> 01:03:28,280
+urgent tickets.
+You now have a way to explain each failure.
+
+797
+01:03:28,280 --> 01:03:33,120
+Let's finish by opening the simulator
+and making three predictions.
+
+798
+01:03:33,120 --> 01:03:37,000
+You'll use the same weight,
+the same support ticket,
+
+799
+01:03:37,000 --> 01:03:41,387
+and the same eight gigabyte device
+that started this story.
+
+800
+01:03:47,000 --> 01:03:50,390
+Open the Quantization
+lesson on BackendRoadmap,
+
+801
+01:03:50,390 --> 01:03:53,760
+or use the included offline simulator.
+
+802
+01:03:53,760 --> 01:03:58,642
+Start in Ruler. Leave the weight at
+point seven three and the maximum
+
+803
+01:03:58,642 --> 01:04:00,827
+magnitude at one point four.
+
+804
+01:04:00,827 --> 01:04:03,640
+Cover the results for a moment.
+
+805
+01:04:03,640 --> 01:04:08,490
+Which integer format gives
+an approximation above our starting value?
+
+806
+01:04:08,490 --> 01:04:11,190
+And which one lands just below it?
+
+807
+01:04:11,190 --> 01:04:14,365
+Say the codes out loud before you check.
+
+808
+01:04:16,520 --> 01:04:20,460
+Eight bits gave sixty six
+and landed slightly below.
+
+809
+01:04:20,460 --> 01:04:23,360
+Four bits gave four and landed above.
+
+810
+01:04:23,360 --> 01:04:27,350
+Now try point six nine,
+followed by point seven one.
+
+811
+01:04:27,350 --> 01:04:30,540
+The inputs are only two hundredths apart.
+
+812
+01:04:30,540 --> 01:04:35,890
+On our four bit grid their reconstructions
+are point six and point eight.
+
+813
+01:04:35,890 --> 01:04:40,300
+Move slowly across the boundary
+and watch the code change.
+
+814
+01:04:40,300 --> 01:04:46,396
+The staircase is the whole reason rounding
+needs special treatment during training.
+
+815
+01:04:48,520 --> 01:04:53,560
+Return to point seven three
+and raise the maximum magnitude to seven.
+
+816
+01:04:53,560 --> 01:04:55,950
+Our four bit step is now one.
+
+817
+01:04:55,950 --> 01:05:00,124
+The chosen code is one,
+and the decoded value is also one.
+
+818
+01:05:00,124 --> 01:05:02,690
+Compare this with the earlier code four.
+
+819
+01:05:02,690 --> 01:05:07,240
+The code got smaller
+while the reconstructed number grew.
+
+820
+01:05:07,240 --> 01:05:11,860
+That alone should convince you never
+to compare raw codes from different
+
+821
+01:05:11,860 --> 01:05:15,560
+groups without checking their scales first.
+
+822
+01:05:17,720 --> 01:05:22,180
+Switch to Ticket. Set repeated
+failures to zero and keep the review
+
+823
+01:05:22,180 --> 01:05:26,700
+threshold at point eight.
+Raise the count one at a time.
+
+824
+01:05:26,700 --> 01:05:32,400
+The reference starts at point five seven
+and gains four hundredths each
+
+825
+01:05:32,400 --> 01:05:35,450
+time.
+The four bit score stays fixed at point six.
+
+826
+01:05:35,450 --> 01:05:40,912
+At what whole number of failures does
+the reference first request a review
+
+827
+01:05:40,912 --> 01:05:43,250
+while four bits still skips it?
+
+828
+01:05:48,320 --> 01:05:52,610
+At five failures the reference
+score is point seven seven.
+
+829
+01:05:52,610 --> 01:05:55,470
+At six it reaches point eight one.
+
+830
+01:05:55,470 --> 01:06:00,940
+That's the first disagreement between
+the reference and four bits as you
+
+831
+01:06:00,940 --> 01:06:06,530
+increase from zero. The optional
+Python file computes the same products.
+
+832
+01:06:06,530 --> 01:06:11,680
+Follow the scale, round, clamp
+and multiply operations there if you'd like
+
+833
+01:06:11,680 --> 01:06:14,740
+to verify the results independently.
+
+834
+01:06:14,740 --> 01:06:18,223
+The simulator does all
+the arithmetic locally.
+
+835
+01:06:20,320 --> 01:06:25,500
+Open Memory with our default eight
+billion weights and four bit grouping.
+
+836
+01:06:25,500 --> 01:06:29,550
+At sixteen thousand three hundred
+and eighty four tokens,
+
+837
+01:06:29,550 --> 01:06:34,510
+the estimate fits. At twenty four
+thousand five hundred and seventy six,
+
+838
+01:06:34,510 --> 01:06:40,090
+it crosses eight gigabytes. Try two
+conversations with half as many tokens
+
+839
+01:06:40,090 --> 01:06:43,780
+each. The payload is the same
+under our assumptions.
+
+840
+01:06:43,780 --> 01:06:48,742
+Tell a teammate which assumptions you
+would check before promising the same
+
+841
+01:06:48,742 --> 01:06:50,327
+behavior in production.
+
+842
+01:06:52,320 --> 01:06:57,192
+Here's my interview answer.
+Quantization replaces values with nearby
+
+843
+01:06:57,192 --> 01:06:59,280
+choices from a smaller set.
+
+844
+01:06:59,280 --> 01:07:03,550
+Floating point formats encode
+a scale through their exponent.
+
+845
+01:07:03,550 --> 01:07:08,140
+Integer schemes often share a scale
+and sometimes a zero point.
+
+846
+01:07:08,140 --> 01:07:11,350
+Fewer bits reduce the raw storage budget.
+
+847
+01:07:11,350 --> 01:07:14,380
+Quality depends on where errors land,
+
+848
+01:07:14,380 --> 01:07:17,370
+and speed depends on the computation path.
+
+849
+01:07:17,370 --> 01:07:22,320
+I'd show one rounded weight,
+one changed output and a measurement on the
+
+850
+01:07:22,320 --> 01:07:23,995
+intended device.
+
+851
+01:07:26,120 --> 01:07:31,260
+A four gigabyte download and an eight
+gigabyte machine were never the whole
+
+852
+01:07:31,260 --> 01:07:35,740
+story. You can now account for the scales,
+trace the growing cache,
+
+853
+01:07:35,740 --> 01:07:39,500
+and explain why a tiny missing
+weight can change an answer.
+
+854
+01:07:39,500 --> 01:07:43,620
+Next time you see a smaller model,
+ask what changed.
+
+855
+01:07:43,620 --> 01:07:47,440
+Did we store each number differently,
+remove connections,
+
+856
+01:07:47,440 --> 01:07:50,950
+or teach a smaller network
+to imitate a larger one?
+
+857
+01:07:50,950 --> 01:07:54,500
+That's where pruning
+and distillation enter the picture.
+
+858
+01:07:54,500 --> 01:07:57,298
+Thanks for learning with BackendRoadmap.

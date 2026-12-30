@@ -129,6 +129,8 @@ ABABABABABAB      12       11 |          23    21,000 |               36    1,20
 
 The swarm's calls grow by one for each switch (12, 13, 14, 17, 23, 23) and stay below the supervisor's 36 even at 11 switches. The swarm's context total is the same 21,000 in every row, because the model reads the whole shared history whichever agent is active. The last two rows are the same count: `ABCABCABCABC` and `ABABABABABAB` both switch 11 times. The rows do not say that a swarm is cheap to run; they say that its cost is in the tokens its agents read, and that this cost does not depend on the topic pattern. The supervisor's cost is the reverse: constant in calls, small in specialist context.
 
+<!-- play: genai-ma-handoff -->
+
 ### Program 2: the same three turns on the real swarm and on a supervisor with tools
 
 Program 2 runs a three-turn conversation (billing, then shipping, then shipping again) twice. First on the real `langgraph-swarm` package: two agents, each with a stock handoff tool to the other, `default_active_agent="billing"`, and a checkpointer so that the active agent is kept between turns. Then on a supervisor that has the two specialists as tools, as in lesson 03. Every model is a scripted stand-in (`scripted.py`, no key, no network). The scripted billing reply contains a marker string, and the program checks whether the shipping agent's first model call received it.

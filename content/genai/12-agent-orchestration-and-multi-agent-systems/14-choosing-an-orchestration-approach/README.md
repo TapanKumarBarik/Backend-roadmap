@@ -271,6 +271,8 @@ blocked connection attempts: 0
 
 **Reading.** The fan-out finished in **4 seconds** on the setting and the supervisor in **34**, because their levels are 2 and 17. If each call succeeded 99 times in 100, the end-to-end success for the 8-call chain was 0.923 and for the 17-call supervisor 0.843. At 0.95 per call the 17-call supervisor succeeded in 0.418 of runs, about two in five. The last column inverts the question: to reach 90 percent, the supervisor design needs a per-call success of **0.9938** and the 8-call designs 0.9869. Nothing here says a real model's rate is 0.99 or 0.95. It says that every call you add to the chain raises the bar on every other call, and that a routing call is a call.
 
+<!-- play: genai-ma-shapes -->
+
 ### Program 3: the checklist as code
 
 This is the funnel of section 2 as a function. It is a **heuristic written by me from the three sources**, with the first matching rule winning and a few modifiers added afterwards. It is not a benchmark, and it was not tuned on data. The eight workloads are constructed one-liners, and the "expected" values in the test are the ones **I** wrote down before running it, so the assertion shows that the code does what I meant, not that what I meant is right.

@@ -1,0 +1,16 @@
+00:00:00 Can eight billion weights fit?
+00:04:14 What FP32 actually stores
+00:08:29 FP16 and the missing increment
+00:12:44 Build an INT8 ruler
+00:16:59 INT4 and the vanishing signal
+00:21:13 Shift the grid with a zero point
+00:25:28 Outliers and group size
+00:29:43 When rounding changes an answer
+00:33:57 Calibration and clipping
+00:38:12 After training or during training?
+00:42:27 GPTQ and AWQ by example
+00:46:42 Activation outliers and SmoothQuant
+00:50:58 NF4 and QLoRA
+00:55:13 Where the other gigabytes went
+00:59:28 Smaller weights and actual speed
+01:03:44 Three experiments and a verdict

@@ -1,5 +1,7 @@
 # Mixture of Experts: The Core Idea
 
+**Episode 15** · [Follow one token through a mixture of experts](../17-mixture-of-experts-explained/README.md). Calculate a weighted update, explore overflow in the [interactive simulator](/downloads/genai/moe15/lab.html) and compare five papers.
+
 > **Difficulty**: Advanced | **Estimated Time**: 40m | **Hands-On**: Mandatory
 
 **The question this lesson answers:** how can a model hold several times more parameters than another and still cost about the same to run for each token, and what is the price you pay for that? By the end you can split any mixture-of-experts (MoE) spec sheet into a *total* parameter count (what you must store) and an *active* parameter count (what one token computes with), and you will have done that split yourself on a real model, Mixtral 8x7B, down to the byte.

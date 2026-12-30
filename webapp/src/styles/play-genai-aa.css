@@ -1,0 +1,90 @@
+/* Four pieces of the Agent Orchestration and Multi-Agent Systems track, lessons 08 to 16 (group "genaiaa": lib/play/widgets/genaiMa{Board,Vote,Shapes,Spawn}.js: the three write rules of a shared board, what a
+   majority of n calls buys, the cost of seven orchestration shapes, a planner that spawns planners under a budget). The frame, buttons and the step bar are in play.css and play-pieces.css; the classes here start with
+   gaa__ so they do not depend on any other genai sheet. */
+
+#content .lec-play { --gaa-a: #1d4ed8; --gaa-bad: #b3261e; --gaa-ok: #1a7f37; }
+html[data-theme="dark"] #content .lec-play { --gaa-a: #7aa2ff; --gaa-bad: #ff8a80; --gaa-ok: #56d364; }
+@media (prefers-color-scheme: dark) {
+  html[data-theme="auto"] #content .lec-play { --gaa-a: #7aa2ff; --gaa-bad: #ff8a80; --gaa-ok: #56d364; }
+}
+
+#content .lec-play .gaa__toy { margin: 0 0 10px; padding: 8px 12px; background: var(--bg-sunken); border-left: 4px solid var(--border-strong); font-size: 13.5px; line-height: 1.5; color: var(--fg-muted); }
+#content .lec-play .gaa__toy b { color: var(--fg); }
+#content .lec-play .gaa__hint { margin: 6px 0; font-size: 13px; line-height: 1.5; color: var(--fg-muted); overflow-wrap: anywhere; }
+#content .lec-play .gaa__mono { font-family: var(--mono); font-variant-numeric: tabular-nums; }
+#content .lec-play .gaa__h { margin: 22px 0 8px; font: 800 13px var(--mono); letter-spacing: .08em; text-transform: uppercase; color: var(--fg-muted); }
+#content .lec-play .gaa__btnrow { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 6px 0; }
+#content .lec-play .gaa__btnrow .ui-btn { max-width: 100%; white-space: normal; text-align: left; }
+#content .lec-play .gaa__field { display: grid; gap: 4px; margin: 6px 0; min-width: 0; }
+#content .lec-play .gaa__field > span { font: 700 12px var(--mono); color: var(--fg-muted); }
+#content .lec-play .lec-input.gaa__text { width: 100%; max-width: 100%; box-sizing: border-box; min-width: 0; font: 600 13.5px var(--mono); }
+#content .lec-play .gaa__sliders { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 10px 22px; margin: 4px 0 10px; }
+#content .lec-play .gaa__slide { display: grid; gap: 4px; margin: 6px 0; }
+#content .lec-play .gaa__sliders .gaa__slide { margin: 0; }
+#content .lec-play .gaa__slide > span { font: 700 12px var(--mono); color: var(--fg-muted); }
+#content .lec-play .gaa__slide b { color: var(--fg); }
+#content .lec-play .gaa__slide input { width: 100%; height: 28px; margin: 0; accent-color: var(--area); }
+
+/* a fact: a label, a number, a meter and how it was made */
+#content .lec-play .gaa__fact { display: grid; gap: 2px; margin: 8px 0; padding: 8px 10px; background: var(--bg-sunken); border: 1px solid var(--border); border-left: 4px solid var(--border-strong); min-width: 0; }
+#content .lec-play .gaa__factlabel { font: 700 11.5px var(--mono); color: var(--fg-muted); }
+#content .lec-play .gaa__fact b { font: 800 17px var(--mono); color: var(--fg); overflow-wrap: anywhere; }
+#content .lec-play .gaa__fact small { font-size: 12px; line-height: 1.4; color: var(--fg-muted); }
+#content .lec-play .gaa__meter { display: block; height: 8px; margin: 2px 0; border: 1px solid var(--border-strong); background: transparent; }
+#content .lec-play .gaa__meter > span { display: block; height: 100%; background: var(--gaa-a); }
+#content .lec-play .gaa__table td .gaa__meter { margin-top: 3px; }
+
+/* tables: labels in the first column wrap anywhere, the numbers stay on one line, the column heads wrap between words */
+#content .lec-play .gaa__tablewrap { max-width: 100%; margin: 6px 0 10px; overflow-x: auto; contain: inline-size; }
+#content .lec-play .gaa__table { display: table; width: 100%; margin: 6px 0 8px; border-collapse: collapse; font: 600 12.5px var(--mono); font-variant-numeric: tabular-nums; }
+#content .lec-play .gaa__table th, #content .lec-play .gaa__table td { padding: 5px 8px; border: 1px solid var(--border); text-align: right; background: transparent; color: var(--fg); text-transform: none; letter-spacing: 0; vertical-align: top; }
+#content .lec-play .gaa__table td { white-space: nowrap; }
+#content .lec-play .gaa__table thead th:first-child, #content .lec-play .gaa__table tbody th { text-align: left; }
+#content .lec-play .gaa__table thead th { white-space: normal; overflow-wrap: normal; word-break: normal; font: 700 11px var(--mono); color: var(--fg-muted); border-bottom: 2px solid var(--fg); vertical-align: bottom; }
+#content .lec-play .gaa__table tbody th { font-weight: 700; white-space: normal; overflow-wrap: anywhere; }
+#content .lec-play .gaa__table td.gaa__left { text-align: left; white-space: normal; overflow-wrap: anywhere; }
+#content .lec-play .gaa__table small { display: block; font: 600 10.5px/1.35 var(--mono); color: var(--fg-muted); text-transform: none; letter-spacing: 0; white-space: normal; overflow-wrap: anywhere; }
+#content .lec-play .gaa__table thead th small { font-weight: 600; }
+#content .lec-play .gaa__table--grid td { text-align: center; }
+#content .lec-play .gaa__table--grid tbody th { overflow-wrap: break-word; }
+#content .lec-play .gaa__table--grid td.gaa__left { text-align: left; }
+#content .lec-play .gaa__table tr.is-now th, #content .lec-play .gaa__table tr.is-now td { background: var(--area-tint, color-mix(in srgb, var(--fg) 10%, transparent)); }
+#content .lec-play .gaa__table tr.is-now th::before { content: "\25B8  "; }
+#content .lec-play .gaa__table tr.is-later { opacity: .55; }
+#content .lec-play .gaa__table td.is-ok { background: color-mix(in srgb, var(--gaa-ok) 14%, transparent); }
+#content .lec-play .gaa__table td.is-bad, #content .lec-play .gaa__table tr.is-bad-row th, #content .lec-play .gaa__table tr.is-bad-row td { background: color-mix(in srgb, var(--gaa-bad) 16%, transparent); }
+#content .lec-play .gaa__table td.is-ok small, #content .lec-play .gaa__table td.is-bad small { text-transform: uppercase; }
+
+/* what a packing loop did to a chunk: always a word, the shading is only a second sign */
+#content .lec-play .gaa__do { font-weight: 800; }
+#content .lec-play .gaa__do--keep { background: color-mix(in srgb, var(--gaa-ok) 14%, transparent); }
+#content .lec-play .gaa__do--stop, #content .lec-play .gaa__do--drop { background: color-mix(in srgb, var(--gaa-bad) 16%, transparent); }
+#content .lec-play .gaa__do--skip { background: color-mix(in srgb, var(--fg) 8%, transparent); }
+#content .lec-play .gaa__do--unread { color: var(--fg-muted); font-weight: 600; }
+
+#content .lec-play .gaa__verdict { margin: 8px 0; padding: 8px 12px; font: 700 13.5px/1.45 var(--sans); border-left: 4px solid var(--border-strong); background: var(--bg-sunken); color: var(--fg); overflow-wrap: anywhere; }
+#content .lec-play .gaa__verdict--ok { border-left-color: var(--gaa-ok); }
+#content .lec-play .gaa__verdict--bad { border-left-color: var(--gaa-bad); }
+
+#content .lec-play .gaa__hint, #content .lec-play .gaa__fact, #content .lec-play .gaa__table, #content .lec-play .lec-step__caption { font-variant-ligatures: none; font-feature-settings: "liga" 0, "calt" 0; }
+
+/* a cell that changed at this step: bold and a word under it, shading is only a second sign */
+#content .lec-play .gaa__table td.is-changed { font-weight: 800; background: color-mix(in srgb, var(--gaa-a) 14%, transparent); }
+#content .lec-play .gaa__table td.is-changed small { text-transform: uppercase; }
+#content .lec-play .gaa__table td.is-me, #content .lec-play .gaa__table tr.is-me th { background: color-mix(in srgb, var(--gaa-a) 12%, transparent); }
+#content .lec-play .gaa__table tbody th.gaa__nowrap { white-space: nowrap; overflow-wrap: normal; }
+#content .lec-play .gaa__table small.gaa__ratio { white-space: nowrap; }
+#content .lec-play .gaa__table--names tbody th { min-width: 96px; }
+#content .lec-play .gaa__table td.is-win { font-weight: 800; }
+
+#content .lec-play .gaa__facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 0 10px; }
+#content .lec-play .gaa__table tr.is-now th.gaa__rowth::before { content: none; }
+#content .lec-play .gaa__facts .gaa__fact:last-child { grid-column: 1 / -1; }
+#content .lec-play .gaa__table .gaa__rowbtn { display: block; width: 100%; min-width: 0; max-width: 100%; text-align: left; white-space: normal; overflow-wrap: anywhere; font: 600 11.5px/1.35 var(--mono); }
+
+@media (max-width: 560px) {
+  #content .lec-play .gaa__table { font-size: 11.5px; }
+  #content .lec-play .gaa__table th, #content .lec-play .gaa__table td { padding: 4px 3px; }
+  #content .lec-play .gaa__table thead th { font-size: 10px; }
+  #content .lec-play .gaa__table small { font-size: 9.5px; }
+}

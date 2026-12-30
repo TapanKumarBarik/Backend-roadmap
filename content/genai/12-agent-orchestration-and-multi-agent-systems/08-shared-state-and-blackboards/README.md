@@ -145,6 +145,8 @@ cas               0 of 400               0 of 400        400
 
 The blind write kept both changes in 0 of 400 trials. In each trial exactly one of the two was lost (231 plus 169 is 400), and which one depended on which thread wrote last. Nothing raised an error and the final record looked valid. The numbers move from run to run because thread timing does: an earlier run of the same program gave 220 and 178, with 2 trials in which both survived (the two agents' random delays happened to line up so that one finished before the other had read). The shape is not in doubt: a blind write loses a change in nearly every trial. Field-level writes lose nothing here because the two agents own different fields. The CAS also loses nothing, and it is the rule that still protects you when two agents might write the same field.
 
+<!-- play: genai-ma-board -->
+
 ### Program 2: eight writers, one row, in SQLite
 
 The board is a SQLite file with one row, `tokens_used`, standing for any single value that several agents change (a budget, a counter, a status). `K` worker threads each add 10, 25 times. Between the read and the write each sleeps 0 to 30 ms (a stand-in for a model call; 30 ms is long enough to overlap on Windows, whose timer ticks about every 15 ms). In `blind` mode the write is `UPDATE ... SET value = ?`. In `cas` mode it is `UPDATE ... SET value = ?, version = version + 1 WHERE key = ? AND version = ?`, and a worker that sees `rowcount == 0` re-reads and tries again. The Python documentation says that `rowcount` for an `UPDATE` is the number of modified rows, which is what makes the statement a compare-and-swap.

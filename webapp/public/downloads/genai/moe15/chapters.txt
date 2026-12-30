@@ -1,0 +1,18 @@
+00:00:00 How can both numbers be true?
+00:04:49 Where experts live in a transformer
+00:09:50 Counting weights and counting work
+00:14:51 Calculating router scores by hand
+00:19:51 Turning scores into a mixture
+00:24:52 Inside the winning experts
+00:29:53 From one token to a batch
+00:34:49 Capacity and overflow
+00:39:50 How the router learns
+00:44:51 Balancing without losing specialization
+00:49:52 From sparse gates to Switch Transformers
+00:54:53 Mixtral and the myth of job titles
+00:59:54 DeepSeek and the shared path
+01:04:54 When experts live on different GPUs
+01:09:55 Memory and speed are different budgets
+01:14:57 Nine lines of Python
+01:19:58 Try the routing simulator
+01:24:58 The interview and the bigger picture
