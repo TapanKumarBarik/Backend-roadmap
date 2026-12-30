@@ -18,7 +18,9 @@ def evaluate(eligible, retrieved, ranked, relevant, k):
 
     if not wanted:
         return 0.0, 0.0
-    recall = len(wanted & set(unique_allowed(retrieved))) / len(wanted)
-    dcg = sum(1 / log2(rank + 2) for rank, item in enumerate(unique_allowed(ranked)[:k]) if item in wanted)
+    candidates = set(unique_allowed(retrieved))
+    recall = len(wanted & candidates) / len(wanted)
+    dcg = sum(1 / log2(rank + 2) for rank, item in enumerate(
+        [item for item in unique_allowed(ranked) if item in candidates][:k]) if item in wanted)
     ideal = sum(1 / log2(rank + 2) for rank in range(min(k, len(wanted))))
     return recall, dcg / ideal

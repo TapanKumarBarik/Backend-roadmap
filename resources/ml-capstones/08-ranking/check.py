@@ -14,6 +14,7 @@ class RankingChecks(unittest.TestCase):
     def test_eligibility_and_empty_relevance(self):
         self.assertEqual(evaluate(["a"], ["x", "a", "a"], ["x", "a"], ["a", "x"], 1), (1.0, 1.0))
         self.assertEqual(evaluate(["a"], ["a"], ["a"], ["x"], 1), (0.0, 0.0))
+        self.assertEqual(evaluate(["a", "b"], ["b"], ["a", "b"], ["a"], 1), (0.0, 0.0))
 
 
 if __name__ == "__main__":
