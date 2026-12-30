@@ -1,0 +1,450 @@
+{
+  "title": "High-cardinality and interaction features",
+  "topic": "ml",
+  "difficulty": "intermediate",
+  "module": "ml/05-feature-engineering-and-feature-stores/02-high-cardinality-categoricals-and-interaction-features/README.md",
+  "description": "Smoothed target encoding by hand, the leak when the encoder sees the row's own label (measured), frequency encoding, rare-value grouping, hashing and collisions, target encoding inside a pipeline, and interaction features (product, ratio, crossed categories) with measured gains.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "A ZIP code has 6 orders, 4 of them late. The overall late rate is 0.5 and the smoothing weight m is 4. What is its smoothed target encoding?",
+      "options": [
+        {
+          "id": "a",
+          "text": "0.600"
+        },
+        {
+          "id": "b",
+          "text": "0.667"
+        },
+        {
+          "id": "c",
+          "text": "0.800"
+        },
+        {
+          "id": "d",
+          "text": "0.500"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The formula is (late orders + m x overall rate) / (orders + m) = (4 + 4 x 0.5) / (6 + 4) = 6 / 10 = 0.600. (b) 0.667 is the raw mean 4/6, with no smoothing. (c) 0.800 comes from forgetting the overall rate in the numerator, (4 + 4) / (6 + 4). (d) 0.500 is the overall rate, which is what a ZIP code with no orders gets, not one with six."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What encoding should a target encoder give to a ZIP code that never appeared in the training rows?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The overall rate of the label in the training rows"
+        },
+        {
+          "id": "b",
+          "text": "Zero, because it has no late orders on record"
+        },
+        {
+          "id": "c",
+          "text": "The rate of the busiest ZIP code"
+        },
+        {
+          "id": "d",
+          "text": "An error: the model must refuse the row"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "With no orders the smoothed formula gives the overall rate: scikit-learn calls it target_mean_. (b) zero would claim that the ZIP code is never late, which nothing supports. (c) the busiest ZIP code is a different, informative value, not a neutral guess. (d) an error would make the service fail on every new ZIP code; the point of the overall rate is that it is the best guess with no information."
+    },
+    {
+      "id": "q3",
+      "type": "truefalse",
+      "text": "Using a large smoothing weight m is enough to remove the leak of a target encoder that was fitted on all rows before cross-validation.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "false"
+      ],
+      "explanation": "False. For the customer id column, which carries no information, the leaky cross-validated AUC was 0.8322 at m = 1, 0.8201 at m = 10, 0.8132 at m = 100 and 0.8122 at m = 1000: it hardly moved. A large m makes the numbers smaller, but each row's encoding is still computed from labels that include its own. Only encoding from other folds removes it."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "In the lesson's measurement, a customer id with no effect on the outcome was target-encoded from all rows first and then cross-validated. The cross-validated AUC was 0.8201. What did the held-out test rows give for the same column fitted honestly?",
+      "options": [
+        {
+          "id": "a",
+          "text": "About 0.597, close to the 0.599 of the two numeric columns alone"
+        },
+        {
+          "id": "b",
+          "text": "About 0.82, the same as cross-validation"
+        },
+        {
+          "id": "c",
+          "text": "About 0.70, halfway"
+        },
+        {
+          "id": "d",
+          "text": "Below 0.5"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The test rows gave 0.5970, which is what the two numbers reach alone (0.5994): the column adds nothing, as built. (b) would mean the 0.82 was real, but it came from each row's own label. (c) there is nothing to be halfway about: the column has no effect. (d) a score near the level of the numeric columns is not below chance."
+    },
+    {
+      "id": "q5",
+      "type": "multiple",
+      "text": "Which of these are real costs of one-hot encoding a ZIP code with 1,367 values in 9,000 training rows? Select all that apply.",
+      "options": [
+        {
+          "id": "a",
+          "text": "It makes 1,367 columns, 98.4 MB as a dense array"
+        },
+        {
+          "id": "b",
+          "text": "753 of the ZIP codes have three orders or fewer, so each of their weights is learned from one to three rows"
+        },
+        {
+          "id": "c",
+          "text": "A linear model cannot use one-hot columns at all"
+        },
+        {
+          "id": "d",
+          "text": "scikit-learn's histogram gradient boosting stopped with an error about more than 255 categories"
+        }
+      ],
+      "answer": [
+        "a",
+        "b",
+        "d"
+      ],
+      "explanation": "The first, second and fourth are in the lesson's output: 1,367 columns and 98.4 MB dense, 753 of 1,367 ZIP codes with three orders or fewer, and a ValueError for a categorical feature of cardinality 1,367 against a limit of 255. (c) is false: the one-hot logistic regression reached a test AUC of 0.7058, better than the 0.5994 without the ZIP code."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Why do TargetEncoder.fit_transform(X, y) and TargetEncoder.fit(X, y).transform(X) give different columns for the training rows?",
+      "options": [
+        {
+          "id": "a",
+          "text": "fit_transform encodes each fold from the other folds (cross fitting), so a row never sees its own label"
+        },
+        {
+          "id": "b",
+          "text": "fit_transform scales the column and transform does not"
+        },
+        {
+          "id": "c",
+          "text": "transform ignores the smoothing weight"
+        },
+        {
+          "id": "d",
+          "text": "fit_transform shuffles the rows and drops the last fold"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The documentation says a cross fitting scheme is used in fit_transform. In the lesson the encoded column correlated 0.3061 with the label that way and 0.4502 from fit then transform, where each row's own label is inside its encoding. (b) neither scales. (c) transform uses the same smoothing weight. (d) no rows are dropped: every row is encoded, once, from the other folds."
+    },
+    {
+      "id": "q7",
+      "type": "truefalse",
+      "text": "Python's built-in hash() of a string is a good choice for the hash in feature hashing, as long as training and serving use the same version of Python.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "false"
+      ],
+      "explanation": "False. In the lesson hash('Z0001') was different in two runs of the same program on the same machine, so a feature built with it changes meaning between training and serving. A stable hash such as hashlib.md5 gave bucket 169 both times; scikit-learn's FeatureHasher uses Murmurhash3."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "1,367 ZIP codes are hashed into 64 buckets. What happens, and what did the lesson measure?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Every ZIP code shares a bucket with another and the test AUC was 0.6465, below one-hot's 0.7058"
+        },
+        {
+          "id": "b",
+          "text": "Nothing: hashing never merges two values"
+        },
+        {
+          "id": "c",
+          "text": "Only the rare ZIP codes collide, and the AUC matches one-hot"
+        },
+        {
+          "id": "d",
+          "text": "The hash raises an error when there are more values than buckets"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "With far more keys than buckets, every key shares: 1,367 ZIP codes were in shared buckets and the test AUC was 0.6465. (b) is false by counting: 64 buckets cannot hold 1,367 distinct values. (c) with 64 buckets there are no private buckets for the busy ZIP codes either. (d) a hash maps any value to some bucket; it never raises an error for a new or an extra value."
+    },
+    {
+      "id": "q9",
+      "type": "multiple",
+      "text": "Which statements about frequency encoding of a ZIP code (the log of its count in the training rows) are true? Select all that apply.",
+      "options": [
+        {
+          "id": "a",
+          "text": "It does not use the label, so it cannot leak it"
+        },
+        {
+          "id": "b",
+          "text": "It gave 0.6307 on the test rows, above the numbers alone but far below target encoding"
+        },
+        {
+          "id": "c",
+          "text": "It helps only to the extent that how common a value is says something about the outcome"
+        },
+        {
+          "id": "d",
+          "text": "A ZIP code never seen in training gets the highest count"
+        }
+      ],
+      "answer": [
+        "a",
+        "b",
+        "c"
+      ],
+      "explanation": "Frequency encoding is computed from counts of the training rows alone (a), it scored 0.6307 against 0.5994 and 0.7027 (b), and in the constructed table the 30 busiest ZIP codes are a little later than the others, which is the only signal it can use (c). (d) is false: an unseen value has count 0, the lowest."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "k keys are placed at random into b buckets. What is the probability that a given bucket stays empty?",
+      "options": [
+        {
+          "id": "a",
+          "text": "(1 - 1/b)^k"
+        },
+        {
+          "id": "b",
+          "text": "1/b^k"
+        },
+        {
+          "id": "c",
+          "text": "k/b"
+        },
+        {
+          "id": "d",
+          "text": "1 - k/b"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Each key avoids the bucket with probability 1 - 1/b, and the k keys are independent, so all avoid it with probability (1 - 1/b)^k. The expected number of occupied buckets is then b(1 - (1 - 1/b)^k), which is 754.7 for 1,367 keys and 1,024 buckets. (b) is the chance that all k keys pick one named bucket. (c) is not a probability for large k. (d) goes negative when k exceeds b."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "A linear regression on x1 and x2 is fitted to an outcome equal to 2 x1 x2 plus noise. What does it score on held-out rows, and what does adding the column x1 * x2 do?",
+      "options": [
+        {
+          "id": "a",
+          "text": "An R-squared near 0 (-0.005 on average), rising to 0.977 with the product column"
+        },
+        {
+          "id": "b",
+          "text": "About 0.5 on the raw columns and 0.6 with the product"
+        },
+        {
+          "id": "c",
+          "text": "About 0.96 on the raw columns, with no gain from the product"
+        },
+        {
+          "id": "d",
+          "text": "It fails to fit unless the columns are standardised"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "A linear model adds up one weight per column, and the average effect of x1 or x2 alone is zero here, so it predicts about the mean (-0.005). With the product column the effect is one weight, and the score is 0.977. (b) invents middle values. (c) is what boosted trees reached with 2,000 rows (0.962), not the linear model. (d) the failure has nothing to do with scale."
+    },
+    {
+      "id": "q12",
+      "type": "truefalse",
+      "text": "A decision tree of depth 1 (a single question) can learn 'late only when region and season differ' from the two one-hot columns.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "false"
+      ],
+      "explanation": "False. One question about region, or one about season, splits the orders into two groups that are each half late, and the AUC was 0.502. A tree of depth 2 asks two questions in a row and reached 0.802, the same as a logistic regression given the crossed column."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "With only 100 rows, boosted trees on the raw columns scored 0.691 on the product problem, against 0.977 for a linear model with the product column. What does that show?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Trees can find an interaction, but need rows in every region of the plane, while one product column needs only an estimate of one slope"
+        },
+        {
+          "id": "b",
+          "text": "Trees can never find interactions"
+        },
+        {
+          "id": "c",
+          "text": "The linear model overfits with few rows"
+        },
+        {
+          "id": "d",
+          "text": "Boosted trees were tested on the training rows"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "With 2,000 rows the trees reached 0.962, so they do find the product; with 100 they have too few rows per region and the score fell (0.399 to 0.824 across seeds). (b) contradicts the 0.962. (c) the linear model with the product column was the best of the three. (d) every score in the lesson is on rows held out from fitting."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "You have 100 numeric columns and call PolynomialFeatures(degree=2, interaction_only=True, include_bias=False). How many columns come out?",
+      "options": [
+        {
+          "id": "a",
+          "text": "5,050: the 100 originals plus 4,950 pairwise products"
+        },
+        {
+          "id": "b",
+          "text": "200"
+        },
+        {
+          "id": "c",
+          "text": "10,000"
+        },
+        {
+          "id": "d",
+          "text": "4,950 exactly, because the originals are dropped"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Pairs of distinct columns number 100 x 99 / 2 = 4,950, and the 100 originals are kept, 5,050 in all (the lesson prints 5,050 for 100 columns). (b) would be one product per column. (c) is 100 squared, which counts ordered pairs and squares. (d) forgets that the originals stay in the output."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "A teammate encodes ZIP code and customer with groupby('column')['late'].transform('mean') before train_test_split. The customer column, which has no effect on the outcome, scores a test AUC of 0.7682. What is the right reading and the fix?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The test rows' own labels are inside the encoding; split first and let an encoder fitted inside the training rows encode them from other folds"
+        },
+        {
+          "id": "b",
+          "text": "The customer column secretly matters, so keep it"
+        },
+        {
+          "id": "c",
+          "text": "The model needs more regularisation"
+        },
+        {
+          "id": "d",
+          "text": "The test set is too small; use a bigger one"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The one-line mean runs before the split, so every row, test rows included, is encoded with a mean that contains its own label. After the fix the same column scored 0.4795, which is chance. (b) a column that is chance after the fix did not matter. (c) regularisation does not remove a copy of the label. (d) a bigger test set measures the leak more precisely and does not remove it."
+    },
+    {
+      "id": "q16",
+      "type": "multiple",
+      "text": "Which statements about putting a target encoder inside a scikit-learn Pipeline are supported by the lesson? Select all that apply.",
+      "options": [
+        {
+          "id": "a",
+          "text": "Cross-validation refits the encoder inside every fold: the five-fold mean was 0.6991 against 0.7028 on the test rows"
+        },
+        {
+          "id": "b",
+          "text": "A ZIP code never seen in training is encoded as the overall rate and still gets an answer"
+        },
+        {
+          "id": "c",
+          "text": "The random_state argument of TargetEncoder is the recommended way to control the folds in scikit-learn 1.10"
+        },
+        {
+          "id": "d",
+          "text": "Saving and loading the pipeline gave the same probabilities on all 3,000 test rows"
+        }
+      ],
+      "answer": [
+        "a",
+        "b",
+        "d"
+      ],
+      "explanation": "The first, second and fourth are in the output of Section 8. (c) is wrong: random_state and shuffle are deprecated, and the warning says to pass a cross-validation generator as the cv argument, which the lesson does with KFold(5, shuffle=True, random_state=0)."
+    },
+    {
+      "id": "q17",
+      "type": "single",
+      "text": "The test AUC of a target-encoded ZIP code was 0.6901 at m = 0, 0.7027 at m = 10 and 0.6393 at m = 10,000. What is the right way to choose m?",
+      "options": [
+        {
+          "id": "a",
+          "text": "By cross-validation inside the pipeline, for example a grid over prep__zip__smooth"
+        },
+        {
+          "id": "b",
+          "text": "Always m = 10, because that was best here"
+        },
+        {
+          "id": "c",
+          "text": "Always m = 0, to keep the raw means"
+        },
+        {
+          "id": "d",
+          "text": "Pick the m with the highest training AUC"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "m is a setting like any other, and the best value depends on the table (the curve is flat between 3 and 10 here). (b) is one table's value, not a rule. (c) m = 0 gave 0.6901, below m = 10, because rare ZIP codes become noise. (d) the training AUC rewards the setting that memorises the most, and the training rows are encoded from other folds in any case."
+    }
+  ]
+}
