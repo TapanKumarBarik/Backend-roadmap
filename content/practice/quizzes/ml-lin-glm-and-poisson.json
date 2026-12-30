@@ -1,0 +1,480 @@
+{
+  "title": "GLMs and Poisson Regression",
+  "topic": "ml",
+  "difficulty": "intermediate",
+  "module": "ml/03-linear-models-and-svm/05-generalized-linear-models-and-poisson-regression/README.md",
+  "description": "The three parts of a generalized linear model, a two-group Poisson fit by hand, why least squares is a poor fit for counts (measured), IRLS against statsmodels and scikit-learn, exposure and offsets, reading rate ratios, and overdispersion.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Which three parts make up a generalized linear model?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A loss function, an optimiser and a regulariser"
+        },
+        {
+          "id": "b",
+          "text": "A distribution for the target, a linear predictor and a link function"
+        },
+        {
+          "id": "c",
+          "text": "A feature map, a kernel and a margin"
+        },
+        {
+          "id": "d",
+          "text": "A training set, a validation set and a test set"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "A GLM says the target follows a distribution (Normal, Bernoulli, Poisson, ...) whose expected value is tied to a weighted sum of the columns (the linear predictor) by a link function. (a) lists parts of a fitting procedure, not of the model. (c) describes a support vector machine with a kernel. (d) lists the data splits, which every model uses."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Which row correctly describes logistic regression as a GLM?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Normal distribution with an identity link"
+        },
+        {
+          "id": "b",
+          "text": "Poisson distribution with a log link"
+        },
+        {
+          "id": "c",
+          "text": "Bernoulli distribution with a logit link, whose inverse is the sigmoid"
+        },
+        {
+          "id": "d",
+          "text": "Poisson distribution with a logit link"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The target is 0 or 1 (Bernoulli) and the link is the logit, so the expected value, a probability, is the sigmoid of the linear predictor. (a) is linear regression. (b) is Poisson regression for counts. (d) mixes a count distribution with a link that squeezes the value into 0 to 1, which would make no sense for counts."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "A group with x = 0 has counts 2, 3, 1, 2 and a group with x = 1 has counts 6, 4, 5, 5. In a Poisson model with expected count exp(b0 + b1 x), what is b1?",
+      "options": [
+        {
+          "id": "a",
+          "text": "3.0, the difference of the means"
+        },
+        {
+          "id": "b",
+          "text": "2.5, the ratio of the means"
+        },
+        {
+          "id": "c",
+          "text": "0.916, the natural logarithm of 2.5"
+        },
+        {
+          "id": "d",
+          "text": "1.609, the natural logarithm of 5"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "For two groups the best coefficients are the logarithms of the group mean and of the ratio of the means: b0 = ln 2 = 0.693 and b1 = ln(5/2) = 0.916. (a) is the difference of the means, which a log link does not use. (b) is exp(b1), the multiplier, not b1. (d) is b0 + b1, the linear predictor for group B."
+    },
+    {
+      "id": "q4",
+      "type": "truefalse",
+      "text": "In the two-group example, b1 = 0.9163 means that group B is expected to have 0.9163 more events than group A.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "false"
+      ],
+      "explanation": "With a log link a coefficient acts on the logarithm of the expected count, so exp(0.9163) = 2.5 is the multiplier: group B is expected to have 2.5 times the count of group A (5 against 2), which is 3 more events, not 0.9163 more."
+    },
+    {
+      "id": "q5",
+      "type": "multiple",
+      "text": "Which are good reasons to use the log link for a count?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The expected count exp(eta) can never be negative"
+        },
+        {
+          "id": "b",
+          "text": "Each unit of a column multiplies the expected count by the same ratio"
+        },
+        {
+          "id": "c",
+          "text": "It makes the variance of the counts constant"
+        },
+        {
+          "id": "d",
+          "text": "It gives a closed-form formula for the coefficients, as least squares has"
+        }
+      ],
+      "answer": [
+        "a",
+        "b"
+      ],
+      "explanation": "The exponential is positive for every linear predictor, and exp(b0 + b1 x) = exp(b0) times exp(b1) to the power x, so effects multiply. (c) is false: a Poisson variance equals the mean and grows with it, which the lesson measured (9.72 to 52.67 across groups). (d) is false: the coefficients are found by iteration (IRLS), as in logistic regression."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Fitting executions in 17 US states with ordinary least squares on six columns gave a smallest prediction of -5.82, and 3 of 17 predictions were below zero. What does the Poisson model with the same columns give?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The same negative predictions, since both use the same columns"
+        },
+        {
+          "id": "b",
+          "text": "No negative predictions: the smallest was 0.53"
+        },
+        {
+          "id": "c",
+          "text": "Predictions that are all exactly equal to the mean"
+        },
+        {
+          "id": "d",
+          "text": "Only whole numbers"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The log link makes every expected count positive, whatever the columns are. (a) the columns are the same but the link is not. (c) the predictions differ by state (from 0.53 to 34.70). (d) an expected count is a mean, not a count, so it need not be a whole number (0.742, 1.268, ...)."
+    },
+    {
+      "id": "q7",
+      "type": "truefalse",
+      "text": "On the 20,190 people of the doctor-visit data, ordinary least squares predicted negative numbers of visits for some people.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "false"
+      ],
+      "explanation": "The smallest OLS prediction there was 0.11, so none was negative. Negative predictions appeared on the 17-state data, where counts are small and rows few. The doctor-visit data still show reasons to prefer a count model (spread that grows with the level, coefficients that are ratios), but a negative prediction is not one of them."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "In ten groups of people ordered by predicted doctor visits, the variance of the observed visits was 5 to 9 times the mean in every group. What does this show?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Overdispersion: the Poisson assumption that variance equals mean fails, so Poisson standard errors are too small"
+        },
+        {
+          "id": "b",
+          "text": "That ordinary least squares is the right model after all"
+        },
+        {
+          "id": "c",
+          "text": "That the log link is wrong, since the variance should not depend on the mean"
+        },
+        {
+          "id": "d",
+          "text": "That the data contain an error, because variance cannot exceed the mean"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "A Poisson variable has variance equal to its mean, so a ratio of 5 to 9 is overdispersion; the lesson measured Pearson chi-squared per degree of freedom at 6.319. (b) OLS also assumes constant variance, but the variance here rises with the mean (9.72 to 52.67). (c) is the opposite: a variance that follows the mean is what the model expects. (d) real counts can easily have more spread than a Poisson."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "In one round of IRLS for Poisson regression with a log link, what weight does row i get in the weighted least-squares step?",
+      "options": [
+        {
+          "id": "a",
+          "text": "1, the same for every row"
+        },
+        {
+          "id": "b",
+          "text": "The observed count y_i"
+        },
+        {
+          "id": "c",
+          "text": "The current expected count mu_i"
+        },
+        {
+          "id": "d",
+          "text": "1 divided by the number of rows"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The weight is mu_i, the current expected count, because a count with a larger mean has a smaller relative error and so carries more information. (a) would be ordinary least squares on the working response. (b) would give zero weight to rows with a count of 0. (d) is a constant, the same as (a) up to scale."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "A Poisson variable has mean 3. What is the probability that it equals 0?",
+      "options": [
+        {
+          "id": "a",
+          "text": "0.0498"
+        },
+        {
+          "id": "b",
+          "text": "0.3333"
+        },
+        {
+          "id": "c",
+          "text": "0.0000"
+        },
+        {
+          "id": "d",
+          "text": "0.2240"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "P(0) = exp(-3) = 0.0498. (b) is 1/3, confusing the mean with a probability. (c) is wrong because a Poisson variable can be 0 whatever its mean. (d) is P(2) = exp(-3) x 9/2 = 0.2240, the probability of 2."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "A Poisson regression has a coefficient of 0.25 for a column. By what factor do four extra units of that column change the expected count?",
+      "options": [
+        {
+          "id": "a",
+          "text": "1.284"
+        },
+        {
+          "id": "b",
+          "text": "1.0"
+        },
+        {
+          "id": "c",
+          "text": "2.718"
+        },
+        {
+          "id": "d",
+          "text": "5.136, which is 4 x 1.284"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "One unit multiplies the expected count by exp(0.25) = 1.284, and four units by exp(4 x 0.25) = exp(1) = 2.718, which is 1.284 to the power 4. (a) is one unit. (b) is a coefficient of 0. (d) adds the effects, but with a log link effects multiply."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "A colleague's statsmodels GLM and scikit-learn's PoissonRegressor() give different coefficients on the same data. What is the most likely cause?",
+      "options": [
+        {
+          "id": "a",
+          "text": "scikit-learn does not support Poisson regression"
+        },
+        {
+          "id": "b",
+          "text": "PoissonRegressor applies an L2 penalty by default (alpha=1.0), so the plain GLM needs alpha=0"
+        },
+        {
+          "id": "c",
+          "text": "statsmodels uses a different distribution"
+        },
+        {
+          "id": "d",
+          "text": "The data were shuffled"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "With alpha=0 the two agreed to 1e-7 in the lesson; with the default alpha=1.0 the largest difference was 0.1992 (the coefficient of hlthp was 0.019 instead of 0.218). (a) is false, it has the class. (c) both use the Poisson. (d) row order does not change a maximum-likelihood fit."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "In the simulated policies, group 1 had a true claim rate 1.8 times group 0 but was observed for half as long. The Poisson fit that ignored exposure reported a rate ratio of 0.860. What fixes it?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Dropping group 1"
+        },
+        {
+          "id": "b",
+          "text": "Adding the log of the exposure as an offset, which gave a ratio of 1.722"
+        },
+        {
+          "id": "c",
+          "text": "Taking the log of the counts and using least squares"
+        },
+        {
+          "id": "d",
+          "text": "Increasing the number of policies"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The expected count is rate times exposure, so ln(mu) = ln(exposure) + x'b, with the first term entered with a coefficient fixed at 1. (a) throws away the comparison. (c) cannot take the log of zero counts. (d) more rows would estimate the wrong ratio more precisely, because the exposure still differs between groups."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "scikit-learn's PoissonRegressor has no offset argument. How did the lesson get the same coefficients as an offset fit?",
+      "options": [
+        {
+          "id": "a",
+          "text": "By using alpha=0 and the raw counts"
+        },
+        {
+          "id": "b",
+          "text": "By fitting the rate y / exposure with sample_weight=exposure, which matched the offset fit to 7e-10"
+        },
+        {
+          "id": "c",
+          "text": "By multiplying the columns by the exposure"
+        },
+        {
+          "id": "d",
+          "text": "It cannot be done"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "For a Poisson model with a log link, fitting the rate with a weight equal to the exposure is the same fit as the offset model, and the lesson checked the equality numerically. (a) ignores exposure, giving the naive 0.860. (c) changes the columns, not the model. (d) is contradicted by the check."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "On held-out people, the mean Poisson deviance was 4.4743 for the training mean, 4.1248 for OLS and 4.1092 for Poisson regression. What is a fair reading?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Poisson regression is far better than OLS"
+        },
+        {
+          "id": "b",
+          "text": "Both beat the training mean; Poisson is slightly ahead of OLS on this data, which has large counts and no negative OLS predictions"
+        },
+        {
+          "id": "c",
+          "text": "OLS is better, since it is simpler"
+        },
+        {
+          "id": "d",
+          "text": "The numbers say nothing, since deviance cannot compare models"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The gap between the two models (0.016) is small beside their gap to the baseline (0.35), and the mean absolute error even favours OLS slightly (2.5832 against 2.5849). The reasons to use the GLM here are the ratios, the positivity and the interval machinery. (a) overstates it. (c) ignores the deviance gap. (d) deviance is the natural score for a count model."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Pearson chi-squared per degree of freedom is 6.319 for a Poisson fit. By what factor are the Poisson standard errors too small, and what happened to the standard error of the disea coefficient when rescaled?",
+      "options": [
+        {
+          "id": "a",
+          "text": "About 6.3 times; it went from 0.0006 to 0.0038"
+        },
+        {
+          "id": "b",
+          "text": "About 2.5 times (the square root); it went from 0.0006 to 0.0014"
+        },
+        {
+          "id": "c",
+          "text": "They are exactly right, since 6.3 is close to 1"
+        },
+        {
+          "id": "d",
+          "text": "About 40 times; the coefficient became zero"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "A variance that is 6.3 times too big makes standard errors the square root, 2.514 times too big, and the scaled standard error for disea was 0.0014 (a ratio of 2.51). (a) forgets the square root. (c) a dispersion of 1 is the Poisson value, 6.3 is far above it. (d) invents a figure."
+    },
+    {
+      "id": "q17",
+      "type": "single",
+      "text": "Advanced: for a Poisson regression with the log link, why does one Newton step equal one IRLS step (a difference of 4e-14 in the lesson)?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Because Newton's method always equals IRLS"
+        },
+        {
+          "id": "b",
+          "text": "Because the log is the canonical link of the Poisson, so the Hessian is minus X'WX with W = diag(mu), which does not involve y"
+        },
+        {
+          "id": "c",
+          "text": "Because the data have no noise"
+        },
+        {
+          "id": "d",
+          "text": "Because both ignore the weights"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "With the canonical link the second derivative of the log-likelihood is -X'WX for every y, so Newton's step is the weighted least-squares solution of IRLS. For a link that is not canonical IRLS uses the expected Hessian and the two differ. (a) is false in general. (c) the data are noisy. (d) both use the weights mu."
+    },
+    {
+      "id": "q18",
+      "type": "single",
+      "text": "Advanced: the six points had 25 observed counts and 25.0000 expected counts under the fitted model, and the doctor visits had 57,752 of each. Why?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A coincidence of the data sets"
+        },
+        {
+          "id": "b",
+          "text": "The score equations X'(y - mu) = 0 include the intercept column of ones, so the residuals sum to zero"
+        },
+        {
+          "id": "c",
+          "text": "Because the deviance is zero"
+        },
+        {
+          "id": "d",
+          "text": "Because the model is Normal"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "At the maximum the gradient is zero, and the equation for the column of ones reads sum(y - mu) = 0. It holds for every data set with an intercept. (a) it is not a coincidence. (c) the deviance was 0.1988 and 84,569.714, not zero. (d) the model is Poisson."
+    }
+  ]
+}
