@@ -1,5 +1,46 @@
 # Module 00: Time Series Anatomy — Trend, Seasonality, and Stationarity
 
+## What You Will Learn
+
+- Find a repeating pattern in a short time series.
+- Make a seasonal-naive forecast using only values available at the forecast origin.
+- Explain what a trend or a changing seasonal pattern would do to that baseline.
+
+## Before You Start
+
+Read [training and test splits](../../01-ml-foundations-and-evaluation/02-train-validation-test-splits-and-data-leakage/README.md). This example needs only addition and subtraction.
+
+## How to Read This Lesson
+
+| Route | Read | Time |
+| --- | --- | --- |
+| Core | In 60 Seconds and Quick Start | About 10 minutes |
+| Hands-on | The decomposition and forecasting examples | About 25 minutes |
+| Advanced | Stationarity tests and production architecture | Optional |
+
+## In 60 Seconds
+
+A time series is a value observed in order, such as daily orders. A *trend* is a sustained change in level, and *seasonality* is a pattern that repeats at a known interval. Before fitting a model, try repeating the most recent seasonal cycle. Score that forecast on later observations; a sophisticated model must beat this simple baseline on the same dates.
+
+## Quick Start (Core)
+
+These six observations are constructed daily counts: `10, 12, 10, 12, 11, 13`. Suppose the last two are held out. At the forecast origin, the known values are `10, 12, 10, 12`. A two-day seasonal baseline predicts `10, 12`; the actual values are `11, 13`, so the mean absolute error is `(1 + 1) / 2 = 1` order. Never use the held-out values to choose the forecast.
+
+```python
+observed = [10, 12, 10, 12, 11, 13]
+origin, season = 4, 2
+forecast = observed[origin - season:origin]
+actual = observed[origin:origin + season]
+mae = sum(abs(a - p) for a, p in zip(actual, forecast)) / len(actual)
+print(forecast, actual, mae)
+```
+
+```output
+[10, 12] [11, 13] 1.0
+```
+
+Predict what happens if the last two actual counts rise to `15, 17`, run the code, and explain why the old seasonal pattern now misses. Later lessons show rolling-origin evaluation across many origins, rather than making a decision from one window.
+
 <!-- hero: hld -->
 **Track 07: Time-Series Forecasting · Lesson 1 of 10** · Prerequisites: [Track 02: Math for Machine Learning](../../02-math-for-machine-learning/README.md), [Track 01: ML Foundations & Evaluation](../../01-ml-foundations-and-evaluation/README.md)
 

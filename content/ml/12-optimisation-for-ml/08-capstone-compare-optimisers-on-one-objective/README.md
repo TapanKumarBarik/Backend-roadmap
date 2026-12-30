@@ -1,5 +1,7 @@
 # Capstone: Compare Optimisers on One Objective
 
+**Optional warm-up:** [Download the 12-optimisers starter and checker](/downloads/ml/12-optimisers.zip). Extract it, complete `starter.py`, and run `python check.py`. This small check prepares one skill for the full assignment below.
+
 ## What You Will Learn
 
 - Work out by hand, for a small valley, the factor by which gradient descent shrinks the error along each direction, and why the step size must stay below 2 divided by the largest curvature.

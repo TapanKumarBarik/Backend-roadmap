@@ -20,6 +20,8 @@ The model owner asks for a launch decision, a reproducible audit and a model car
 
 Submit a gate-by-gate report and a short model card. The audit should explain how the model arrives at scores and what evidence is available about outcomes in each slice.
 
+**Starter and checker:** [Download the 13-fairness-audit exercise](/downloads/ml/13-fairness-audit.zip). Extract it, complete `starter.py`, and run `python check.py`. The checker covers the exercise invariant; use the assignment above for the full project rubric.
+
 ## Roadmap
 
 Everything in Track 13—global explanations (PFI, PDP/ICE, ALE), local attributions (SHAP, LIME), counterfactual recourse, fairness impossibility trade-offs, bias mitigation, and Model Cards—comes together in a real-world pre-launch audit. In this capstone, you will audit a credit-scoring model end-to-end: uncovering a hidden proxy bias, quantifying group disparities, applying a targeted mitigation, and emitting a machine-verifiable Model Card verdict.

@@ -31,6 +31,8 @@ A replenishment team needs a forecast it can safely use when telemetry is late. 
 
 Submit the backtest table, interval results and one reproducible fallback test. A complex forecast can lose to the baseline and still yield a correct, useful project report.
 
+**Starter and checker:** [Download the 07-forecasting exercise](/downloads/ml/07-forecasting.zip). Extract it, complete `starter.py`, and run `python check.py`. The checker covers the exercise invariant; use the assignment above for the full project rubric.
+
 ## Roadmap
 
 Even the strongest offline ensemble fails in production if a 48-hour viral flash sale poisons its lag buffer, cold-start SKUs crash inference, or synchronous Python Pandas preprocessing blows past a 100ms P99 SLA.

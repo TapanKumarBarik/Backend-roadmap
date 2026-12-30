@@ -1,5 +1,7 @@
 # Module 09: Capstone: Credit Risk and Fraud Baseline Model
 
+**Optional warm-up:** [Download the 03-credit-threshold starter and checker](/downloads/ml/03-credit-threshold.zip). Extract it, complete `starter.py`, and run `python check.py`. This small check prepares one skill for the full assignment below.
+
 > **Prerequisites:** [Track 03, Module 04: Logistic Regression, Log-Loss, and Odds Ratios](../04-logistic-regression-and-odds-ratios/README.md), [Module 06: Handling Class Imbalance](../06-handling-class-imbalance-weights-smote-thresholds/README.md) and [Module 08: The Kernel Trick and RBF SVMs](../08-the-kernel-trick-and-rbf-svms/README.md). The harness uses the ideas of those modules and does not depend on their exact text.  
 > **Estimated Time:** 120-150 minutes with the lab and the programs  
 > **Target Audience:** Engineers who are about to build the first model for a lending, fraud or other risk decision, where errors cost different amounts and someone will one day ask why an applicant was refused.

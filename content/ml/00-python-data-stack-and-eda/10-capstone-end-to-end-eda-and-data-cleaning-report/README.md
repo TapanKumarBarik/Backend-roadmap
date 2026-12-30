@@ -1,5 +1,7 @@
 # Module 10: Capstone: End-to-End EDA Report & Clean Parquet Dataset
 
+**Optional warm-up:** [Download the 00-orders-eda starter and checker](/downloads/ml/00-orders-eda.zip). Extract it, complete `starter.py`, and run `python check.py`. This small check prepares one skill for the full assignment below.
+
 > **Prerequisites:** Modules [00](../00-jupyter-uv-and-reproducible-data-environments/README.md) to [09](../09-systematic-eda-univariate-bivariate-and-leakage-checks/README.md) of this track.  
 > **Estimated Time to Complete:** 4 to 8 hours  
 > **Target Audience:** Anyone who has worked through Track 00 and wants to prove, to a checker that cannot be argued with, that they can turn a raw export into data a model can trust

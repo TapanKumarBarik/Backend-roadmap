@@ -20,6 +20,8 @@ A team has a trained model and needs proof it can notice and recover from a bad 
 
 Submit an input fixture, a run log and a rollback checklist. Report actual service claims only for the environment you benchmarked.
 
+**Starter and checker:** [Download the 10-serving-rollback exercise](/downloads/ml/10-serving-rollback.zip). Extract it, complete `starter.py`, and run `python check.py`. The checker covers the exercise invariant; use the assignment above for the full project rubric.
+
 ## Roadmap
 
 In October 2024, an autonomous delivery fleet's perception accuracy dropped 31% after a camera firmware update ($\text{PSI} = 0.54$), yet its monitoring dashboard stayed "100% Stable" for 16 hours because an unmonitored 5,000-item telemetry queue silently swallowed 99.4% of logs via `except QueueFull: pass`.

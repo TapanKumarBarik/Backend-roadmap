@@ -26,6 +26,8 @@ An experiment owner needs a decision memo before shipping. Use the module's synt
 
 Submit a one-page memo and a table of the unchanged and mutated scenarios. Use the walkthrough below to check the calculations.
 
+**Starter and checker:** [Download the 11-experiment exercise](/downloads/ml/11-experiment.zip). Extract it, complete `starter.py`, and run `python check.py`. The checker covers the exercise invariant; use the assignment above for the full project rubric.
+
 ## Roadmap
 
 In real ML teams, you rarely receive a clean textbook array of i.i.d. numbers. You receive messy event logs with user-level clustering, pre-experiment covariates, skewed revenue tails, multiple guardrail metrics, and segment breakdowns that can contradict the aggregate headline. This capstone synthesizes all eight preceding modules into a single, repeatable **end-to-end experiment review pipeline**.

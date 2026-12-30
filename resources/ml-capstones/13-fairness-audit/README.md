@@ -1,0 +1,5 @@
+# Fairness: a gate-by-gate audit
+
+Implement `audit(rows, limits)`. Each row contains `group`, binary `label`, binary `prediction`, `score` in `[0, 1]`, and Boolean `recourse_feasible`. Use two named groups, each with positives and negatives. Return a dictionary with `tpr_gap`, `fpr_gap`, `calibration_gap`, `recourse_share`, and `verdict`. The first two gaps are absolute between-group differences. Calibration gap is the largest absolute difference between a group's mean score and its observed positive rate. Recourse share is the fraction of rejected rows with feasible recourse. `verdict` is `"go"` only when all four values satisfy their corresponding maximum or minimum in `limits`. The limits keys are `max_tpr_gap`, `max_fpr_gap`, `max_calibration_gap`, and `min_recourse_share`. Reject missing denominators rather than treating an undefined metric as a pass.
+
+Run `python check.py`. The full capstone also requires sample sizes, utility, explanations, an untouched test split and a model card.

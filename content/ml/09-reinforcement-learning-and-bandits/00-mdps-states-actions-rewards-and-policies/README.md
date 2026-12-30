@@ -1,5 +1,46 @@
 # Module 00: Markov Decision Processes: States, Actions, Rewards, and Policies
 
+## What You Will Learn
+
+- Name the state, action, reward, and policy in a two-step decision.
+- Trace a small policy and total its reward.
+- Explain why a policy needs information about what happens after each action.
+
+## Before You Start
+
+Read [problem framing](../../01-ml-foundations-and-evaluation/01-problem-framing-supervised-unsupervised-rl/README.md). The first example needs no calculus or matrix algebra.
+
+## How to Read This Lesson
+
+| Route | Read | Time |
+| --- | --- | --- |
+| Core | In 60 Seconds and Quick Start | About 10 minutes |
+| Hands-on | The transition and reward examples | About 25 minutes |
+| Advanced | Formal Markov equations and production applications | Optional |
+
+## In 60 Seconds
+
+A Markov decision process describes repeated choices. The *state* is what the agent knows now, an *action* is its choice, and a *reward* measures what happened. A *policy* chooses actions from states. The point is to compare the consequences of decisions over time, including delayed rewards, rather than score one prediction in isolation.
+
+## Quick Start (Core)
+
+Consider a constructed corridor with positions `0, 1, 2`. Starting at `0`, moving right advances one position and reaching `2` gives one point. A policy that always moves right earns zero on its first move and one on its second. It reaches the goal after two actions. The state is the current position, the action is `right`, and the total reward is `1`.
+
+```python
+position = 0
+rewards = []
+for _ in range(2):
+    position = min(position + 1, 2)
+    rewards.append(int(position == 2))
+print(position, rewards, sum(rewards))
+```
+
+```output
+2 [0, 1] 1
+```
+
+Predict what happens if the policy moves left on the first step, change the action sequence, run it, and explain the missed reward. Later sections introduce transition uncertainty and a discount for rewards received later.
+
 <!-- hero: hld -->
 **Track 09: Reinforcement Learning & Bandits · Lesson 1 of 9** · Prerequisites: Linear Algebra, Multivariable Calculus, Probability Theory (conditional expectation, Markov chains)
 

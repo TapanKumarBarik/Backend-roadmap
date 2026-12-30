@@ -1,5 +1,7 @@
 # Module 09: Capstone: Gradient Descent Optimizer from Scratch
 
+**Optional warm-up:** [Download the 02-gradient starter and checker](/downloads/ml/02-gradient.zip). Extract it, complete `starter.py`, and run `python check.py`. This small check prepares one skill for the full assignment below.
+
 > **Prerequisites:** [Track 02, Module 05: Gradient Descent: Batch, SGD, Momentum, and Adam](../05-gradient-descent-sgd-momentum-and-adam/README.md) and [Module 04: Gradients, Jacobians, Hessians, and Convexity](../04-gradients-jacobians-and-hessians/README.md). Module 08 (cross-entropy) gives the loss used here.  
 > **Estimated Time:** 120-150 minutes with the lab and the programs  
 > **Target Audience:** Engineers who have read how Adam works and now have to write one, test it, and trust it: backend engineers moving into ML, and ML engineers who reimplement an optimizer for a framework or a service.

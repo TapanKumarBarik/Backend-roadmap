@@ -22,6 +22,8 @@ A retention team wants segments it can explain and an alert queue it can review.
 
 Submit the cluster profiles, a stability table and the alert-budget decision. Your comparison should use the same held-out rows and the same synthetic anomaly definitions for both thresholds.
 
+**Starter and checker:** [Download the 06-segmentation exercise](/downloads/ml/06-segmentation.zip). Extract it, complete `starter.py`, and run `python check.py`. The checker covers the exercise invariant; use the assignment above for the full project rubric.
+
 ## Roadmap
 
 In this capstone, you combine everything from Track 06—power transforms, robust scaling, Isolation Forest outlier sieving, BIC-selected GMMs, Mahalanobis gating, and PSI drift monitoring—into a single sub-15ms enterprise segmentation and anomaly engine.

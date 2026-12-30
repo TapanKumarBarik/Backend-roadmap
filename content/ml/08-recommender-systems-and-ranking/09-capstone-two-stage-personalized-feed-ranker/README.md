@@ -22,6 +22,8 @@ Build a feed that can explain where it lost a relevant item. Use the worked exam
 
 Submit the evaluation table, the missing-candidate test and a note explaining the trade-off introduced by the serving rule.
 
+**Starter and checker:** [Download the 08-ranking exercise](/downloads/ml/08-ranking.zip). Extract it, complete `starter.py`, and run `python check.py`. The checker covers the exercise invariant; use the assignment above for the full project rubric.
+
 ## Roadmap
 
 This capstone unites every stage of Track 08 into a single, runnable feed ranker—from sublinear vector retrieval and `DLRM` feature crossing to Cholesky-accelerated `DPP` re-ranking and `CQRS` serving architecture.

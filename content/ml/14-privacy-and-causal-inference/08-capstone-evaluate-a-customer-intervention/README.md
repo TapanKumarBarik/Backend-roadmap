@@ -1,5 +1,7 @@
 # Capstone: Evaluate a Customer Intervention
 
+**Optional warm-up:** [Download the 14-causal-intervention starter and checker](/downloads/ml/14-causal-intervention.zip). Extract it, complete `starter.py`, and run `python check.py`. This small check prepares one skill for the full assignment below.
+
 ## What You Will Learn
 
 - Work out by hand, from a table of 200 accounts, why the plain difference between offered and not-offered customers gets the sign of an offer wrong, and what an adjusted estimate does instead.

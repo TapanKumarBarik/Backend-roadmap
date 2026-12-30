@@ -26,6 +26,8 @@ Build a policy evaluation report a reviewer can reconstruct from decision logs. 
 
 Submit a log sample, two reproducible comparisons and a rollout recommendation. The worked example below can be used to check your implementation.
 
+**Starter and checker:** [Download the 09-bandits exercise](/downloads/ml/09-bandits.zip). Extract it, complete `starter.py`, and run `python check.py`. The checker covers the exercise invariant; use the assignment above for the full project rubric.
+
 ## Roadmap
 
 Algorithmic brilliance fails in production if scoring threads block on locks, rewards ignore channel costs, or attribution delays starve high-value campaigns. This capstone integrates Track 09 into a sub-10ms contextual bandit routing architecture.

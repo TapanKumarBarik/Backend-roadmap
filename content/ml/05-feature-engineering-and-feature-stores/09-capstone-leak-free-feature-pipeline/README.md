@@ -23,6 +23,8 @@ The payments team needs to score a transaction using only data available when th
 
 Submit the fixture, the join, a parity test and a short explanation of the leak. Compare your work with the example implementation below once the fixture passes.
 
+**Starter and checker:** [Download the 05-feature-pipeline exercise](/downloads/ml/05-feature-pipeline.zip). Extract it, complete `starter.py`, and run `python check.py`. The checker covers the exercise invariant; use the assignment above for the full project rubric.
+
 ## Roadmap
 
 In this capstone, all ten lessons converge into one end-to-end, leak-free fraud detection pipeline—from asynchronous CDC streams and Parquet offline lakes to Redis online caches and sub-15ms FastAPI scoring.

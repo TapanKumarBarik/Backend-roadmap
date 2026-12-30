@@ -1,5 +1,7 @@
 # Module 10: Capstone: End-to-End Customer Churn Prediction with XGBoost and SHAP
 
+**Optional warm-up:** [Download the 04-tree-split starter and checker](/downloads/ml/04-tree-split.zip). Extract it, complete `starter.py`, and run `python check.py`. This small check prepares one skill for the full assignment below.
+
 <!-- hero: hld -->
 **Track 04: Decision Trees & Gradient Boosting · Lesson 11 of 11**
 

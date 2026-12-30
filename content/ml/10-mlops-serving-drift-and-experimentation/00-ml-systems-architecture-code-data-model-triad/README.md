@@ -1,5 +1,49 @@
 # ML Systems Architecture: The Code, Data, and Model Triad
 
+## What You Will Learn
+
+- Identify the code, data, and model versions behind one prediction.
+- Reproduce a known score from a fixed input.
+- Explain why a change in an input field can break a service even when the model file is unchanged.
+
+## Before You Start
+
+Build the [baseline pipeline](../../01-ml-foundations-and-evaluation/07-capstone-end-to-end-baseline-pipeline/README.md), or use the small scorer below as your model.
+
+## How to Read This Lesson
+
+| Route | Read | Time |
+| --- | --- | --- |
+| Core | In 60 Seconds and Quick Start | About 10 minutes |
+| Hands-on | Model packaging and serving examples | About 25 minutes |
+| Advanced | System topology, deployment, and operational trade-offs | Optional |
+
+## In 60 Seconds
+
+An ML prediction depends on three versioned things: the program that prepares inputs, the data shape and meaning it expects, and the model that scores them. A model can pass a notebook test and fail in a service if the incoming fields change or preprocessing differs. Keep a known input and expected score as a release check, then log the versions used for each result.
+
+## Quick Start (Core)
+
+This constructed scorer multiplies `days_inactive` by two. For the known input `3`, version `v1` returns `6`. If a caller changes the field name to `idle_days`, the scorer raises a missing-field error, even though its weights and code have not changed. In a real release, the input contract should reject that request clearly and record the failed version.
+
+```python
+def score(row):
+    return 2 * row["days_inactive"]
+
+print(score({"days_inactive": 3}))
+try:
+    score({"idle_days": 3})
+except KeyError:
+    print("missing required field")
+```
+
+```output
+6
+missing required field
+```
+
+Predict the result for `days_inactive = 5`, run it, then explain why changing the model version and changing the input contract must be tracked separately. The later serving and deployment lessons turn this release check into a rollback drill.
+
 <!-- hero: hld -->
 **Track 10: MLOps, Serving, Drift & Experimentation · Lesson 1 of 10** · Prerequisites: a trained model to serve, as built in [Track 01, Module 07: Capstone End-to-End Baseline Pipeline](../../01-ml-foundations-and-evaluation/07-capstone-end-to-end-baseline-pipeline/README.md) and [Track 04, Module 10: Capstone Churn Prediction with XGBoost and SHAP](../../04-decision-trees-and-gradient-boosting/10-capstone-churn-prediction-with-xgboost-and-shap/README.md), and leak-free features as in [Track 05, Module 09](../../05-feature-engineering-and-feature-stores/09-capstone-leak-free-feature-pipeline/README.md). Reinforcement learning (Track 09) is not required
 

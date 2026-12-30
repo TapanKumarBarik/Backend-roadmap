@@ -1,21 +1,63 @@
 # Module 00: K-Means Clustering, K-Means++ Initialization, and the Elbow Method
 
+## What You Will Learn
+
+- Assign four points to their nearest centroids and update each centroid by hand.
+- Explain why changing feature scale can change the clusters.
+- Compare two choices of cluster count using both fit and usefulness.
+
+## Before You Start
+
+Read [distance and vector norms](../../02-math-for-machine-learning/01-norms-dot-products-and-cosine-similarity/README.md). You can use this first example before studying optimization proofs.
+
+## How to Read This Lesson
+
+| Route | Read | Time |
+| --- | --- | --- |
+| Core | In 60 Seconds and Quick Start | About 10 minutes |
+| Hands-on | The implementation and the clustering lab | About 25 minutes |
+| Advanced | The proof, initialization bounds, and production case | Optional |
+
+## In 60 Seconds
+
+K-means puts each point in the group with the nearest center, then moves every center to the average of its group. Repeat until the assignments stop changing. It is useful for a first look at unlabeled data, but the groups are only useful if they remain stable and someone can explain them. Its fit number, *inertia*, is the sum of squared distances from points to their centers.
+
+## Quick Start (Core)
+
+Suppose four customers have purchase counts `1, 2, 9, 10`. Choose two starting centers, `1` and `10`. Which center gets each customer? The two low counts go to the first center and the two high counts to the second. Their updated centers are `(1 + 2) / 2 = 1.5` and `(9 + 10) / 2 = 9.5`. Inertia is `0.5² + 0.5² + 0.5² + 0.5² = 1` purchase-count squared. This is a constructed example, not measured customer data.
+
+```python
+points = [1, 2, 9, 10]
+centers = [1, 10]
+groups = [[x for x in points if abs(x - centers[0]) <= abs(x - centers[1])],
+          [x for x in points if abs(x - centers[0]) > abs(x - centers[1])]]
+updated = [sum(group) / len(group) for group in groups]
+inertia = sum((x - center) ** 2 for group, center in zip(groups, updated) for x in group)
+print(groups, updated, inertia)
+```
+
+```output
+[[1, 2], [9, 10]] [1.5, 9.5] 1.0
+```
+
+Predict what happens if you change `10` to `100`, run the code, and explain the change in the centers and inertia. Try three centers next. Inertia can always fall when you add centers, so use the later validation section to decide whether the extra segment helps.
+
 <!-- hero: hld -->
 **Track 06: Unsupervised Learning & Anomaly Detection · Lesson 1 of 10** · Prerequisites: Vector Norms & Dot Products (`ml/02-math-for-machine-learning/01`), Problem Framing (`ml/01-ml-foundations-and-evaluation/01`)
 
 > [!sixty]
 > 1. **K-Means minimizes Within-Cluster Sum of Squares (WCSS / Inertia).** Finding the global minimum is NP-hard, so Lloyd's algorithm alternates assignment and centroid updates to converge monotonically to a local minimum.
-> 2. **Feature scaling is non-negotiable before Euclidean clustering.** Unscaled high-variance columns (e.g., impressions in $10^8$ vs. CPC in $10^0$) dominate squared Euclidean distances and reduce multi-dimensional clustering to a 1D sort.
-> 3. **K-Means++ beats random seeding with an $\mathcal{O}(\log K)$ guarantee.** Sampling each subsequent centroid proportional to $D(x)^2$ spreads initial centers across modes and prevents centroid starvation.
+> 2. **Feature scale changes Euclidean clustering.** An unscaled high-range column can dominate squared distances. Choose scaling from the meaning of the features, then inspect whether segments remain useful.
+> 3. **K-Means++ improves the starting point in expectation.** Its randomized $D(x)^2$ seeding has an expected $\mathcal{O}(\log K)$ approximation bound; an individual run is not guaranteed to beat every random seed.
 > 4. **Inertia monotonically decreases as $K \to N$.** Automated knee detection (perpendicular distance to the normalized secant chord) must be cross-validated with Silhouette and Davies-Bouldin scores rather than eyeballing an elbow.
-> 5. **Mini-Batch K-Means scales to web-scale streams in $\mathcal{O}(bd + Kd)$ RAM.** Online convex centroid updates with Robbins-Monro step sizes $\eta_k = 1/v_k$ converge asymptotically without holding the full dataset in memory.
+> 5. **Mini-Batch K-Means trades some clustering quality for cheaper updates.** It processes small batches instead of recomputing all assignments each step. Compare its inertia and segment stability with the full-batch baseline on your data.
 
 > **Prerequisites:** [Track 02: Math for Machine Learning - Vector Norms, Matrix Operations & Gradients](../../02-math-for-machine-learning/01-norms-dot-products-and-cosine-similarity/README.md), [Track 01: Problem Framing & Unsupervised Baselines](../../01-ml-foundations-and-evaluation/01-problem-framing-supervised-unsupervised-rl/README.md), and [Track 06 Overview](../README.md).  
 > **Estimated Reading Time:** 45 minutes  
 > **Target Audience:** Principal ML Engineers, Quantitative Researchers, Data Platform Architects, and Senior Applied Scientists designing large-scale vector quantization, customer segmentation, and unsupervised feature learning systems.
 
 > [!TIP]
-> **The Fundamental Tenet of K-Means:** K-Means partitions continuous vector spaces into $K$ convex Voronoi polyhedra by minimizing the Within-Cluster Sum of Squares (WCSS / Inertia). Because the combinatorial search space is NP-hard even in the two-dimensional plane, production systems rely on iterative alternating minimization (Lloyd's Algorithm) coupled with probabilistic distance-squared seeding (K-Means++) to guarantee monotonic convergence to competitive local minima.
+> **The basic method:** K-means assigns points to the nearest of $K$ centers and moves each center to its group's mean. Lloyd's alternating updates do not increase inertia, but the result depends on initialization. K-means++ provides a useful randomized initialization; compare several runs before relying on one partition.
 
 ## Roadmap
 
@@ -1089,9 +1131,9 @@ WCSS decreases monotonically with $K$ and reaches $0$ when $K = N$ (every point 
 </details>
 
 <details>
-<summary><strong>4. How does Mini-Batch K-Means guarantee convergence while processing only $b \ll N$ samples per step?</strong></summary>
+<summary><strong>4. What does Mini-Batch K-Means trade away when it processes only $b \ll N$ samples per step?</strong></summary>
 
-It maintains a per-cluster visit counter $v_k$ and uses a diminishing step size $\eta_k = 1/v_k$ in $\mu_k \leftarrow (1 - \eta_k)\mu_k + \eta_k x$, which satisfies the Robbins-Monro stochastic approximation conditions ($\sum \eta_k = \infty$ and $\sum \eta_k^2 < \infty$).
+It updates centers using a sample of points instead of a full assignment pass. This reduces work per update, but the fitted centers and inertia can differ from full-batch k-means. Check quality and stability on the same evaluation data; a fast update is not a guarantee of a useful partition.
 </details>
 
 <details>
@@ -1103,15 +1145,24 @@ Its Voronoi boundaries are linear hyperplanes (enforcing convex cells) and its W
 <details>
 <summary><strong>6. What is the "distance concentration" failure mode in high-dimensional K-Means, and how do you mitigate it?</strong></summary>
 
-As $d \to \infty$, the relative gap between nearest and farthest neighbors shrinks toward $0$, flattening WCSS and pulling centroids toward the origin. Mitigate it with dimensionality reduction (PCA/UMAP) or Spherical K-Means (cosine distance on L2-normalized vectors).
+For many high-dimensional data distributions, distances become less discriminating, so nearest-center assignments can be unstable. Check the actual distance distribution and cluster stability before reducing dimensions or switching the similarity measure. The behavior is data-dependent.
 </details>
 
 ## Summary
 
 - **WCSS & Lloyd's convergence:** K-Means partitions data into convex Voronoi cells by alternating nearest-centroid assignment and mean updates, guaranteeing monotonic WCSS decrease to a local minimum.
-- **Scaling & K-Means++:** Always standardize (or log-transform) features before computing Euclidean distances, and use $D(x)^2$ K-Means++ seeding to achieve the $\mathcal{O}(\log K)$ expected approximation bound.
-- **Choosing $K$ & scaling up:** Automate elbow selection with normalized secant-chord knee detection cross-checked by Silhouette and Davies-Bouldin, and use Mini-Batch K-Means ($\eta_k = 1/v_k$) for streaming scale.
-- **What comes next:** When clusters are non-convex or you want a full multi-scale merge tree without fixing $K$ upfront, move to [Module 01: Hierarchical Clustering & Dendrograms](../01-hierarchical-clustering-and-dendrograms/README.md).
+- **Scaling & K-Means++:** Choose feature scales that match the question, and compare seeds. The $D(x)^2$ initialization has an expected approximation bound; it is not a guarantee for every single run.
+- **Choosing $K$ & scaling up:** Compare fit, cluster stability and interpretability across plausible values of $K$. Mini-batches can reduce work per update; measure the quality difference against full-batch k-means.
+
+## Further Reading and Sources
+
+- [scikit-learn clustering guide](https://scikit-learn.org/stable/modules/clustering.html) explains inertia, k-means assumptions, initialization and mini-batch trade-offs.
+- [Arthur and Vassilvitskii, *k-means++: The Advantages of Careful Seeding*](https://research.google/pubs/k-means-the-advantages-of-careful-seeding/) gives the randomized seeding result.
+- [scikit-learn KMeans reference](https://scikit-learn.org/stable/modules/generated/sklearn.cluster.KMeans.html) documents implementation parameters and stopping behavior.
+
+## Next
+
+When clusters are non-convex or you want a multi-scale merge tree without fixing $K$ upfront, move to [Module 01: Hierarchical Clustering & Dendrograms](../01-hierarchical-clustering-and-dendrograms/README.md).
 
 ---
 

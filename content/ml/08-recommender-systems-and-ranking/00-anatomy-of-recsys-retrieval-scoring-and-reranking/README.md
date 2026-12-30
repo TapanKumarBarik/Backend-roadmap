@@ -1,5 +1,46 @@
 # Anatomy of Modern Recommender Systems: Retrieval, Scoring, and Re-Ranking
 
+## What You Will Learn
+
+- Distinguish candidate retrieval, scoring, and final re-ranking.
+- Calculate candidate recall on a four-item catalogue.
+- Explain why a ranking model cannot recover a relevant item that retrieval missed.
+
+## Before You Start
+
+Read [classification metrics](../../01-ml-foundations-and-evaluation/05-evaluation-metrics-regression-and-classification/README.md) for the idea of a denominator. Dot products become useful later, in the embedding lessons.
+
+## How to Read This Lesson
+
+| Route | Read | Time |
+| --- | --- | --- |
+| Core | In 60 Seconds and Quick Start | About 10 minutes |
+| Hands-on | The retrieval, scoring, and ranking examples | About 25 minutes |
+| Advanced | Large-scale architecture and latency budgets | Optional |
+
+## In 60 Seconds
+
+A recommender first retrieves a small set of possible items from a catalogue, scores those items for a user, and then applies final ordering rules. These are separate jobs with separate checks. Start by measuring whether retrieval found the items the user later liked. If a relevant item never becomes a candidate, a perfect ranking model cannot show it.
+
+## Quick Start (Core)
+
+In a constructed four-item catalogue `A, B, C, D`, suppose `A` and `C` are relevant. Retrieval returns `A, B, D`. Candidate recall is `1 / 2`: it found `A` but missed `C`. Ranking `B, A, D` cannot restore `C`. If the final slate has two slots, it shows one relevant item. The example measures relevance on this tiny held-out set, not a live click-through rate.
+
+```python
+relevant = {"A", "C"}
+retrieved = ["A", "B", "D"]
+ranked = ["B", "A", "D"]
+recall = len(relevant.intersection(retrieved)) / len(relevant)
+hits_at_two = len(relevant.intersection(ranked[:2]))
+print(recall, hits_at_two)
+```
+
+```output
+0.5 1
+```
+
+Predict what changes if retrieval includes `C` but the final slate does not, run the code, and explain why candidate recall and shown-item quality need separate measurements. The [ranking metrics lesson](../08-offline-metrics-ndcg-map-mrr-and-online-evals/README.md) adds position-sensitive scores.
+
 <!-- hero: hld -->
 **Track 08: Recommender Systems & Ranking · Lesson 1 of 10** · Prerequisites: Linear algebra (dot products, matrix norms), probability & log-loss, basic Python & NumPy
 

@@ -1,5 +1,7 @@
 # Module 07: Capstone: End-to-End Baseline ML Pipeline
 
+**Optional warm-up:** [Download the 01-baseline starter and checker](/downloads/ml/01-baseline.zip). Extract it, complete `starter.py`, and run `python check.py`. This small check prepares one skill for the full assignment below.
+
 > **Prerequisites:** Modules [00](../00-what-is-machine-learning/README.md) to [06](../06-probability-calibration-and-error-analysis/README.md) of this track.  
 > **Estimated Time to Complete:** 6 to 10 hours for the capstone, plus about 60 minutes for the build-up, the lab and the two real-data workflows  
 > **Target Audience:** Anyone who has worked through Track 01 and wants to prove, to a checker that cannot be argued with, that they can build a baseline that is honest
