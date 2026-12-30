@@ -622,3 +622,18 @@
 #content .lec-play .nnapx__say { min-height: 5em; }
 #content .lec-play .nnapx__grid .mlfit__cell:first-child { grid-column: auto; }
 #content .lec-play .nnapx__grid { grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); }
+
+/* tree-builder lab: grow a decision tree one cut at a time */
+#content .lec-play .mltb__active { fill: color-mix(in srgb, var(--area) 12%, transparent); stroke: var(--border-strong); stroke-width: 1; }
+#content .lec-play .mltb__cuts line { stroke: var(--fg); stroke-width: 2.5; }
+#content .lec-play .mltb__trial line { stroke: var(--area); stroke-width: 3; stroke-dasharray: 7 5; }
+#content .lec-play .mltb__pt { stroke: var(--bg-raised); stroke-width: 1.5; }
+#content .lec-play .mltb__pt--0 { fill: var(--fg); }
+#content .lec-play .mltb__pt--1 { fill: var(--area); stroke: var(--fg); }
+#content .lec-play .mltb__pt--2 { fill: var(--fg-muted); }
+#content .lec-play .mltb__pt--dim { opacity: .28; }
+#content .lec-play .mltb__axis { fill: var(--fg-muted); font: 600 12px var(--mono); }
+#content .lec-play .mltb__grid .mlfit__cell:first-child { grid-column: auto; }
+#content .lec-play .mltb__tree, #content .lec-play .mltb__tree ul { margin: 4px 0 0; padding-left: 18px; font: 500 13px/1.5 var(--mono); }
+#content .lec-play .mltb__here { font-weight: 800; }
+#content .lec-play .mltb__score { margin-top: 6px; list-style: none; margin-left: -18px; color: var(--fg-muted); }

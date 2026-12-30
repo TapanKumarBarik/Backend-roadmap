@@ -184,8 +184,8 @@ export function mount(body) {
         : s('line', { x1: sx(ab.x[0]), x2: sx(ab.x[1]), y1: sy(t), y2: sy(t) }));
       const describe = (counts) => counts.map((c, i) => `${c} ${classes[i]}`).join(', ');
       cells[0].value.textContent = f4(e.giniParent);
-      cells[1].value.textContent = `${e.left.length} rows, ${f4(e.giniLeft)}`;
-      cells[2].value.textContent = `${e.right.length} rows, ${f4(e.giniRight)}`;
+      cells[1].value.textContent = `${e.left.length} ${e.left.length === 1 ? 'row' : 'rows'}, ${f4(e.giniLeft)}`;
+      cells[2].value.textContent = `${e.right.length} ${e.right.length === 1 ? 'row' : 'rows'}, ${f4(e.giniRight)}`;
       cells[3].value.textContent = f4(e.weighted);
       cells[4].value.textContent = f4(e.drop);
       status.textContent = T.trial(f2(t), describe(e.leftCounts), describe(e.rightCounts), f4(e.weighted), f4(e.drop));
@@ -201,7 +201,7 @@ export function mount(body) {
     const line = (id) => {
       const node = tree.nodes[id];
       const counts = classCounts(node.rows, classes.length);
-      const stats = `${node.rows.length} rows (${counts.map((c, i) => `${c} ${classes[i]}`).join(', ')}), Gini ${f4(gini(counts))}`;
+      const stats = `${node.rows.length} ${node.rows.length === 1 ? 'row' : 'rows'} (${counts.map((c, i) => `${c} ${classes[i]}`).join(', ')}), Gini ${f4(gini(counts))}`;
       if (!node.kids) return h('li', { class: id === active ? 'mltb__here' : '' }, T.leaf(stats, classes[majority(counts)]));
       const t = f2(node.cut.threshold);
       const name = info().features[node.cut.feature];

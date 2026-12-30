@@ -1014,5 +1014,25 @@ export const PLAY_ML = {
     depthSays: (k, f) => `The tent folded ${k} ${k === 1 ? 'time' : 'times'} has ${f.pieces} straight pieces. Stacking ${k} layers of 2 units builds it with ${f.deepUnits} units. One hidden layer has at most one bend per unit, so it needs at least ${f.shallowAtLeast} units to bend that often.`,
     widthLabel: (m, name, err) => `A network with ${m} hidden ReLU units drawn through the ${name}; the largest gap is ${err}.`,
     depthLabel: (k, pieces) => `The tent function composed ${k} times: a zigzag with ${pieces} straight pieces.`
+  },
+  tree: {
+    label: 'Grow a decision tree one cut at a time',
+    data: 'Data',
+    datasets: { customers: 'Customers (10, constructed)', iris: 'Iris (150 flowers, real)' },
+    node: 'Group to cut',
+    feature: 'Feature',
+    cut: 'Cut',
+    cutHere: 'Make this cut',
+    best: 'Show the best cut',
+    undo: 'Undo last cut',
+    reset: 'Start again',
+    cells: ['Gini before the cut', 'Left group', 'Right group', 'Weighted Gini after', 'Drop'],
+    leafLabel: (n, text) => `${n} ${n === 1 ? 'row' : 'rows'}: ${text}`,
+    noCut: (feature) => `No cut is possible here: every row has the same ${feature}.`,
+    trial: (t, left, right, weighted, drop) => `Cut at ${t}: the left group has ${left}; the right group has ${right}. Weighted Gini ${weighted}, a drop of ${drop}.`,
+    treeHeading: 'The tree so far',
+    split: (stats) => `${stats}`,
+    leaf: (stats, answer) => `leaf, answers "${answer}": ${stats}`,
+    score: (leaves, wrong, total, weighted) => `${leaves} ${leaves === 1 ? 'leaf' : 'leaves'}; ${leaves === 1 ? 'it answers' : 'they answer'} ${wrong} of ${total} rows wrongly; weighted Gini ${leaves === 1 ? 'of the leaf' : 'of the leaves'} ${weighted}.`
   }
 };

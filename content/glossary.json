@@ -1298,6 +1298,18 @@
       ]
     },
     {
+      "term": "Gini impurity",
+      "group": "ml",
+      "definition": "How mixed a group is: 1 minus the sum of the squared class shares. It is 0 when every row has the same class and 0.5 for an even mix of two classes.",
+      "formula": "G = 1 - sum(p_k^2)",
+      "lesson": "ml/04-decision-trees-and-gradient-boosting/00-decision-trees-gini-entropy-and-information-gain",
+      "related": [
+        "Decision tree",
+        "Entropy",
+        "Information gain"
+      ]
+    },
+    {
       "term": "Gradient boosting",
       "group": "ml",
       "definition": "Boosting in which each new small tree is fitted to the gradient of the loss, the direction that reduces the remaining error. XGBoost and LightGBM are fast versions.",
@@ -1326,6 +1338,16 @@
       "related": [
         "Learning rate",
         "Loss function"
+    {
+      "term": "Greedy splitting",
+      "group": "ml",
+      "definition": "Growing a tree by picking, at each node, the single best split for that node alone, and never revisiting it. It is fast, and it does not guarantee the best tree overall.",
+      "lesson": "ml/04-decision-trees-and-gradient-boosting/00-decision-trees-gini-entropy-and-information-gain",
+      "related": [
+        "Decision tree",
+        "Gini impurity"
+      ]
+    },
       ]
     },
     {
@@ -1454,6 +1476,17 @@
       "lesson": "ml/04-decision-trees-and-gradient-boosting/08-hyperparameter-tuning-grid-random-and-optuna",
       "related": [
         "Hyperparameter",
+    {
+      "term": "Information gain",
+      "group": "ml",
+      "definition": "The drop in impurity (entropy, or Gini) from a split: the parent's impurity minus the size-weighted average of the two children's. A tree takes the split with the largest drop.",
+      "lesson": "ml/04-decision-trees-and-gradient-boosting/00-decision-trees-gini-entropy-and-information-gain",
+      "related": [
+        "Entropy",
+        "Gini impurity",
+        "Decision tree"
+      ]
+    },
         "Cross-validation"
       ]
     },
@@ -1617,6 +1650,16 @@
       "term": "Large language model",
       "group": "genai",
       "definition": "A very large neural network, usually a transformer, trained to predict the next token of text, which lets it write, summarise and answer.",
+    {
+      "term": "Leaf (decision tree)",
+      "group": "ml",
+      "definition": "An end node of a decision tree, where no further question is asked. It answers with the most common class of the training rows that reached it, or their average for a number.",
+      "lesson": "ml/04-decision-trees-and-gradient-boosting/00-decision-trees-gini-entropy-and-information-gain",
+      "related": [
+        "Decision tree",
+        "Tree depth"
+      ]
+    },
       "lesson": "genai/00-genai-foundations/00-what-is-generative-ai",
       "related": [
         "Transformer",
@@ -3340,6 +3383,16 @@
       "lesson": "neural-networks/00-perceptrons-mlps-and-backpropagation/08-micrograd-building-autograd-from-scratch",
       "related": [
         "Computation graph",
+    {
+      "term": "Tree depth",
+      "group": "ml",
+      "definition": "The number of questions on the longest path from the root to a leaf. A deeper tree fits the training rows more closely and can memorise them; max_depth caps it.",
+      "lesson": "ml/04-decision-trees-and-gradient-boosting/00-decision-trees-gini-entropy-and-information-gain",
+      "related": [
+        "Decision tree",
+        "Overfitting",
+        "Hyperparameter"
+      ]
         "Autograd"
       ]
     },
