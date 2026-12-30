@@ -923,7 +923,7 @@ truth from the array: 211.3197
 The program writes the photograph table twice (in photograph order, and sorted by red), works out from the stored minimum and maximum of each row group how many groups a filter needs, and asks Polars what it read (`POLARS_VERBOSE=1` prints the line `Predicate pushdown: reading 2 / 28 row groups`).
 
 ```python
-"""Workflow 6: how many row groups does a filter let the reader skip? The photograph table of the ladder (273,280 pixels, row groups of 10,000 rows), filtered on four
+"""Workflow 5: how many row groups does a filter let the reader skip? The photograph table of the ladder (273,280 pixels, row groups of 10,000 rows), filtered on four
 columns, stored in photograph order and stored sorted by red. The count is worked out from the minimum and maximum that Parquet keeps for each row group, and checked
 against what Polars reports when it reads the file."""
 import os
@@ -1001,7 +1001,7 @@ r from 100 to 110                9,517                       27 of 28 / 27 / 28 
 The diabetes table (442 patients) has no blanks, so the program blanks 10% of the `bmi` column at random with a seeded generator (**injected**: 44 values). The same blanks are then held as `null` (a missing value) and as `NaN` (a float that is not a number), and each engine is asked to count and average.
 
 ```python
-"""Workflow 5: the same blanks, written two ways. 10% of the bmi column of the diabetes table (442 real patients) is blanked at random by a seeded generator (INJECTED:
+"""Workflow 6: the same blanks, written two ways. 10% of the bmi column of the diabetes table (442 real patients) is blanked at random by a seeded generator (INJECTED:
 the real column has no blanks). A blank can be held as null (no value) or as NaN (a float that is 'not a number'); the engines treat them differently."""
 import duckdb
 import numpy as np
