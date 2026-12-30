@@ -214,24 +214,17 @@
             ]
           },
           {
-            "label": "Statistics and optimisation",
-            "tracks": [
-              "11-probability-and-statistics-for-ml",
-              "12-optimisation-for-ml"
-            ]
-          },
-          {
-            "label": "Responsible ML",
-            "tracks": [
-              "13-explainability-and-fairness",
-              "14-privacy-and-causal-inference"
-            ]
-          },
-          {
             "label": "Classical supervised",
             "tracks": [
               "03-linear-models-and-svm",
               "04-decision-trees-and-gradient-boosting"
+            ]
+          },
+          {
+            "label": "Statistics and optimisation",
+            "tracks": [
+              "11-probability-and-statistics-for-ml",
+              "12-optimisation-for-ml"
             ]
           },
           {
@@ -241,6 +234,13 @@
               "06-unsupervised-learning-and-anomaly-detection",
               "07-time-series-forecasting",
               "08-recommender-systems-and-ranking"
+            ]
+          },
+          {
+            "label": "Responsible ML",
+            "tracks": [
+              "13-explainability-and-fairness",
+              "14-privacy-and-causal-inference"
             ]
           },
           {

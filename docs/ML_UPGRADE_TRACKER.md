@@ -8,7 +8,7 @@ Scope: every module of the ML course (`content/ml/`, 15 tracks, 142 modules: 114
 
 ## Summary
 
-Modernized: **38** of 142 (track 00: 10 of 11; track 01: 8 of 8; track 02: 10 of 10; track 03: 10 of 10; 00/00 is being rewritten by another session). Old written lessons: 76. Placeholders: 28.
+Modernized: **38** of 142 (track 00: 10 of 11; track 01: 8 of 8; track 02: 10 of 10; track 03: 10 of 10; 00/00 is being rewritten by another session). Written in a newer format by another session on 2026-12-27 (commits da62986d, 70bf3415) and not yet reviewed against the standard: track 11 lessons 05-08 and tracks 12, 13, 14 (28 lessons, no longer placeholders). Old written lessons: 76. Placeholders: 0.
 
 | Track | Scope | Lectures | Done | Order |
 |---|---|---:|---:|---|
@@ -257,10 +257,10 @@ Order: Wave 2 (05-08 are still to be written).
 | 02 | Estimation: Bias, Variance and Maximum Likelihood: Turning a Sample into a Good Guess | Old (v2) |
 | 03 | Confidence Intervals: What "95%" Does and Does Not Mean | Old (v2) |
 | 04 | Hypothesis Testing, P-Values and Power: What a Significant Result Does and Does Not Tell You | Old (v2) |
-| 05 | The Maths of A/B Tests | Placeholder |
-| 06 | Bayesian Inference: Priors and Posteriors | Placeholder |
-| 07 | The Bootstrap and Resampling | Placeholder |
-| 08 | Capstone: Analyse an Experiment End to End | Placeholder |
+| 05 | The Maths of A/B Tests | Written 2026-12-27 (unreviewed) |
+| 06 | Bayesian Inference: Priors and Posteriors | Written 2026-12-27 (unreviewed) |
+| 07 | The Bootstrap and Resampling | Written 2026-12-27 (unreviewed) |
+| 08 | Capstone: Analyse an Experiment End to End | Written 2026-12-27 (unreviewed) |
 
 ## Track 12: Optimisation for ML
 
@@ -270,14 +270,14 @@ Order: Wave 5 (all to be written).
 
 | # | Lecture | Status |
 |---|---|---|
-| 00 | Optimisation Problems and What Makes Them Hard | Placeholder |
-| 01 | Convex Sets and Convex Functions | Placeholder |
-| 02 | Gradient Descent: Convergence and Step Sizes | Placeholder |
-| 03 | Constrained Optimisation and Lagrange Multipliers | Placeholder |
-| 04 | Duality and the KKT Conditions | Placeholder |
-| 05 | Second-Order Methods: Newton and Quasi-Newton | Placeholder |
-| 06 | Stochastic Optimisation: SGD, Momentum and Adaptive Methods | Placeholder |
-| 07 | Non-Convex Landscapes in Deep Learning | Placeholder |
+| 00 | Optimisation Problems and What Makes Them Hard | Written 2026-12-27 (unreviewed) |
+| 01 | Convex Sets and Convex Functions | Written 2026-12-27 (unreviewed) |
+| 02 | Gradient Descent: Convergence and Step Sizes | Written 2026-12-27 (unreviewed) |
+| 03 | Constrained Optimisation and Lagrange Multipliers | Written 2026-12-27 (unreviewed) |
+| 04 | Duality and the KKT Conditions | Written 2026-12-27 (unreviewed) |
+| 05 | Second-Order Methods: Newton and Quasi-Newton | Written 2026-12-27 (unreviewed) |
+| 06 | Stochastic Optimisation: SGD, Momentum and Adaptive Methods | Written 2026-12-27 (unreviewed) |
+| 07 | Non-Convex Landscapes in Deep Learning | Written 2026-12-27 (unreviewed) |
 
 ## Track 13: Explainability and fairness
 
@@ -287,14 +287,14 @@ Order: Wave 5 (all to be written).
 
 | # | Lecture | Status |
 |---|---|---|
-| 00 | Why Explain a Model | Placeholder |
-| 01 | Global Explanations: Importance and Partial Dependence | Placeholder |
-| 02 | SHAP Values | Placeholder |
-| 03 | LIME and Counterfactual Explanations | Placeholder |
-| 04 | Fairness: Definitions and Trade-Offs | Placeholder |
-| 05 | Measuring and Reducing Bias | Placeholder |
-| 06 | Model Cards and Documentation | Placeholder |
-| 07 | Capstone: Audit a Model for Explainability and Fairness | Placeholder |
+| 00 | Why Explain a Model | Written 2026-12-27 (unreviewed) |
+| 01 | Global Explanations: Importance and Partial Dependence | Written 2026-12-27 (unreviewed) |
+| 02 | SHAP Values | Written 2026-12-27 (unreviewed) |
+| 03 | LIME and Counterfactual Explanations | Written 2026-12-27 (unreviewed) |
+| 04 | Fairness: Definitions and Trade-Offs | Written 2026-12-27 (unreviewed) |
+| 05 | Measuring and Reducing Bias | Written 2026-12-27 (unreviewed) |
+| 06 | Model Cards and Documentation | Written 2026-12-27 (unreviewed) |
+| 07 | Capstone: Audit a Model for Explainability and Fairness | Written 2026-12-27 (unreviewed) |
 
 ## Track 14: Privacy and causal inference
 
@@ -304,11 +304,11 @@ Order: Wave 5 (all to be written).
 
 | # | Lecture | Status |
 |---|---|---|
-| 00 | How Models Leak Data | Placeholder |
-| 01 | Differential Privacy Basics | Placeholder |
-| 02 | Training with Differential Privacy | Placeholder |
-| 03 | Federated Learning | Placeholder |
-| 04 | Correlation, Causation and Confounders | Placeholder |
-| 05 | Causal Graphs and Adjustment | Placeholder |
-| 06 | Estimating Effects from Observational Data | Placeholder |
-| 07 | Uplift Modelling and Heterogeneous Effects | Placeholder |
+| 00 | How Models Leak Data | Written 2026-12-27 (unreviewed) |
+| 01 | Differential Privacy Basics | Written 2026-12-27 (unreviewed) |
+| 02 | Training with Differential Privacy | Written 2026-12-27 (unreviewed) |
+| 03 | Federated Learning | Written 2026-12-27 (unreviewed) |
+| 04 | Correlation, Causation and Confounders | Written 2026-12-27 (unreviewed) |
+| 05 | Causal Graphs and Adjustment | Written 2026-12-27 (unreviewed) |
+| 06 | Estimating Effects from Observational Data | Written 2026-12-27 (unreviewed) |
+| 07 | Uplift Modelling and Heterogeneous Effects | Written 2026-12-27 (unreviewed) |
