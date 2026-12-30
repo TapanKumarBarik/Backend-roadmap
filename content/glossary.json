@@ -492,6 +492,16 @@
       ]
     },
     {
+      "term": "Churn",
+      "group": "ml",
+      "definition": "An account cancelling its subscription in the period being predicted. A churn model gives each account the probability that it will, and a payoff table says whom to contact.",
+      "lesson": "ml/04-decision-trees-and-gradient-boosting/10-capstone-churn-prediction-with-xgboost-and-shap",
+      "related": [
+        "Calibration",
+        "Decision threshold"
+      ]
+    },
+    {
       "term": "Class imbalance",
       "group": "data",
       "definition": "When one class is far rarer than the others, as fraud is. Accuracy then misleads, and the rare class needs weights, resampling or a tuned threshold.",
@@ -1276,6 +1286,18 @@
       ]
     },
     {
+      "term": "Gini impurity",
+      "group": "ml",
+      "definition": "How mixed a group is: 1 minus the sum of the squared class shares. It is 0 when every row has the same class and 0.5 for an even mix of two classes.",
+      "formula": "G = 1 - sum(p_k^2)",
+      "lesson": "ml/04-decision-trees-and-gradient-boosting/00-decision-trees-gini-entropy-and-information-gain",
+      "related": [
+        "Decision tree",
+        "Entropy",
+        "Information gain"
+      ]
+    },
+    {
       "term": "Gradient boosting",
       "group": "ml",
       "definition": "Boosting in which each new small tree is fitted to the gradient of the loss, the direction that reduces the remaining error. XGBoost and LightGBM are fast versions.",
@@ -1314,6 +1336,16 @@
       "related": [
         "Kernel trick",
         "RBF kernel"
+      ]
+    },
+    {
+      "term": "Greedy splitting",
+      "group": "ml",
+      "definition": "Growing a tree by picking, at each node, the single best split for that node alone, and never revisiting it. It is fast, and it does not guarantee the best tree overall.",
+      "lesson": "ml/04-decision-trees-and-gradient-boosting/00-decision-trees-gini-entropy-and-information-gain",
+      "related": [
+        "Decision tree",
+        "Gini impurity"
       ]
     },
     {
@@ -1442,6 +1474,17 @@
       "related": [
         "Standard error",
         "Law of large numbers"
+      ]
+    },
+    {
+      "term": "Information gain",
+      "group": "ml",
+      "definition": "The drop in impurity (entropy, or Gini) from a split: the parent's impurity minus the size-weighted average of the two children's. A tree takes the split with the largest drop.",
+      "lesson": "ml/04-decision-trees-and-gradient-boosting/00-decision-trees-gini-entropy-and-information-gain",
+      "related": [
+        "Entropy",
+        "Gini impurity",
+        "Decision tree"
       ]
     },
     {
@@ -1606,6 +1649,16 @@
       "definition": "Recording a query as a plan and running it only when the result is asked for, so an optimizer can reorder and trim the work first.",
       "lesson": "ml/00-python-data-stack-and-eda/07-polars-lazy-frames-and-larger-than-memory-data",
       "related": []
+    },
+    {
+      "term": "Leaf (decision tree)",
+      "group": "ml",
+      "definition": "An end node of a decision tree, where no further question is asked. It answers with the most common class of the training rows that reached it, or their average for a number.",
+      "lesson": "ml/04-decision-trees-and-gradient-boosting/00-decision-trees-gini-entropy-and-information-gain",
+      "related": [
+        "Decision tree",
+        "Tree depth"
+      ]
     },
     {
       "term": "Leakage through a window",
@@ -2323,6 +2376,16 @@
       ]
     },
     {
+      "term": "Payoff matrix",
+      "group": "eval",
+      "definition": "A table of the money gained or lost for each outcome of a decision: a contact that saves a churner, a wasted contact, a miss, a correct skip. All are measured against one baseline, such as contacting nobody.",
+      "lesson": "ml/04-decision-trees-and-gradient-boosting/10-capstone-churn-prediction-with-xgboost-and-shap",
+      "related": [
+        "Cost-based threshold",
+        "Decision threshold"
+      ]
+    },
+    {
       "term": "PCA",
       "group": "ml",
       "definition": "Principal component analysis: finds the few new directions that capture most of the variation in the data, to compress it or to plot it.",
@@ -2360,6 +2423,16 @@
       "related": [
         "p-value",
         "Bootstrap"
+      ]
+    },
+    {
+      "term": "Pickle",
+      "group": "ops",
+      "definition": "Python's format for saving an object to a file, such as a fitted scikit-learn pipeline. Loading a pickle runs code the file chooses, so load only files you trust; skops is a format without that risk.",
+      "lesson": "ml/05-feature-engineering-and-feature-stores/05-sklearn-pipelines-and-column-transformers",
+      "related": [
+        "Pipeline",
+        "Training-serving skew"
       ]
     },
     {
@@ -2405,16 +2478,6 @@
       "term": "Power iteration",
       "group": "ml",
       "definition": "Repeatedly multiply a vector by a matrix and rescale it to length 1. It converges to the eigenvector of the largest eigenvalue, at a speed set by the ratio of the first two eigenvalues.",
-    {
-      "term": "Pickle",
-      "group": "ops",
-      "definition": "Python's format for saving an object to a file, such as a fitted scikit-learn pipeline. Loading a pickle runs code the file chooses, so load only files you trust; skops is a format without that risk.",
-      "lesson": "ml/05-feature-engineering-and-feature-stores/05-sklearn-pipelines-and-column-transformers",
-      "related": [
-        "Pipeline",
-        "Training-serving skew"
-      ]
-    },
       "lesson": "ml/02-math-for-machine-learning/02-eigenvalues-eigenvectors-and-svd",
       "related": [
         "Eigenvector"
@@ -2967,6 +3030,16 @@
       ]
     },
     {
+      "term": "Sleeping dog",
+      "group": "ml",
+      "definition": "A customer who stays when left alone but cancels when contacted with an offer. A churn model cannot see this; uplift modelling, which needs a randomised experiment, can.",
+      "lesson": "ml/14-privacy-and-causal-inference/07-uplift-modelling-and-heterogeneous-effects",
+      "related": [
+        "Uplift modelling",
+        "Churn"
+      ]
+    },
+    {
       "term": "SMOTE",
       "group": "ml",
       "definition": "Synthetic Minority Over-sampling Technique: it adds rare-class examples made by interpolating between a rare example and one of its nearest rare neighbours, instead of copying rows.",
@@ -3002,6 +3075,16 @@
       "lesson": "neural-networks/00-perceptrons-mlps-and-backpropagation/04-loss-functions-mse-bce-softmax-cross-entropy",
       "related": [
         "Cross-entropy"
+      ]
+    },
+    {
+      "term": "Sparse matrix",
+      "group": "data",
+      "definition": "A matrix that stores only its non-zero cells, so a one-hot encoding of thousands of categories takes little memory. A step that needs a dense array converts it, and the memory jumps.",
+      "lesson": "ml/05-feature-engineering-and-feature-stores/05-sklearn-pipelines-and-column-transformers",
+      "related": [
+        "One-hot encoding",
+        "Cardinality"
       ]
     },
     {
@@ -3047,16 +3130,6 @@
       ]
     },
     {
-    {
-      "term": "Sparse matrix",
-      "group": "data",
-      "definition": "A matrix that stores only its non-zero cells, so a one-hot encoding of thousands of categories takes little memory. A step that needs a dense array converts it, and the memory jumps.",
-      "lesson": "ml/05-feature-engineering-and-feature-stores/05-sklearn-pipelines-and-column-transformers",
-      "related": [
-        "One-hot encoding",
-        "Cardinality"
-      ]
-    },
       "term": "Stationarity",
       "group": "ml",
       "definition": "A time series is stationary when its average and spread do not drift over time. Many forecasting methods need it, or a transformation to reach it.",
@@ -3311,6 +3384,26 @@
       ]
     },
     {
+      "term": "Tree depth",
+      "group": "ml",
+      "definition": "The number of questions on the longest path from the root to a leaf. A deeper tree fits the training rows more closely and can memorise them; max_depth caps it.",
+      "lesson": "ml/04-decision-trees-and-gradient-boosting/00-decision-trees-gini-entropy-and-information-gain",
+      "related": [
+        "Decision tree",
+        "Overfitting",
+        "Hyperparameter"
+      ]
+    },
+    {
+      "term": "TreeSHAP",
+      "group": "ml",
+      "definition": "The fast, exact way to compute SHAP values for tree ensembles. Each feature gets a contribution to one prediction, and the baseline plus all contributions equals the model's raw output (log-odds).",
+      "lesson": "ml/04-decision-trees-and-gradient-boosting/10-capstone-churn-prediction-with-xgboost-and-shap",
+      "related": [
+        "SHAP"
+      ]
+    },
+    {
       "term": "Type I error",
       "group": "stats",
       "definition": "Rejecting the null hypothesis when it is true: a false alarm. Its rate is the significance level alpha, often set at 0.05.",
@@ -3378,6 +3471,16 @@
       "related": [
         "k-means",
         "PCA"
+      ]
+    },
+    {
+      "term": "Uplift modelling",
+      "group": "ml",
+      "definition": "Estimating, for each customer, how much a treatment such as a retention offer changes the outcome, instead of the risk of the outcome. It needs data from a randomised experiment.",
+      "lesson": "ml/14-privacy-and-causal-inference/07-uplift-modelling-and-heterogeneous-effects",
+      "related": [
+        "Sleeping dog",
+        "Churn"
       ]
     },
     {
