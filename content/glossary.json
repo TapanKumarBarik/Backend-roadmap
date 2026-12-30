@@ -531,6 +531,17 @@
       ]
     },
     {
+      "term": "ColumnTransformer",
+      "group": "ml",
+      "definition": "A scikit-learn object that sends each group of columns, chosen by name, through its own steps (numbers through impute and scale, text through one-hot) and joins the results side by side.",
+      "lesson": "ml/05-feature-engineering-and-feature-stores/05-sklearn-pipelines-and-column-transformers",
+      "related": [
+        "Pipeline",
+        "One-hot encoding",
+        "Imputation"
+      ]
+    },
+    {
       "term": "Complete separation",
       "group": "stats",
       "definition": "When a feature splits the two classes with no overlap, logistic regression's likelihood has no maximum: the weight can grow forever. A prior or a penalty supplies a finite answer.",
@@ -1160,6 +1171,17 @@
       "related": [
         "Gradient check",
         "Gradient descent"
+      ]
+    },
+    {
+      "term": "Fit and transform",
+      "group": "ml",
+      "definition": "Fit learns numbers from data (a mean, a median, a list of categories) and stores them; transform applies the stored numbers and learns nothing. Fit on training rows only, then transform every later row.",
+      "lesson": "ml/05-feature-engineering-and-feature-stores/05-sklearn-pipelines-and-column-transformers",
+      "related": [
+        "Pipeline",
+        "Data leakage",
+        "Standardisation"
       ]
     },
     {
@@ -2383,6 +2405,16 @@
       "term": "Power iteration",
       "group": "ml",
       "definition": "Repeatedly multiply a vector by a matrix and rescale it to length 1. It converges to the eigenvector of the largest eigenvalue, at a speed set by the ratio of the first two eigenvalues.",
+    {
+      "term": "Pickle",
+      "group": "ops",
+      "definition": "Python's format for saving an object to a file, such as a fitted scikit-learn pipeline. Loading a pickle runs code the file chooses, so load only files you trust; skops is a format without that risk.",
+      "lesson": "ml/05-feature-engineering-and-feature-stores/05-sklearn-pipelines-and-column-transformers",
+      "related": [
+        "Pipeline",
+        "Training-serving skew"
+      ]
+    },
       "lesson": "ml/02-math-for-machine-learning/02-eigenvalues-eigenvectors-and-svd",
       "related": [
         "Eigenvector"
@@ -3015,6 +3047,16 @@
       ]
     },
     {
+    {
+      "term": "Sparse matrix",
+      "group": "data",
+      "definition": "A matrix that stores only its non-zero cells, so a one-hot encoding of thousands of categories takes little memory. A step that needs a dense array converts it, and the memory jumps.",
+      "lesson": "ml/05-feature-engineering-and-feature-stores/05-sklearn-pipelines-and-column-transformers",
+      "related": [
+        "One-hot encoding",
+        "Cardinality"
+      ]
+    },
       "term": "Stationarity",
       "group": "ml",
       "definition": "A time series is stationary when its average and spread do not drift over time. Many forecasting methods need it, or a transformation to reach it.",
