@@ -1,0 +1,448 @@
+{
+  "title": "K-Nearest Neighbours",
+  "topic": "ml",
+  "difficulty": "intermediate",
+  "module": "ml/03-linear-models-and-svm/06-k-nearest-neighbours-for-classification-and-regression/README.md",
+  "description": "Predicting from the nearest rows by hand, distances and why scaling can flip a vote, choosing k with cross-validation, weighted votes, KNN regression and its limits, the curse of dimensionality, and the cost of a query.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What does fitting a k-nearest-neighbours classifier do?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It finds a weight for every column by minimising a loss"
+        },
+        {
+          "id": "b",
+          "text": "It stores the training rows (and perhaps builds a search tree) and does its real work at prediction time"
+        },
+        {
+          "id": "c",
+          "text": "It clusters the rows into k groups"
+        },
+        {
+          "id": "d",
+          "text": "It removes the k least useful rows"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The model is the stored table plus the choice of k and the distance; each prediction compares the query with the stored rows. (a) describes linear and logistic regression, which learn weights. (c) confuses k here with the k of k-means, which groups unlabelled rows. (d) nothing is removed."
+    },
+    {
+      "id": "q2",
+      "type": "truefalse",
+      "text": "A k-nearest-neighbours model learns a weight for each column during training.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "false"
+      ],
+      "explanation": "Nothing is learned: all columns enter the distance with the weight their scale gives them, which is why scaling and choosing columns are the main levers. A logistic regression, by contrast, learns one weight per column."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What is the Euclidean distance between the customers (age 40, spend 500) and (age 31, spend 470)?",
+      "options": [
+        {
+          "id": "a",
+          "text": "39, the sum of the gaps"
+        },
+        {
+          "id": "b",
+          "text": "31.3, the square root of 81 + 900"
+        },
+        {
+          "id": "c",
+          "text": "9, the age gap"
+        },
+        {
+          "id": "d",
+          "text": "981, the sum of the squared gaps"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The distance is the square root of the sum of squared gaps: sqrt(9^2 + 30^2) = sqrt(981) = 31.3. (a) is the Manhattan distance. (c) uses one column only. (d) forgets the square root."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "In the eight-customer table the three nearest neighbours of the new customer vote no on the raw numbers and yes after standardising. What changed?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The value of k"
+        },
+        {
+          "id": "b",
+          "text": "The labels of the customers"
+        },
+        {
+          "id": "c",
+          "text": "Which customers are nearest: on raw numbers spend dominated every distance, after scaling age counts as much as spend"
+        },
+        {
+          "id": "d",
+          "text": "The new customer, who was moved"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Raw distances were 31.3, 70.0 and 131.0 to customers 4, 5 and 8, driven by gaps in spend; scaled distances were 0.408, 0.780 and 1.317 to customers 5, 4 and 3, and two of those three bought. (a) k stayed 3. (b) the labels never change. (d) the new customer was the same in both runs."
+    },
+    {
+      "id": "q5",
+      "type": "multiple",
+      "text": "Which statements about scaling for 5-nearest neighbours are supported by the lesson's measurements?",
+      "options": [
+        {
+          "id": "a",
+          "text": "On wine, standardising raised accuracy from 0.706 to 0.962"
+        },
+        {
+          "id": "b",
+          "text": "On breast cancer, standardising raised accuracy from 0.931 to 0.967"
+        },
+        {
+          "id": "c",
+          "text": "On digits, whose columns are all pixels on one scale, standardising lowered accuracy from 0.986 to 0.976"
+        },
+        {
+          "id": "d",
+          "text": "Standardising never changes the neighbours of a point"
+        }
+      ],
+      "answer": [
+        "a",
+        "b",
+        "c"
+      ],
+      "explanation": "All three measured results are in the lesson (5-fold cross-validation repeated 10 times, with the scaler inside a pipeline). (d) is false: it changed the neighbours and the vote in the eight-customer table."
+    },
+    {
+      "id": "q6",
+      "type": "truefalse",
+      "text": "A training accuracy of 1.000 at k = 1 shows that the model is good.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "false"
+      ],
+      "explanation": "A training row is its own nearest neighbour at distance 0, so it gets its own label back, whatever the model's quality. Held-out accuracy at k = 1 was 0.952 on the breast-cancer data, below the 0.967 of k = 5."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What is the right way to choose k?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The k with the highest training accuracy"
+        },
+        {
+          "id": "b",
+          "text": "The k with the highest cross-validated accuracy, preferring a smoother k within one standard error, and reporting a nested estimate if k was tuned"
+        },
+        {
+          "id": "c",
+          "text": "Always k = 1, because it is the most flexible"
+        },
+        {
+          "id": "d",
+          "text": "Always the square root of the number of rows"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Held-out scores measure generalisation, and the top of the curve is flat, so a smoother k within one standard error is a sound choice (13 in the lesson, 0.964 against the best 0.967 at k = 5). (a) picks k = 1. (c) k = 1 memorises noise. (d) is a rule of thumb the lesson did not test."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "The best cross-validated score in a table of 26 values of k is 0.967, and nested cross-validation gives 0.968 with a standard deviation of 0.019. Which is the better number to report, and why?",
+      "options": [
+        {
+          "id": "a",
+          "text": "0.967, because it is the maximum"
+        },
+        {
+          "id": "b",
+          "text": "The nested one, because the inner loop chooses k and the outer loop scores the choice on rows it never saw, while the maximum of 26 scores is slightly optimistic"
+        },
+        {
+          "id": "c",
+          "text": "Neither, because the two differ"
+        },
+        {
+          "id": "d",
+          "text": "The training accuracy, because it is the highest"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Choosing the maximum of many noisy scores adds a little luck to it, and nested cross-validation removes it. Here the two agree to 0.001, which is a good sign but does not make them the same procedure. (c) a difference of 0.001 is far below the spread of 0.019. (d) training accuracy is not held out."
+    },
+    {
+      "id": "q9",
+      "type": "truefalse",
+      "text": "Standardising the columns improves k-nearest neighbours on every data set.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "false"
+      ],
+      "explanation": "It lowered accuracy on the digits data from 0.986 to 0.976, whose 64 columns are pixels on the same scale. Whether scaling helps depends on whether the raw units reflect how much each column should count, so compare both on the same folds."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "The three nearest neighbours of a point are at distances 1, 2 and 4, with labels A, B and B. Which prediction do the plain vote and the vote weighted by 1/distance give?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A for both"
+        },
+        {
+          "id": "b",
+          "text": "B for the plain vote (2 against 1) and A for the weighted vote (1.0 against 0.75)"
+        },
+        {
+          "id": "c",
+          "text": "B for both"
+        },
+        {
+          "id": "d",
+          "text": "A for the plain vote and B for the weighted vote"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The plain vote counts one A and two Bs. The weighted vote gives A 1/1 = 1.0 and B 1/2 + 1/4 = 0.75. (a), (c) and (d) miss that weighting lets a close neighbour outvote two distant ones."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "A function sorts a list of (label, distance) pairs and takes the first k as the neighbours. It returns the label \"a\" for a query whose three nearest points are labelled \"b\", \"b\" and \"a\". What is the bug?",
+      "options": [
+        {
+          "id": "a",
+          "text": "k is too small"
+        },
+        {
+          "id": "b",
+          "text": "The pairs are ordered by label first, so the list is not ranked by distance; put the distance first"
+        },
+        {
+          "id": "c",
+          "text": "The distance is computed with the wrong formula"
+        },
+        {
+          "id": "d",
+          "text": "A vote cannot have three members"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Python compares tuples element by element, so (label, distance) pairs are ordered by label and by distance only among equal labels: all the \"a\" points come first. Sorting (distance, label) pairs fixes it. (a) k = 3 was right. (c) the distances were right, just not used for the ranking. (d) a vote of three is fine."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "A 5-nearest-neighbours model on 30 informative columns scores 0.967. After 1,000 columns of random noise are added, what happens, compared with logistic regression?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Both stay the same"
+        },
+        {
+          "id": "b",
+          "text": "KNN falls to 0.837 and logistic regression to 0.925: noise hurts the distance more"
+        },
+        {
+          "id": "c",
+          "text": "KNN rises, because there are more columns"
+        },
+        {
+          "id": "d",
+          "text": "Logistic regression falls below KNN"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Every noise column adds distance to every pair of rows alike and drowns the real columns in the distance, while logistic regression can give them a weight near zero. (a) and (c) contradict the measurement. (d) logistic regression stayed ahead at every number of noise columns tried."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "A KNN regressor trained on y = 2x with x between 0 and 10 predicts 19.02 at both x = 12 and x = 20. Why?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A bug in scikit-learn"
+        },
+        {
+          "id": "b",
+          "text": "A prediction is the mean of stored targets, so it cannot exceed the largest training target; outside the data it repeats the nearest few"
+        },
+        {
+          "id": "c",
+          "text": "k was too large"
+        },
+        {
+          "id": "d",
+          "text": "Regression with KNN needs scaled targets"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "KNN has no rule for continuing a trend; it averages the ten rightmost training targets at any x beyond the data (the largest training target is 21.85). Linear regression gave 23.74 and 39.54 against truths 24 and 40. (a) no bug: this is how the method works. (c) a smaller k would still stop at the edge. (d) scaling the targets does not change that."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "For 1,000 random points, nearest distance divided by the mean distance was 0.00 in 1 dimension and 0.94 in 1,000 dimensions. What does this mean for KNN?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Nothing: distances are unaffected by the number of columns"
+        },
+        {
+          "id": "b",
+          "text": "In many dimensions the nearest point is nearly as far as a typical point, so 'nearest' carries little information"
+        },
+        {
+          "id": "c",
+          "text": "KNN becomes faster"
+        },
+        {
+          "id": "d",
+          "text": "The data must be clustered"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "This is distance concentration: the contrast between near and far shrinks, so neighbours are less meaningful. (a) is contradicted by the measurement. (c) the cost grows, it does not shrink. (d) the points were uniform and unclustered."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "With 30,000 stored points and 1,000 queries, the k-d tree was 4.8 times faster than brute force in 3 dimensions. What happened in 40 dimensions?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It was about 43 times faster"
+        },
+        {
+          "id": "b",
+          "text": "It was about 43 times slower, with the same neighbours returned"
+        },
+        {
+          "id": "c",
+          "text": "It returned different neighbours"
+        },
+        {
+          "id": "d",
+          "text": "It was the same speed"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Brute force took 0.020 s and the k-d tree 0.882 s for the 1,000 queries; the trees returned exactly the brute-force neighbours in every case. In high dimensions the tree visits most points and pays for the walk. (a) and (d) contradict the timings. (c) trees are exact searches here, so they differ in speed only."
+    },
+    {
+      "id": "q16",
+      "type": "multiple",
+      "text": "Which statements about the cost of KNN are supported by the lesson?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Fitting is cheap, and the cost is paid at prediction time, when each query is compared with stored rows"
+        },
+        {
+          "id": "b",
+          "text": "The scikit-learn guide gives brute-force cost as O[DN] per query for N rows and D columns"
+        },
+        {
+          "id": "c",
+          "text": "Brute-force time doubled exactly when the number of rows doubled in the lesson's 40-dimensional test"
+        },
+        {
+          "id": "d",
+          "text": "A k-d tree counted 17.2 of 2,000 distances per query in 2 dimensions and 1,999.0 in 20"
+        }
+      ],
+      "answer": [
+        "a",
+        "b",
+        "d"
+      ],
+      "explanation": "(a), (b) and (d) are in the lesson. (c) is false: doubling the rows multiplied the time by 1.46, 1.55 and 1.75 at those sizes, less than 2, and the lesson did not investigate why."
+    },
+    {
+      "id": "q17",
+      "type": "single",
+      "text": "Advanced: a cube in 10 dimensions must hold 1% of uniformly spread points. What side length does it need, and what does that say?",
+      "options": [
+        {
+          "id": "a",
+          "text": "0.010, so neighbourhoods stay local"
+        },
+        {
+          "id": "b",
+          "text": "0.631, so a neighbourhood holding 1% of the data spans 63% of every column's range and is no longer local"
+        },
+        {
+          "id": "c",
+          "text": "0.100"
+        },
+        {
+          "id": "d",
+          "text": "0.955"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The side is s = 0.01^(1/10) = 0.631, because a cube of side s holds a fraction s^d of the points. (a) is the answer for 1 dimension. (c) is the answer for 2 dimensions. (d) is the answer for 100 dimensions."
+    }
+  ]
+}
