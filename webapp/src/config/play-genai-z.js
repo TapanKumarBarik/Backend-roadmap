@@ -51,5 +51,29 @@ export const PLAY_GENAI_Z = {
     recTitle: 'The lesson\'s five settings: computed here, against the recorded run',
     recHead: ['In flight', 'Waves', 'All: computed', 'All: recorded', 'Quorum 14: computed', 'Quorum 14: recorded'],
     recNote: 'The recorded run is slower than the computed schedule by timer slack and scheduling. Read the shape: the wait for all flattens at the straggler\'s 400 ms plus the time it waited to start, and the quorum column falls once the straggler is cut off. With 4 in flight the quorum column is 373 ms recorded, not 81: the straggler had already taken a slot before the others needed it.'
+  },
+  pingpong: {
+    label: 'A supervisor loop, one node run at a time',
+    unit: 'Node run',
+    toy: 'Program 3 of lesson 03, step by step, with the lesson\'s scripted workers: billing always answers "needs compliance sign-off" and compliance always answers "needs billing figures first". Nothing here is a model. The lesson ran it on real LangGraph; the steps and the counts below are the ones it printed.',
+    modeLabel: 'Which supervisor',
+    modes: { naive: 'Naive: route to whoever the last answer mentions', guarded: 'Guarded: escalate the second time the same pair appears' },
+    head: ['Run', 'Node', 'What happened'],
+    notYet: 'not run yet',
+    answered: (name, answer) => `${name} answered "${answer}"`,
+    start: (mode, limit) => (mode === 'naive'
+      ? `Nothing has run. The recursion limit is ${limit}, the lesson sets it so that the demonstration is short. Step through the node runs.`
+      : 'Nothing has run. This supervisor keeps a count of each (who is next, what was just said) pair. Step through the node runs.'),
+    step: (s) => `Node run ${s.n}: ${s.line}.`,
+    limitEnd: (limit, counts, def, ratio) => ` GraphRecursionError: the recursion limit of ${limit} was reached without hitting a stop condition. ${counts.supervisor} supervisor decisions, ${counts.billing} billing and ${counts.compliance} compliance runs, and nothing made progress. In a real system each is a model call. The default limit of the installed langgraph is ${def}, about ${ratio} times this run, and a limit is all that stops it.`,
+    escalateEnd: (n) => ` The run ended in ${n} node runs: each worker was allowed to run once more than needed to see the cycle, and then it escalated with the full trace. The guard is a few lines and deterministic; the recursion limit is the emergency brake and fires only after the whole budget is spent.`,
+    countsTitle: 'Counts so far',
+    countsHead: ['Supervisor decisions', 'Billing runs', 'Compliance runs'],
+    seenTitle: 'The guard\'s memory: how often each pair has appeared',
+    seenHead: ['Who is next, and what was just said', 'Times seen'],
+    seenEmpty: 'Nothing seen yet.',
+    seenNote: 'The program stores a short hash of the pair. Asking billing twice is fine when the input changed; the pair is what makes "changed" precise. The action on a trip is a choice: escalate to a human, return a partial result with the open question stated, or switch to a different worker.',
+    tripped: 'second time: escalate',
+    naiveNote: 'Nothing in this loop is wrong by itself: each worker is right that it needs the other. What is missing is a progress check.'
   }
 };
