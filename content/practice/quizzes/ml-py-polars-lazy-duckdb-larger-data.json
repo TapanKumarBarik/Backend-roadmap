@@ -1,0 +1,240 @@
+{
+  "title": "Polars LazyFrames and DuckDB at scale",
+  "topic": "ml",
+  "difficulty": "intermediate",
+  "module": "ml/00-python-data-stack-and-eda/07-polars-lazy-frames-and-larger-than-memory-data/README.md",
+  "description": "Lazy plans and pushdown, what Parquet row-group statistics let a reader skip, DuckDB spilling under a memory limit, defaults that differ between pandas, Polars and DuckDB, and reconciling a pipeline that can silently lose rows.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "query = pl.scan_parquet(path).filter(pl.col(\"y\") <= 30).select(pl.col(\"r\").mean()) has been written but collect() has not been called. What has been read so far?",
+      "options": [
+        { "id": "a", "text": "Nothing: the lines only describe a plan, and collect() optimizes it and runs it once" },
+        { "id": "b", "text": "The whole file, because scan_parquet loads it into memory" },
+        { "id": "c", "text": "Only the column y, because the filter is applied first" },
+        { "id": "d", "text": "The first row group, to infer the schema and the mean" }
+      ],
+      "answer": ["a"],
+      "explanation": "A LazyFrame builds a query plan; the optimizer pushes the filter and the column choice into the scan when collect() is called. pandas is the eager one that works at every line. (b) describes pd.read_parquet. (c) and (d) invent partial reads that a lazy plan does not make before collect()."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "The plan for the photograph query shows Parquet SCAN, PROJECT 2/5 COLUMNS and SELECTION: col(\"y\") <= 30. What does it tell you?",
+      "options": [
+        { "id": "a", "text": "Only two of the five columns are read (projection pushdown), and the filter runs inside the reader so row groups that cannot match can be skipped (predicate pushdown)" },
+        { "id": "b", "text": "Two of five columns are deleted from the file" },
+        { "id": "c", "text": "The filter runs after all five columns have been loaded into memory" },
+        { "id": "d", "text": "The query is limited to the first 2 rows of 5" }
+      ],
+      "answer": ["a"],
+      "explanation": "PROJECT 2/5 means y (for the filter) and r (for the mean) are the only columns read, and a SELECTION inside the scan is a filter pushed down to the reader. (b) confuses reading with deleting. (c) is the eager pattern the plan avoids. (d) misreads 2/5 as rows."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "The photograph table has 273,280 rows and is written to Parquet in row groups of 10,000 rows. How many row groups are there, and how many rows does the last one hold?",
+      "options": [
+        { "id": "a", "text": "28 groups, and the last holds 3,280 rows" },
+        { "id": "b", "text": "27 groups, and the last holds 10,000 rows" },
+        { "id": "c", "text": "28 groups, and the last holds 10,000 rows" },
+        { "id": "d", "text": "273 groups, and the last holds 280 rows" }
+      ],
+      "answer": ["a"],
+      "explanation": "27 full groups hold 270,000 rows and the remaining 3,280 make a 28th group. (b) and (c) assume the rows divide evenly. (d) divides by 1,000 instead of 10,000."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "To answer y <= 30, only 2 of the 28 row groups are read, and the query needs the columns y and r. How many values are decoded at most, and what share of the table's 1,366,400 values (273,280 rows x 5 columns) is that?",
+      "options": [
+        { "id": "a", "text": "40,000 (2 groups x 10,000 rows x 2 columns), about 2.9%" },
+        { "id": "b", "text": "20,000 (2 groups x 10,000 rows), about 1.5%" },
+        { "id": "c", "text": "100,000 (2 groups x 10,000 rows x 5 columns), about 7.3%" },
+        { "id": "d", "text": "273,280, the whole table's row count" }
+      ],
+      "answer": ["a"],
+      "explanation": "Row groups cut the rows to 20,000 and projection cuts the columns to 2, so at most 40,000 values: 40,000 / 1,366,400 = 2.9%. (b) forgets that two columns are read. (c) is the number if all five columns were read, which the lesson shows for the same 2 groups (7.3%): column choice matters as much as skipping groups. (d) is the full row count."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Each row group stores the minimum and maximum of y: group 0 has 0 to 15, group 1 has 15 to 31, group 2 has 31 to 46, and every later group starts above 31. For the filter y <= 30, how many groups can contain a match, and how do you know?",
+      "options": [
+        { "id": "a", "text": "Two (groups 0 and 1): a group can match only if its minimum is at most 30" },
+        { "id": "b", "text": "One (group 0): the maximum of group 1 is above 30" },
+        { "id": "c", "text": "Three (groups 0, 1 and 2): group 2 starts at 31, close to 30" },
+        { "id": "d", "text": "All 28: the statistics cannot rule anything out" }
+      ],
+      "answer": ["a"],
+      "explanation": "Group 1 runs from 15 to 31, so it holds rows with y between 15 and 30. Group 2 starts at 31, so none of its rows can match, and neither can any later group. (b) would lose the matches in group 1. (c) reads a group whose minimum already rules it out. (d) is true for a filter on x, not on y."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "On the same table, the filter x <= 50 reads all 28 of 28 row groups, even though only about 8% of the pixels match. Why?",
+      "options": [
+        { "id": "a", "text": "Pixels are stored row by row, so every group of 10,000 pixels covers whole photograph rows and holds x from 0 to 639; its range rules nothing out" },
+        { "id": "b", "text": "Polars cannot push down filters on integer columns" },
+        { "id": "c", "text": "x is stored as int16, which has no statistics" },
+        { "id": "d", "text": "The filter is applied before the scan, so the groups are read first" }
+      ],
+      "answer": ["a"],
+      "explanation": "Skipping works only when a group's minimum and maximum can rule it out. Every group holds the whole x range, so none can be skipped; only the column choice saves work (2 of 5 columns). (b) is false, since the same engine skipped 26 groups for y. (c) is false: int16 columns have statistics. (d) reverses the order of events."
+    },
+    {
+      "id": "q7",
+      "type": "truefalse",
+      "text": "Sorting a Parquet file by the column you filter on most makes that filter skip many row groups, but it can make filters on other columns skip fewer.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Sorted by red, the filter r >= 250 needed 2 of 28 groups instead of 27, but y <= 30 went from 2 groups to 19 because sorting scrambled the photograph order. Statistics are useful for the column that determines how rows are grouped, at the price of the others."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "A loader accepts at most 1,000 rows per file. One lab sends a file with 2,350 rows. The truncating loader keeps what fits; the splitting loader cuts the file into parts of at most 1,000 rows. What do they load?",
+      "options": [
+        { "id": "a", "text": "Truncating: 1,000 rows (1,350 lost, no error). Splitting: 3 parts of 1,000, 1,000 and 350, all 2,350 rows" },
+        { "id": "b", "text": "Truncating: 2,000 rows. Splitting: 2,350 rows in 2 parts" },
+        { "id": "c", "text": "Truncating: 1,000 rows and an error. Splitting: 1,000 rows" },
+        { "id": "d", "text": "Both load all 2,350 rows, because the limit applies to the total, not the file" }
+      ],
+      "answer": ["a"],
+      "explanation": "The truncating loader loads min(2350, 1000) = 1,000 and returns normally, leaving 1,350 rows out. Splitting needs ceil(2350 / 1000) = 3 parts and loads every row. (b) invents a part count. (c) is the fail-loudly behaviour, which this loader does not have. (d) ignores the per-file limit."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Public Health England said 15,841 positive cases were not included in the daily figures, and 11,968 of them related to 30 September to 2 October. What share is that, and what does it say about the failure?",
+      "options": [
+        { "id": "a", "text": "About 75.6%: the losses were concentrated in the last three days, as volume grew past a file size limit" },
+        { "id": "b", "text": "About 11.97%: only a small part of the cases was affected" },
+        { "id": "c", "text": "About 132%: more cases were missed than were reported" },
+        { "id": "d", "text": "Exactly 50%: half the files were too large" }
+      ],
+      "answer": ["a"],
+      "explanation": "11,968 / 15,841 = 0.756. Growth turns a limit into a failure, so the losses cluster in the most recent days, when they also matter most. (b) misplaces the decimal point. (c) divides the wrong way round. (d) has no basis in the statement."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "orders has 7 rows and the amounts total 33.0. Two rows have a missing city (amounts 5.0 and NaN). What does orders.groupby(\"city\")[\"amount\"].sum().sum() return in pandas by default, and how do Polars group_by and DuckDB GROUP BY differ?",
+      "options": [
+        { "id": "a", "text": "28.0: pandas drops the rows with a missing key; Polars and DuckDB keep a null group, so their group sums add up to 33.0" },
+        { "id": "b", "text": "33.0 in all three engines, because every row belongs to some group" },
+        { "id": "c", "text": "28.0 in all three engines" },
+        { "id": "d", "text": "An error in Polars and DuckDB, because the key is missing" }
+      ],
+      "answer": ["a"],
+      "explanation": "pandas covered 5 of 7 rows and 28.0 of 33.0; Polars and DuckDB (and pandas with dropna=False) kept a null group and reconciled. (b) and (c) assume one default for all engines. (d) is false: a null key is a valid group."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "A teammate's Polars plan shows PROJECT */12 COLUMNS and no SELECTION inside the Parquet scan. What does it tell you, and what might cause it?",
+      "options": [
+        { "id": "a", "text": "All 12 columns are read and no filter was pushed into the scan; causes include select(pl.all()), a filter on an expression the optimizer cannot push down, or a Python row-wise function in the chain" },
+        { "id": "b", "text": "The file has 12 row groups" },
+        { "id": "c", "text": "The query is optimal, because * means everything is optimised" },
+        { "id": "d", "text": "The data is in CSV format, which Polars cannot scan" }
+      ],
+      "answer": ["a"],
+      "explanation": "PROJECT n/m shows how many of the columns the scan reads, and a SELECTION line appears when a filter is in the scan; their absence means no pushdown happened. (b) misreads the number. (c) is the opposite of the meaning. (d) is wrong: the plan shows a Parquet SCAN."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "A notebook runs out of memory on a 20 GB Parquet dataset with this code: df = pl.scan_parquet(path).collect().filter(pl.col(\"month\") == 3).select(\"city\", \"amount\"). What is the mistake?",
+      "options": [
+        { "id": "a", "text": "collect() runs too early and loads the whole table before the filter and column choice, so nothing is pushed down; build the whole query lazily and collect once at the end" },
+        { "id": "b", "text": "select should come before filter" },
+        { "id": "c", "text": "scan_parquet cannot read a file this large; use read_csv" },
+        { "id": "d", "text": "The month filter must use SQL instead of an expression" }
+      ],
+      "answer": ["a"],
+      "explanation": "Every collect() materializes data, so after it the remaining lines work on an in-memory DataFrame. Moving collect() to the end lets the optimizer read only the two columns and skip row groups. (b) would not matter to the optimizer. (c) is false and CSV pushdown is worse. (d) expressions are fine."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "pl.DataFrame({\"bmi\": array}) is built from a NumPy array in which 44 values are NaN. Its null_count() is 0, is_nan().sum() is 44 and the mean is nan. What is the fix, and what do you get?",
+      "options": [
+        { "id": "a", "text": "pl.col(\"bmi\").fill_nan(None) turns NaN into null: null_count 44, no NaN, and the mean of the 398 real values (26.3774)" },
+        { "id": "b", "text": "drop_nulls(), which removes the 44 NaN rows" },
+        { "id": "c", "text": "fill_null(0), which replaces the NaN values with 0 and leaves the mean unchanged" },
+        { "id": "d", "text": "No fix is needed: Polars skips NaN in the mean as pandas does" }
+      ],
+      "answer": ["a"],
+      "explanation": "In Polars a NaN is a float value, not a missing value (from_pandas converts NaN to null; a NumPy array does not). fill_nan(None) makes the blanks real nulls, which count() and mean() skip. (b) drops nothing, since the NaN values are not null. (c) fill_null cannot act on NaN, and 0 would pull the mean down anyway. (d) is false: the mean is nan."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "On the diabetes bmi column with 44 blanks, a filter bmi > 30 keeps 88 rows on the null frame and 132 rows on the NaN frame. Why the difference of 44?",
+      "options": [
+        { "id": "a", "text": "The 44 NaN values compare greater than every number, so the NaN frame lets the blanks through the filter" },
+        { "id": "b", "text": "The NaN frame has 44 more patients" },
+        { "id": "c", "text": "The null frame is rounded before comparison" },
+        { "id": "d", "text": "Filters on a null frame count nulls twice" }
+      ],
+      "answer": ["a"],
+      "explanation": "In Polars NaN is ordered above all numbers, while a null never satisfies a comparison, so the 44 blanks are kept only by the NaN frame (132 - 88 = 44). max() skips them in both frames (42.2), so two answers about the same column disagree. (b), (c) and (d) are not what happens."
+    },
+    {
+      "id": "q15",
+      "type": "truefalse",
+      "text": "In DuckDB, lowering memory_limit from 4GB to 200MB for a group-by over about two million customers gives a different result, because the data has to be truncated to fit.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "DuckDB spills intermediate data to the temp_directory for GROUP BY, JOIN, ORDER BY and window functions, so the answer is the same (the top customer was the same with 18 orders) and only the time changes (0.27 s against 2.06 s). A tool that hits a limit should split, spill or fail loudly, not quietly keep what fits."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "A nightly job joins a 40 GB events table with a 2 GB users table, both in Parquet, on a machine with 16 GB of memory. What is the sensible design?",
+      "options": [
+        { "id": "a", "text": "DuckDB (or Polars streaming) over the Parquet files, with memory_limit below physical memory and temp_directory on a fast disk with room for spills, only the needed columns, and the join's row count reconciled with the expected relationship" },
+        { "id": "b", "text": "pd.read_parquet on both files and a merge, after adding swap space" },
+        { "id": "c", "text": "Convert both tables to CSV so that they can be read in chunks" },
+        { "id": "d", "text": "Sample 10% of the events so that the join fits in memory, and report the result as the full answer" }
+      ],
+      "answer": ["a"],
+      "explanation": "Both engines read selectively, use all cores and can spill, and a reconciliation of rows in against rows out guards the join. (b) loads 42 GB eagerly into 16 GB. (c) gives up the statistics and pushdown that Parquet provides. (d) changes the question without saying so."
+    },
+    {
+      "id": "q17",
+      "type": "single",
+      "text": "A daily load finishes without errors, but its row count stays flat while the upstream volume grows. What do you suspect and do first?",
+      "options": [
+        { "id": "a", "text": "A cap (file, batch, page or memory limit) is truncating the data: compare rows sent with rows loaded per source and per file, and look for files at exactly the limit" },
+        { "id": "b", "text": "The upstream counts are wrong, so ignore them" },
+        { "id": "c", "text": "The job is healthy, because it did not raise an error" },
+        { "id": "d", "text": "The row count is flat because Parquet compresses repeated values" }
+      ],
+      "answer": ["a"],
+      "explanation": "The truncating loader in the lesson returned normally every day and lost 1,620 of 22,050 rows; reconciliation caught it on day 4, the first day a file crossed the limit. (b) and (c) trust the job instead of the source. (d) confuses compression with the number of rows."
+    },
+    {
+      "id": "q18",
+      "type": "multiple",
+      "text": "You are moving a 30-step pandas feature pipeline to Polars or DuckDB while a model trained on its output is in production. Which checks belong in the migration? Select all that apply.",
+      "options": [
+        { "id": "a", "text": "Run old and new code on the same input and compare row counts and key sets at each step" },
+        { "id": "b", "text": "Compare per-column null counts and the null group in group-bys" },
+        { "id": "c", "text": "Make the defaults that differ explicit (missing group keys, NaN against null, sort order, time zones)" },
+        { "id": "d", "text": "Compare the final features, and the model's predictions on both versions for a held-out day" },
+        { "id": "e", "text": "Check only that the new job finishes without an error" }
+      ],
+      "answer": ["a", "b", "c", "d"],
+      "explanation": "(a) to (d) are the lesson's reconciliation: engines differ in defaults and a job can finish and still be wrong. (e) is the check the lesson warns about: 'trusting a job because it finished'. A daily reconciliation of input and output rows should stay after cut-over."
+    }
+  ]
+}

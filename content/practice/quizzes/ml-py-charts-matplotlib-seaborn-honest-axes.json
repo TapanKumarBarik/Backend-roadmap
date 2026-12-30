@@ -1,0 +1,241 @@
+{
+  "title": "Charts: matplotlib, seaborn, honest axes",
+  "topic": "ml",
+  "difficulty": "beginner",
+  "module": "ml/00-python-data-stack-and-eda/08-data-visualization-with-matplotlib-and-seaborn/README.md",
+  "description": "Figure and Axes, histogram bins, bar and line baselines, what seaborn actually draws, rates with Wilson intervals, log axes and the Challenger comparison that left out the normal flights.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "In matplotlib's object interface (fig, ax = plt.subplots()), what is the relationship between the Figure and an Axes?",
+      "options": [
+        { "id": "a", "text": "The Figure is the whole image that is saved; an Axes is one plot area with its own x and y scales, ticks and artists, and a Figure can hold several" },
+        { "id": "b", "text": "The Axes are the x and y lines of a plot, and the Figure is the data drawn on them" },
+        { "id": "c", "text": "A Figure is one panel and an Axes is the whole page of panels" },
+        { "id": "d", "text": "They are two names for the same object, and plt.plot creates both" }
+      ],
+      "answer": ["a"],
+      "explanation": "Chart settings (labels, limits, titles) belong to an Axes, so a figure with several panels stays under control. (b) confuses an Axes with an Axis; the Axis objects (limits, ticks, labels) belong to an Axes. (c) swaps the two. (d) is false: the plt.* style works on whichever Axes is current, which is exactly what becomes confusing with several panels."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "On the night before the Challenger launch, managers compared temperature only for flights that had O-ring thermal distress and saw nothing irregular. Why does that chart fail to show a temperature effect?",
+      "options": [
+        { "id": "a", "text": "It shows how the distress events spread over temperatures, not how often distress happens at each temperature; without the normal flights there is no rate to compare" },
+        { "id": "b", "text": "It used too few bins, so the temperature groups merged" },
+        { "id": "c", "text": "It started its y-axis above zero" },
+        { "id": "d", "text": "It should have used a pie chart of the seven flights" }
+      ],
+      "answer": ["a"],
+      "explanation": "With the normal flights included, 3 of 20 flights at 66 F or above had distress against 4 of 4 at 63 F or below. Counts of 3 and 4 look alike; rates of 15% and 100% do not. (b) and (c) are real chart traps, but they are not what the report describes. (d) would not fix the missing denominators."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Nine petal lengths in cm are 1.4, 1.4, 1.3, 4.7, 4.5, 4.9, 6.0, 5.1, 5.9. With bins starting at 1 cm, how do 2 cm bins and 1 cm bins look?",
+      "options": [
+        { "id": "a", "text": "2 cm bins: counts 3, 3, 3 and nothing unusual; 1 cm bins: counts 3, 0, 0, 3, 2, 1 with two empty bars between the first group and the rest" },
+        { "id": "b", "text": "2 cm bins: counts 3, 3, 3; 1 cm bins: counts 3, 3, 2, 1 with no empty bars" },
+        { "id": "c", "text": "Both give 3, 3, 3 because the same nine numbers give the same chart" },
+        { "id": "d", "text": "2 cm bins: counts 3, 0, 6; 1 cm bins: counts 3, 0, 0, 6" }
+      ],
+      "answer": ["a"],
+      "explanation": "With 2 cm bins (1 to 3, 3 to 5, 5 to 7) the counts are 3 (1.3, 1.4, 1.4), 3 (4.5, 4.7, 4.9) and 3 (5.1, 5.9, 6.0). With 1 cm bins the bins 2 to 3 and 3 to 4 are empty, so the gap is visible. (b) drops the empty bins. (c) is the trap itself: the bins, not the data, changed. (d) puts 5.1, 5.9 and 6.0 together with 4.5 to 4.9 and miscounts."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "To count 150 petal lengths in 12 bins of 0.5 cm, one program looks at every flower for every bin; another works out each flower's bin number with (length - low) // width. How many comparisons or flower visits does each make?",
+      "options": [
+        { "id": "a", "text": "Every bin looks at every flower: 12 x 150 = 1,800 comparisons; the bin-number method visits each flower once: 150" },
+        { "id": "b", "text": "Both make 150" },
+        { "id": "c", "text": "The first makes 150 and the second makes 1,800" },
+        { "id": "d", "text": "The first makes 12 + 150 = 162 and the second makes 150" }
+      ],
+      "answer": ["a"],
+      "explanation": "The slow way costs bins x flowers and grows with the number of bins, which is the setting you want to vary; the arithmetic way costs one step per flower whatever the width (the lesson's table: 450 against 150 for 3 bins, 9,000 against 150 for 60 bins). (b) and (c) mix up which method scales with bins. (d) adds instead of multiplying."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "The simple interval p +/- 1.96 x sqrt(p(1-p)/n) is used for 3 flights with distress out of 20 (p = 0.15) and for 4 out of 4. What goes wrong, and what does the Wilson interval give?",
+      "options": [
+        { "id": "a", "text": "For 3 of 20 the simple interval starts at about -0.6%, below zero; for 4 of 4 it has zero width, claiming certainty. Wilson gives 5.2% to 36.0% and 51.0% to 100.0%" },
+        { "id": "b", "text": "Nothing goes wrong; both methods give the same intervals" },
+        { "id": "c", "text": "The simple interval is too wide for 4 of 4, covering 0% to 100%" },
+        { "id": "d", "text": "The simple interval cannot be computed for 3 of 20 because p is below 0.5" }
+      ],
+      "answer": ["a"],
+      "explanation": "sqrt(0.15 x 0.85 / 20) = 0.0798, times 1.96 = 0.156, so the lower end is 0.15 - 0.156 = -0.6%, an impossible rate; at p = 1 the term p(1-p) is 0 and the width vanishes after four flights. Wilson stays inside 0 to 1 and keeps a sensible width. (b) is false. (c) is the opposite of the zero-width failure. (d) invents a rule about p."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Monthly uptime is 99.1% in January and 99.6% in April. A bar chart is drawn with its axis starting at 99.0. How many times as long does the April bar look as the January bar, and what is the true ratio?",
+      "options": [
+        { "id": "a", "text": "It looks 6 times as long (0.6 / 0.1), while the true ratio is about 1.005" },
+        { "id": "b", "text": "It looks 1.005 times as long, because bars are always drawn to scale" },
+        { "id": "c", "text": "It looks 5 times as long, the difference in percentage points" },
+        { "id": "d", "text": "It looks 0.5 times as long, because the bar starts at 99.0" }
+      ],
+      "answer": ["a"],
+      "explanation": "A bar's length encodes its value only if the axis starts at zero. From 99.0 the bars are 0.1 and 0.6 long, a ratio of 6, while 99.6 / 99.1 = 1.005. (b) assumes a zero baseline. (c) subtracts instead of dividing the visible lengths. (d) has the ratio the wrong way round."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "A dashboard shows failed deployments per team as bars: Team X 12, Team Y 4. Team X made 400 deployments and Team Y made 20. What should the chart show before the teams are compared?",
+      "options": [
+        { "id": "a", "text": "Rates with their denominators: X is 12 of 400 = 3%, Y is 4 of 20 = 20% (with an interval, as 20 deployments is few); Y is the higher rate despite fewer failures" },
+        { "id": "b", "text": "Nothing: 12 failures is more than 4, so Team X has the bigger problem" },
+        { "id": "c", "text": "The average of 12 and 4, which is 8 failures per team" },
+        { "id": "d", "text": "Rates are 12 / 4 = 3 and 4 / 12 = 0.33, so Team X is three times worse" }
+      ],
+      "answer": ["a"],
+      "explanation": "Counts without denominators cannot show a rate. 12 of 400 is 3%; 4 of 20 is 20%, though with only 20 deployments the interval is wide. (b) is the Challenger mistake. (c) averages across different-sized groups and compares nothing. (d) divides one count by the other, which is not a rate."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "A histogram of 1,000 delivery times uses 4 bins and shows one broad hump. The 1,000 times come from a near depot (600 around 25 min) and a far depot (400 around 45 min). What is the best next step?",
+      "options": [
+        { "id": "a", "text": "Try more bins (30 bins show two peaks, near 25 and 45 minutes) or draw an ECDF, which has no bins, and then split by depot" },
+        { "id": "b", "text": "Keep 4 bins, because a single hump means a single population" },
+        { "id": "c", "text": "Use 60 bins, because more bins are always better" },
+        { "id": "d", "text": "Replace the histogram with a bar of the mean delivery time" }
+      ],
+      "answer": ["a"],
+      "explanation": "In the lesson's run, 4 bins showed 1 peak, 30 showed 2 (the depots) and 60 showed 16, mostly noise. (b) trusts the chart over the known data. (c) overfits the noise: 1,000 values in 60 bins is under 17 per bin. (d) hides the shape completely."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "A chart made with sns.barplot(data=df, x=\"team\", y=\"hours\") has slightly different whisker ends every time the script runs, so the saved images differ in version control. Why, and what is the fix?",
+      "options": [
+        { "id": "a", "text": "The whisker is a 95% interval bootstrapped from 1,000 resamples and the default seed is None; pass seed= (for example seed=0)" },
+        { "id": "b", "text": "The bar height is a random sample of the data; sort the rows first" },
+        { "id": "c", "text": "matplotlib redraws error bars from a new random jitter; call plt.close() before saving" },
+        { "id": "d", "text": "The whiskers are standard deviations, which change when the data are re-read; use errorbar='sd'" }
+      ],
+      "answer": ["a"],
+      "explanation": "seaborn's default is estimator=mean with errorbar=('ci', 95), n_boot=1000 and seed=None, so the resampling is random each run. (b) is false: the bar is the mean of all rows. (c) invents a jitter in error bars. (d) is wrong: the default whiskers are a bootstrapped confidence interval, and a standard deviation would be the same each run."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "You call sns.stripplot(data=tickets, x=\"team\", y=\"hours\", jitter=0.25) and want the saved image to repeat exactly. Passing seed= fails with an error. What do you do?",
+      "options": [
+        { "id": "a", "text": "Call np.random.seed(0) before it: stripplot's jitter draws from NumPy's global generator and takes no seed argument" },
+        { "id": "b", "text": "Set jitter=0, which is the only way to make the picture repeat, and accept overlapping points" },
+        { "id": "c", "text": "Set plt.rcParams['svg.hashsalt'] to a fixed value, which seeds the points" },
+        { "id": "d", "text": "Nothing; stripplot images always repeat" }
+      ],
+      "answer": ["a"],
+      "explanation": "The lesson seeds NumPy's global generator before stripplot so the image repeats. (b) works but is not the only way and removes the jitter that separates points. (c) fixes ids inside the SVG file, not the random offsets. (d) is false."
+    },
+    {
+      "id": "q11",
+      "type": "multiple",
+      "text": "What does sns.barplot draw by default? Select all that apply.",
+      "options": [
+        { "id": "a", "text": "A bar whose height is the mean of each group" },
+        { "id": "b", "text": "A whisker that is a 95% bootstrapped confidence interval for that mean" },
+        { "id": "c", "text": "A statistic of the data, not the data itself, so a group with two clusters can look the same as a group with one" },
+        { "id": "d", "text": "A bar whose height is the median of each group" },
+        { "id": "e", "text": "Every individual observation as a point on the bar" }
+      ],
+      "answer": ["a", "b", "c"],
+      "explanation": "The defaults are estimator='mean' and errorbar=('ci', 95). In Workflow 3 both teams had a mean near 20 hours with overlapping intervals, yet Team B's median was 9.7 hours and none of its 80 tickets lay within 5 hours of its mean. (d) is the wrong estimator. (e) is what stripplot does, not barplot."
+    },
+    {
+      "id": "q12",
+      "type": "truefalse",
+      "text": "A bar chart's y-axis should start at zero, while a line chart's y-axis may be zoomed if the range is labelled.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "A bar's length is the value, so a cut axis distorts the ratio between bars (the 0.5-point uptime rise filled 0.5% of a bar chart's height and 90.9% of a line chart's). A line encodes change along a scale, so a zoomed range is honest if the reader can see where the axis starts."
+    },
+    {
+      "id": "q13",
+      "type": "truefalse",
+      "text": "If matplotlib's default of 10 bins shows the gap in the iris petal lengths, it is a safe setting that will reveal the structure in any other data set too.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "The 10-bin default (0.59 cm wide) does show the gap in the iris data as one empty bin, but the lesson's conclusion is that no histogram setting is safe for every data set. The delivery times needed 30 bins to show two peaks, and 4 bins merged them. Try several bin counts or draw an ECDF."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "The ECDF of the 150 iris petal lengths stays flat at 0.3333 from 1.9 cm to 3.0 cm. What does that tell you?",
+      "options": [
+        { "id": "a", "text": "50 of the 150 flowers are at or below 1.9 cm and none lies between 1.9 and 3.0 cm, a gap that appears whatever bin width would have been chosen" },
+        { "id": "b", "text": "One third of the flowers have a petal exactly 1.9 cm long" },
+        { "id": "c", "text": "The data is missing between 1.9 and 3.0 cm because of measurement errors" },
+        { "id": "d", "text": "The median petal length is 1.9 cm" }
+      ],
+      "answer": ["a"],
+      "explanation": "The ECDF plots the share of flowers at or below each value, so a flat stretch means no flowers there: 50/150 = 0.3333. (b) confuses 'at or below' with 'equal to'. (c) invents an error source; the gap is a feature of the species in the data. (d) is wrong: the median is 4.35 cm, where the ECDF reaches 0.5."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Engel's 235 households have incomes from 377 to 4,958, and the middle half lies between 639 and 1,164. About what share of the x-axis width does the middle half get on a linear axis and on a log axis?",
+      "options": [
+        { "id": "a", "text": "About 11.5% on a linear axis and 23.3% on a log axis" },
+        { "id": "b", "text": "About 50% on both, because they are the middle half" },
+        { "id": "c", "text": "About 23.3% on a linear axis and 11.5% on a log axis" },
+        { "id": "d", "text": "About 25% on a linear axis and 25% on a log axis" }
+      ],
+      "answer": ["a"],
+      "explanation": "Linear: (1164 - 639) / (4958 - 377) = 0.115. Log: ln(1164/639) / ln(4958/377) = 0.5995 / 2.577 = 0.233. A log axis spreads the crowded low incomes, which is why it suits data that spans a factor of ten or more. (b) and (d) assume the quantiles are equally spaced on the axis, which holds only for symmetric data. (c) swaps the two scales."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "On log-log axes a straight line fitted to the Engel data has slope 0.856. What may you say?",
+      "options": [
+        { "id": "a", "text": "In this sample, a 1% higher income goes with about 0.86% higher food spending; it describes these households, not what raising anyone's income would cause" },
+        { "id": "b", "text": "Raising a household's income by 1% will raise its food spending by 0.86%" },
+        { "id": "c", "text": "Food spending is 85.6% of income" },
+        { "id": "d", "text": "Each extra franc of income adds 0.856 francs of food spending on a linear axis" }
+      ],
+      "answer": ["a"],
+      "explanation": "In a log-log fit the slope is an elasticity: a percent change in x goes with about slope percent in y, as an association within the sample. (b) turns the association into a causal claim. (c) confuses the slope with a share. (d) is the slope of the linear fit (0.485), a different line on different axes."
+    },
+    {
+      "id": "q17",
+      "type": "single",
+      "text": "A weekly review chart of incidents by service pointed to the payments service, which has the most incidents, as the place to invest in reliability. How should the chart and the decision be redesigned?",
+      "options": [
+        { "id": "a", "text": "Plot incidents per million requests (or per deployment) with the count and denominator, an interval per service so small services are not ranked on noise, zero-incident services included, and severity and duration as points" },
+        { "id": "b", "text": "Keep counts, but sort the bars and colour the largest red" },
+        { "id": "c", "text": "Plot only the services with more than 10 incidents, to avoid clutter" },
+        { "id": "d", "text": "Use a pie chart of each service's share of incidents" }
+      ],
+      "answer": ["a"],
+      "explanation": "The busiest service has the most incidents almost by definition, so counts need denominators; intervals stop few-request services from being ranked on noise; zero-incident services belong on the chart (the Challenger lesson); points separate one long outage from many blips. (b) polishes the same misleading counts. (c) leaves out exactly the cases a comparison needs. (d) shows shares of the total, not rates."
+    },
+    {
+      "id": "q18",
+      "type": "multiple",
+      "text": "Which elements belong on a chart that supports a decision? Select all that apply.",
+      "options": [
+        { "id": "a", "text": "A title that states the question or the finding" },
+        { "id": "b", "text": "Axis labels with units" },
+        { "id": "c", "text": "The count or denominator behind each group" },
+        { "id": "d", "text": "Uncertainty, together with what it is (for example a 95% Wilson or bootstrap interval)" },
+        { "id": "e", "text": "Colour as the only way to tell groups apart, since the palette is already well chosen" }
+      ],
+      "answer": ["a", "b", "c", "d"],
+      "explanation": "(a) to (d) are the lesson's list, plus the source and date in a caption. (e) is a trap: colour should not be the only encoding, because some readers see colours differently and the chart may be printed in greyscale; add labels or markers."
+    }
+  ]
+}

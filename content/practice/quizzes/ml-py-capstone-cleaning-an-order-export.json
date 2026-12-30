@@ -1,0 +1,241 @@
+{
+  "title": "Capstone: cleaning an order export",
+  "topic": "ml",
+  "difficulty": "intermediate",
+  "module": "ml/00-python-data-stack-and-eda/10-capstone-end-to-end-eda-and-data-cleaning-report/README.md",
+  "description": "Row accounting, documented codes against real values, UTC times, deduplication, flagging instead of deleting extremes, and spotting the column that is only known after the outcome in a generated 6,210-line order export.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "The raw order export has 35 lines with an amount of 10,000 or more (33 distinct orders). The data dictionary says business customers place real orders of 10,000 and more. What should the cleaner do with them?",
+      "options": [
+        { "id": "a", "text": "Keep them with their amounts and set amount_is_extreme to true, so that later steps can decide how to treat them" },
+        { "id": "b", "text": "Delete them as outliers, because a model is easier to fit without them" },
+        { "id": "c", "text": "Cap their amounts at the 99th percentile" },
+        { "id": "d", "text": "Turn their amounts into missing values, since they are not typical" }
+      ],
+      "answer": ["a"],
+      "explanation": "The golden rule of the capstone is to remove only what is provably a duplicate and to flag what is unusual. The amounts are documented as real, so deleting (b), capping (c) or blanking (d) them changes what a value means and loses information that cannot be recovered; a flag can always be ignored later."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "The export has 6,210 lines, including 150 exact duplicate lines and 60 orders exported again with differently typed e-mail text. What should rows_out and the removed dictionary say so that every row is accounted for?",
+      "options": [
+        { "id": "a", "text": "rows_out 6,000; removed {exact duplicate lines: 150, same order exported again: 60}, which sums to 210 = rows_in - rows_out" },
+        { "id": "b", "text": "rows_out 6,060; removed {duplicates: 150}" },
+        { "id": "c", "text": "rows_out 6,150; removed {duplicates: 60}" },
+        { "id": "d", "text": "rows_out 5,999; removed {duplicates: 211}" }
+      ],
+      "answer": ["a"],
+      "explanation": "6,210 - 150 - 60 = 6,000 distinct orders, and the removed counts must add up to rows_in - rows_out = 210. (b) removes only the exact duplicates and leaves 60 repeated orders, 6,210 - 150 = 6,060. (c) removes only the re-sent ones, 6,210 - 60 = 6,150. (d) is close to the naive cleaner's 5,999, which lost real orders to the outlier rule."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "A first attempt reads the export with raw = pd.read_csv(\"orders_raw.csv\") and later finds that zip code 02134 has become 2134 (dtype int64). What is the right fix?",
+      "options": [
+        { "id": "a", "text": "Read everything as text (dtype=\"string\") so identifiers keep their leading zeros, and convert only the columns that are really numbers" },
+        { "id": "b", "text": "Convert zip back to text after reading and pad it with zeros with str.zfill(5)" },
+        { "id": "c", "text": "Round the zip column to 5 digits with np.round" },
+        { "id": "d", "text": "Read it as float64, which keeps the zeros as 02134.0" }
+      ],
+      "answer": ["a"],
+      "explanation": "A postal code is an identifier, not a number: 606 of the 6,210 lines have a zip that starts with zero, and reading them as numbers loses it on import. (b) can rebuild this particular case because the dictionary says zip is always 5 characters, but it is a patch after the damage and cannot be used for identifiers of unknown length. (c) rounding has no effect on integers. (d) a float never keeps leading zeros."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "After pd.read_csv with the default settings, 495 rows in the output have a missing country, although the data dictionary lists NA as a valid ISO country code. What happened, and what is the fix?",
+      "options": [
+        { "id": "a", "text": "The reader treats the text NA as a missing value, so Namibia became NaN; read with keep_default_na=False (and dtype=\"string\"), then convert only the documented codes (-1, 999, an empty channel) to missing" },
+        { "id": "b", "text": "The export has 495 countries that were never recorded; use dropna() to remove them" },
+        { "id": "c", "text": "The reader rounds country codes; read with dtype=\"category\"" },
+        { "id": "d", "text": "NA is not a valid ISO code, so the rows should be removed as invalid" }
+      ],
+      "answer": ["a"],
+      "explanation": "pandas' default list of missing-value strings includes NA, so Namibia's code was silently turned into missing values (the raw file has 515 NA lines, 494 of the 6,000 real orders). (b) would delete real orders. (c) is not what happens. (d) is false: NA is the ISO 3166 code for Namibia, which is why the lesson links to the standard."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "A raw line has the time 2025-12-31T23:08:00-05:00, a local time with an offset. What UTC instant is it?",
+      "options": [
+        { "id": "a", "text": "2026-01-01 04:08 UTC: the local clock is 5 hours behind UTC, so add 5 hours" },
+        { "id": "b", "text": "2025-12-31 18:08 UTC: subtract 5 hours" },
+        { "id": "c", "text": "2025-12-31 23:08 UTC: the offset is only a label" },
+        { "id": "d", "text": "2026-01-01 05:38 UTC: add 5 hours 30 minutes" }
+      ],
+      "answer": ["a"],
+      "explanation": "A -05:00 offset means local time = UTC - 5 h, so UTC = local + 5 h = 04:08 on the next day, which also changes the year. (b) converts in the wrong direction. (c) ignores the offset and puts the order five hours early. (d) uses the +05:30 offset of the Indian lines."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "The phone team writes times such as 03/04/2026 09:30, day first, UTC, with no offset. What instant is that, and how should the cleaner parse it?",
+      "options": [
+        { "id": "a", "text": "3 April 2026 09:30 UTC, parsed with the explicit format=\"%d/%m/%Y %H:%M\" and utc=True, and an error if any time stays unparsed" },
+        { "id": "b", "text": "4 March 2026 09:30 UTC, which is what pd.to_datetime guesses; the guess is always right" },
+        { "id": "c", "text": "3 April 2026 09:30 in the customer's local zone, taken from the country" },
+        { "id": "d", "text": "Missing, since a time without an offset cannot be placed" }
+      ],
+      "answer": ["a"],
+      "explanation": "The data dictionary says day-first times without an offset are UTC. Left to guess, pd.to_datetime reads this string on its own as 4 March, and inside a column of ISO strings with errors=\"coerce\" it turns such lines into NaT (331 rows in the naive cleaner's output). (b) trusts the guess. (c) contradicts the dictionary. (d) loses 341 raw lines of real data."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "The naive cleaner calls raw.drop_duplicates() and removes 150 lines, yet its output has 5,999 rows with only 5,939 distinct order_id values. Why do repeated orders remain, and what does it show?",
+      "options": [
+        { "id": "a", "text": "60 orders were re-sent with the e-mail typed differently, so those lines are not identical; compare after normalizing text and deduplicate by order_id (5,999 - 5,939 = 60)" },
+        { "id": "b", "text": "drop_duplicates only drops one in every three duplicates by default" },
+        { "id": "c", "text": "The 60 extra rows are different orders with the same id, so they are correct" },
+        { "id": "d", "text": "The order_id column was read as a number, which creates duplicates" }
+      ],
+      "answer": ["a"],
+      "explanation": "drop_duplicates() removes only lines that are identical in every column; the re-sent lines differ in the case and spaces of the e-mail, so 60 orders appear twice. The data dictionary says an order can appear more than once in an export. (b) and (d) are invented behaviours. (c) contradicts the dictionary: an id identifies one order."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "The naive cleaner removes every row with an amount above the 99th percentile (about 288), calling them outliers. It removes 61 rows, including all 33 business orders of 10,000 or more. What does it cost?",
+      "options": [
+        { "id": "a", "text": "Real orders are lost (all 33 business orders and 28 ordinary ones) and a later returns model never sees business customers; the rule should flag extremes, not delete them" },
+        { "id": "b", "text": "Nothing, since 1% of the data is always noise" },
+        { "id": "c", "text": "Only the report is affected, because the model can recompute the rows" },
+        { "id": "d", "text": "The 61 rows were duplicates anyway" }
+      ],
+      "answer": ["a"],
+      "explanation": "A percentile rule always removes about 1% of rows whatever they are: 61 - 33 = 28 ordinary orders went with the business ones. The dictionary says the large orders are real, so the cleaned data no longer describes the business. (b) is false: noise is not defined by rank. (c) removed rows cannot be recomputed from the output. (d) the duplicates were removed by drop_duplicates, a separate step."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Five amounts are 20, 40, 60, 80 and 10,000. The median is 60 and the median absolute deviation (MAD) is 20. With a robust z-score |x - median| / (1.4826 x MAD) and a limit of 3.5, which amounts are flagged, and what does a plain z-score (mean and standard deviation) say about 10,000?",
+      "options": [
+        { "id": "a", "text": "Only 10,000 is flagged (robust z about 335; the others are within 1.35), while the plain z-score of 10,000 is only about 1.8, because the outlier inflates the mean and the standard deviation" },
+        { "id": "b", "text": "All five are flagged, because they differ from the median" },
+        { "id": "c", "text": "Only 10,000 is flagged, and its plain z-score is also above 3" },
+        { "id": "d", "text": "Nothing is flagged, because MAD is 0" }
+      ],
+      "answer": ["a"],
+      "explanation": "1.4826 x 20 = 29.65; (10,000 - 60) / 29.65 = 335, while 20 gives -1.35 and 40 gives -0.67. The plain z-score uses a mean of 2,040 and a sample standard deviation of 4,450, so 10,000 scores only 1.79 and would not be flagged at a limit of 3: one extreme value hides itself. (b) ignores the limit. (c) is the claim the numbers refute. (d) MAD here is 20, not 0."
+    },
+    {
+      "id": "q10",
+      "type": "truefalse",
+      "text": "A cleaner whose report adds up (rows_in - rows_out equals the sum of the removed counts) is therefore a correct cleaner.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "The naive cleaner counted its own removals correctly (6,210 - 211 = 5,999) and passed that check, yet failed the other seven: it deleted real orders, left repeated ones, lost leading zeros and Namibia, and mis-parsed times. Accounting for rows is necessary and nowhere near sufficient."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "The refund_issued_at column is filled only for orders that were returned. The team will use the clean table to train a model that predicts returns at order time. What should the report and the team do?",
+      "options": [
+        { "id": "a", "text": "List it in after_outcome_columns and tell the modelling team not to use it as a feature, because it is only known after the outcome and would reveal the label" },
+        { "id": "b", "text": "Keep it as a feature, because it is highly predictive of returns" },
+        { "id": "c", "text": "Fill its empty values with today's date so that it is complete" },
+        { "id": "d", "text": "Delete the column from the Parquet file so nobody can misuse it" }
+      ],
+      "answer": ["a"],
+      "explanation": "A date that exists only after the refund is a form of the answer: a model trained with it would look excellent offline and fail in production, where the value is not yet known. The table may keep it for audits, so the safe step is to name it. (b) is the leakage trap. (c) invents values. (d) throws away data other analyses may need; the report is the place to label it."
+    },
+    {
+      "id": "q12",
+      "type": "multiple",
+      "text": "Which values of the raw export should the cleaner turn into missing values? Select all that apply.",
+      "options": [
+        { "id": "a", "text": "An amount of -1" },
+        { "id": "b", "text": "An items value of 999" },
+        { "id": "c", "text": "An empty channel" },
+        { "id": "d", "text": "The country code NA" },
+        { "id": "e", "text": "An amount of 0" }
+      ],
+      "answer": ["a", "b", "c"],
+      "explanation": "The data dictionary documents -1 (amount), 999 (items) and an empty channel as 'not recorded' (103, 99 and 191 missing values among the 6,000 real orders). NA is Namibia (494 real orders) and must survive. Free orders have an amount of 0, a real value, so (e) is not missing. 'Missing means missing, and only that.'"
+    },
+    {
+      "id": "q13",
+      "type": "multiple",
+      "text": "In the lab where each of seven mistakes is put back into the reference cleaner, which mistakes fail more than one of the eight checks? Select all that apply.",
+      "options": [
+        { "id": "a", "text": "Dropping the top 1% of amounts (fails four checks)" },
+        { "id": "b", "text": "Leaving -1 and 999 as values (fails two checks)" },
+        { "id": "c", "text": "Not deduplicating by order_id (fails three checks)" },
+        { "id": "d", "text": "Reading identifiers as numbers (fails the leading-zeros check only)" },
+        { "id": "e", "text": "Using the default time parser (fails the time check only)" }
+      ],
+      "answer": ["a", "b", "c"],
+      "explanation": "Mistakes do not fail one check each: dropping the top 1% loses rows, changes the missing counts, deletes the large orders and shifts the return counts; the unremoved codes fail the missing-value check and inflate the extreme flag; repeated orders fail the duplicate, text and return-count checks. Reading ids as numbers and the default time parser fail one check each. The lesson reports that the failures of any combination are the union of the failures of its parts."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Next quarter the export has 40% more rows and a new channel, kiosk. The reference cleaner builds return_rate_by_channel from a fixed list of four channels and raises an error only when an order time cannot be parsed. What goes wrong silently, and what should you add?",
+      "options": [
+        { "id": "a", "text": "Kiosk orders stay in the table but are missing from the per-channel counts without any error; add a check that raises (naming the rows) when a channel is not one of the known values" },
+        { "id": "b", "text": "Nothing: pandas raises an error for any new category" },
+        { "id": "c", "text": "The cleaner crashes on the 40% extra rows because the Parquet writer has a row limit" },
+        { "id": "d", "text": "Kiosk rows are removed as duplicates" }
+      ],
+      "answer": ["a"],
+      "explanation": "The report loops over the four known channels, so a fifth never appears in it, and no code compares channel values with the dictionary. An unparsable time would stop the run with a ValueError, which is the loud kind of failure. (b) is false for plain string columns. (c) invented limit. (d) duplicates are decided by order_id, not channel."
+    },
+    {
+      "id": "q15",
+      "type": "truefalse",
+      "text": "Reading the export with dtype=\"string\" and keep_default_na=False means nothing is guessed: an empty channel stays an empty string until the cleaner deliberately converts it to missing.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "With both settings every field arrives as the text that is on disk, so each decision (which codes mean missing, which columns are numbers or times) is made in the cleaner's own code and can be reviewed. With the defaults, pandas guesses types and also turns NA, and empty fields, into missing values by itself."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "The checker accepts an amount_is_extreme flag only if it marks at most 2% of rows. The reference cleaner writes 6,000 rows and flags 107 (33 business orders, 55 free orders and 19 amounts under 4). What are the limit and the share, and what does the composition tell you?",
+      "options": [
+        { "id": "a", "text": "The limit is 120 rows; 107 is 1.8%; the rule flags more than the business orders, so whether free and tiny amounts should be flagged is a decision to review and record" },
+        { "id": "b", "text": "The limit is 2 rows; the flag is far too large" },
+        { "id": "c", "text": "The limit is 1,200 rows; 107 is 18%" },
+        { "id": "d", "text": "The limit is 120 rows; the 107 flagged rows are all business orders" }
+      ],
+      "answer": ["a"],
+      "explanation": "2% x 6,000 = 120 and 107 / 6,000 = 1.78%. The robust z-score works on log(1 + amount), so very small values are as far from the median as very large ones; 33 + 55 + 19 = 107. (b) and (c) mis-scale the percentage. (d) contradicts the composition."
+    },
+    {
+      "id": "q17",
+      "type": "single",
+      "text": "The naive cleaner reports 238 returns of 2,950 web orders (8.07%); the right counts are 238 of 2,953 (8.06%). The rates agree to two digits, yet the check fails. Why is that the right verdict?",
+      "options": [
+        { "id": "a", "text": "The counts are wrong: 3 web orders were lost along with the removed rows, and a cleaner that loses real orders cannot be trusted even when a summary rate looks right" },
+        { "id": "b", "text": "The check is too strict, because 8.07% and 8.06% are the same" },
+        { "id": "c", "text": "238 is too small to compare" },
+        { "id": "d", "text": "The naive cleaner used the wrong channel column" }
+      ],
+      "answer": ["a"],
+      "explanation": "2,953 - 2,950 = 3 orders vanished (as part of the 61 orders lost to the outlier rule). A summary that looks right can hide missing rows, which is why the checker compares exact counts and why each failing line is a finding about the cleaner. (b) accepts the loss because the average hid it. (c) is not the issue. (d) the channel column was fine."
+    },
+    {
+      "id": "q18",
+      "type": "single",
+      "text": "A modeller proposes removing the 107 flagged rows before training the returns model because they are outliers. What is the best response?",
+      "options": [
+        { "id": "a", "text": "Keep them in the clean table; choose how the model treats them (a log scale or robust methods, or an explicit feature) and ask the source owners whether free and tiny orders should be flagged at all, recording their answer" },
+        { "id": "b", "text": "Agree: flagged rows are errors by definition" },
+        { "id": "c", "text": "Delete them from the Parquet file so the modeller cannot see them" },
+        { "id": "d", "text": "Replace their amounts with the mean amount" }
+      ],
+      "answer": ["a"],
+      "explanation": "The flag marks rows that deserve a decision, not rows that are wrong: 33 are documented business orders and 55 are free orders (real zeros). Deleting them (b, c) or overwriting them (d) changes the population the model will meet in production. Which decisions need confirmation from the source owners, and where their answers are recorded, is part of the report."
+    }
+  ]
+}
