@@ -1,0 +1,215 @@
+{
+  "title": "Least squares and the normal equation",
+  "topic": "ml",
+  "difficulty": "intermediate",
+  "module": "ml/03-linear-models-and-svm/00-ordinary-least-squares-and-normal-equation/README.md",
+  "description": "Fitting a line by hand, why residuals sum to zero, Anscombe's quartet, leverage, the Engel residual funnel, and why inverting X transpose X loses digits compared with QR or lstsq.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Four points (0, 1), (1, 3), (2, 4), (3, 8). Using slope = Sxy / Sxx and intercept = mean(y) - slope x mean(x), what is the least-squares line?",
+      "options": [
+        { "id": "a", "text": "y = 0.7 + 11 x" },
+        { "id": "b", "text": "y = 0.7 + 2.2 x" },
+        { "id": "c", "text": "y = 1 + 2.33 x" },
+        { "id": "d", "text": "y = 4 + 2.2 x" }
+      ],
+      "answer": ["b"],
+      "explanation": "The means are 1.5 and 4. Sxx = 2.25 + 0.25 + 0.25 + 2.25 = 5 and Sxy = (-1.5)(-3) + (-0.5)(-1) + (0.5)(0) + (1.5)(4) = 11, so slope = 11 / 5 = 2.2 and intercept = 4 - 2.2 x 1.5 = 0.7. (c) is the line through the first and last points only, which ignores the two middle points and is not the least-squares line. (d) uses the mean of y as the intercept, which is the value at the mean of x, not at x = 0. (a) takes Sxy as the slope without dividing by Sxx."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "For the line y = 0.7 + 2.2 x through those four points, what are the residuals and the residual sum of squares?",
+      "options": [
+        { "id": "a", "text": "Residuals 0.3, 0.1, 1.1, 0.7 and RSS = 2.2" },
+        { "id": "b", "text": "Residuals 0.3, 0.1, -1.1, 0.7 and RSS = 0" },
+        { "id": "c", "text": "Residuals 0.3, 0.1, -1.1, 0.7 (they sum to 0) and RSS = 1.80" },
+        { "id": "d", "text": "Residuals -0.3, -0.1, 1.1, -0.7 and RSS = -1.80" }
+      ],
+      "answer": ["c"],
+      "explanation": "The line predicts 0.7, 2.9, 5.1, 7.3, so the residuals y - prediction are 0.3, 0.1, -1.1, 0.7; they sum to 0 as they must for a fit with an intercept. RSS = 0.09 + 0.01 + 1.21 + 0.49 = 1.80. (b) the residuals sum to zero but their squares do not. (a) has the wrong sign on the third residual, and the sum of the signed residuals would then be 2.2, which is not zero. (d) reverses the signs, and a sum of squares can never be negative."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Why do the residuals of a least-squares line that includes an intercept always sum to exactly zero (apart from floating-point rounding)?",
+      "options": [
+        { "id": "a", "text": "Because the data are assumed to be normally distributed" },
+        { "id": "b", "text": "Because the line is drawn through the first and last points" },
+        { "id": "c", "text": "Because squares are positive, positive and negative errors must cancel" },
+        { "id": "d", "text": "The normal equation says X^T e = 0, so the residual vector is orthogonal to every column of X, and one column is all ones, so the sum of the residuals is 0" }
+      ],
+      "answer": ["d"],
+      "explanation": "The first row of X^T e = 0 is 1^T e = sum of e_i = 0. It follows from the condition for the bottom of the bowl, not from the data. For the Engel fit the sum is about -1e-10 against residuals of size 100. (c) squaring has nothing to do with the cancellation. (a) no distribution is assumed. (b) a least-squares line need not pass through any data point; it passes through the centre (mean x, mean y)."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "All four of Anscombe's datasets give slope 0.50, intercept 3.00 and R squared 0.67. A teammate says: 'same numbers, same story, so one model summary is enough'. What is the right response?",
+      "options": [
+        { "id": "a", "text": "The summary cannot tell them apart: one is a noisy line, one a curve, one has an outlier and in one a single point at x = 19 carries the slope; plot the data and the residuals" },
+        { "id": "b", "text": "A larger sample would make the four datasets differ in their slopes" },
+        { "id": "c", "text": "The datasets must have been rounded so that their statistics agree" },
+        { "id": "d", "text": "Agree: identical R squared means identical fit quality" }
+      ],
+      "answer": ["a"],
+      "explanation": "Anscombe constructed the four sets to share their mean, line and R squared (the RSS differs only between 13.74 and 13.78). Only the first panel is a good use of a straight line. (d) is the mistake the example is built to show. (c) the numbers are not rounded to agree; they are real constructions. (b) the point is about what a summary hides, not about sample size."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "In Anscombe's set IV the leverage of the point at x = 19 is 1.00 and its residual is 0.00. What does that mean for the fit?",
+      "options": [
+        { "id": "a", "text": "The point is an outlier far from the line and should be deleted because its residual is large" },
+        { "id": "b", "text": "The line is forced exactly through that point, and it is the only evidence for a slope: with it removed all remaining x are 8, Sxx = 0 and the slope is undefined" },
+        { "id": "c", "text": "The fit is perfect, so R squared is 1" },
+        { "id": "d", "text": "The point has no influence, because a residual of 0 means it was fitted well" }
+      ],
+      "answer": ["b"],
+      "explanation": "The fitted value at a point is a weighted sum of all the y values, and a leverage of 1 means that point's own y has the whole weight, so its residual is exactly zero. High leverage is about where a point sits along x. (a) its residual is zero, not large. (d) a well-fitted look is exactly what hides a point that holds the line. (c) R squared is still 0.67."
+    },
+    {
+      "id": "q6",
+      "type": "truefalse",
+      "text": "A point has a high leverage only when it lies far from the fitted line.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Leverage is the diagonal entry of the hat matrix P = X (X^T X)^-1 X^T and depends only on X, that is on where the point sits along the features, not on y or on the residual. In Anscombe IV the point at x = 19 has leverage 1.00 and a residual of 0.00. The rule of thumb flags leverage above 2d / n; for d = 2 and n = 11 that is about 0.36, and the largest leverage in set I is 0.32."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "On the 235 Engel households the fit is food = 147.48 + 0.4852 x income with R squared = 0.83, but the residual spread is 48.3 for the poorest third, 74.8 for the middle and 172.6 for the richest third, and the Breusch-Pagan p is 1.4e-25. What does that mean?",
+      "options": [
+        { "id": "a", "text": "The p value shows the funnel is probably a coincidence" },
+        { "id": "b", "text": "The line is biased and its slope must be wrong" },
+        { "id": "c", "text": "R squared of 0.83 proves the assumptions hold" },
+        { "id": "d", "text": "The spread grows with income (about 3.6 times): heteroscedasticity. The line is still unbiased but its standard errors and intervals are wrong; transform, weight or use robust standard errors" }
+      ],
+      "answer": ["d"],
+      "explanation": "172.6 / 48.3 is about 3.6. Unequal spread breaks the fourth Gauss-Markov assumption (constant spread), which affects the standard errors and intervals but not the unbiasedness of the slope. A p value of 1.4e-25 is as clear a rejection of equal spread as one sees. (b) the estimate remains unbiased. (a) a tiny p means the opposite of coincidence. (c) R squared says how much variation the line explains, not whether the spread is constant."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Using the Engel fit food = 147.48 + 0.4852 x income (slope standard error 0.0144), what food spending does it predict for an income of 1,000 francs, and what is the interval of two standard errors for the slope?",
+      "options": [
+        { "id": "a", "text": "About 633 francs; the slope is between about 0.456 and 0.514" },
+        { "id": "b", "text": "About 485 francs; the slope is between 0.4708 and 0.4996" },
+        { "id": "c", "text": "About 633 francs; the slope is exactly 0.4852" },
+        { "id": "d", "text": "About 147 francs; the slope is between 0.4 and 0.6" }
+      ],
+      "answer": ["a"],
+      "explanation": "147.48 + 0.4852 x 1,000 = 632.7. Two standard errors are 0.0288, so the slope lies between 0.4564 and 0.5140. (b) drops the intercept, and its interval is one standard error. (c) a fitted slope is an estimate with an error, not an exact value. (d) 147 is the intercept, the prediction at income 0."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "The Engel data are re-fitted with income measured in thousands of francs instead of francs. What happens?",
+      "options": [
+        { "id": "a", "text": "The intercept is multiplied by 1,000" },
+        { "id": "b", "text": "The slope is multiplied by 1,000 (0.4852 becomes 485.18), while the intercept (147.475) and R squared (0.8304) stay the same" },
+        { "id": "c", "text": "The slope is divided by 1,000 and R squared falls" },
+        { "id": "d", "text": "Nothing changes at all" }
+      ],
+      "answer": ["b"],
+      "explanation": "Rescaling a column rescales its coefficient the opposite way and changes nothing about the fit, so the predictions and R squared are identical. The consequence: the size of a coefficient is not its importance; compare coefficients only after putting features on a common scale. (c) would happen if income were multiplied by 1,000, and R squared never changes under rescaling. (d) the slope is a different number. (a) the intercept is the prediction at income 0, which does not move."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "X has columns for 1, area in square feet, area in square metres (0.092903 x square feet) and bedrooms. A teammate runs `np.linalg.inv(X.T @ X) @ X.T @ y` and gets weights that look reasonable, then runs lstsq and gets different ones. What is going on?",
+      "options": [
+        { "id": "a", "text": "Both are correct and unique, so the difference is just rounding" },
+        { "id": "b", "text": "The model needs more bedrooms in the data" },
+        { "id": "c", "text": "X has rank 3 of 4 columns, so there is no unique answer: any split of the area effect between the two columns fits equally well; inv returned a confident-looking vector from a singular matrix, and lstsq returned the minimum-norm split" },
+        { "id": "d", "text": "inv is exact and lstsq is wrong" }
+      ],
+      "answer": ["c"],
+      "explanation": "The square-metre column is a multiple of the square-foot column, so only the combination of the two weights is identified. Inverting a singular matrix gave an answer-shaped result without any error, which is the real danger. The only identified quantity is the combined effect per square foot (weight on sqft plus weight on sqm x 0.092903). (d) neither is the uniquely right split. (a) the weights are not unique. (b) the problem is the duplicate column, not the data size."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "For the Longley data NumPy reports a condition number of 4.86e+09 for X and 2.38e+19 for X^T X, against 1 / machine epsilon = 4.5e+15 for float64. What follows?",
+      "options": [
+        { "id": "a", "text": "Forming X^T X reduces the condition number, which is why it is preferred" },
+        { "id": "b", "text": "Everything is fine, because 7.4 digits are always enough" },
+        { "id": "c", "text": "The condition numbers show that Longley has too few rows" },
+        { "id": "d", "text": "Forming X^T X squares the condition number (4.86e9 squared is about 2.4e19), past what float64 can resolve, which is why inv and solve keep only 7.4 correct digits while QR keeps 10.9 and lstsq 11.0" }
+      ],
+      "answer": ["d"],
+      "explanation": "kappa(X^T X) = kappa(X)^2 up to rounding, so the problem solved via the normal equations is much harder than the problem itself. (a) is the opposite. (c) the condition number measures how collinear the columns are, not how many rows there are. (b) 7 digits happen to be enough for Longley (the intercept's standard error is about 890,000), but a degree-8 polynomial leaves no correct digits through the normal equations while QR keeps 5.8."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "A polynomial y = 1 + x + x^2 + ... + x^d is fitted at x = 0, 1, ..., 20 so that every true coefficient is exactly 1. At degree 8 the normal equations return 0.0 correct digits and QR 5.8. Why do the powers of x cause this?",
+      "options": [
+        { "id": "a", "text": "x, x^2, x^3, ... over 0 to 20 grow together, so each column is nearly a multiple of its neighbour: multicollinearity makes the bowl a long thin ridge and the normal equations lose digits faster" },
+        { "id": "b", "text": "The polynomial has too many rows for the solver" },
+        { "id": "c", "text": "QR uses a different loss function" },
+        { "id": "d", "text": "The data are noisy, which hurts the normal equations more" }
+      ],
+      "answer": ["a"],
+      "explanation": "The data here are exact (no noise), so the loss is entirely about the arithmetic. Both solvers lose digits as the columns become collinear, the normal equations much faster, and both see the same data and the same exact answer. (d) there is no noise. (b) 21 rows and 9 columns is tiny. (c) QR minimises the same sum of squares; it only avoids forming X^T X."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "A weekly retraining job fits OLS on millions of rows and 50 columns that you have already checked are scaled and well conditioned. On well-conditioned data the lesson measured all four solvers equally accurate (largest error 0.0076), with solve(X^T X, X^T y) fastest, then the inverse, lstsq about ten times slower than solve and QR about twenty times. What is a reasonable choice?",
+      "options": [
+        { "id": "a", "text": "Always QR, because the normal equations are never acceptable" },
+        { "id": "b", "text": "np.linalg.solve on the normal equations, with the condition number logged next to the result; take the slower, safer solvers for a one-off fit or for data that may be ill conditioned" },
+        { "id": "c", "text": "np.linalg.inv(X.T @ X) @ X.T @ y, because it is the textbook formula" },
+        { "id": "d", "text": "Gradient descent, because the closed form cannot be used at that size" }
+      ],
+      "answer": ["b"],
+      "explanation": "The careful methods cost a constant factor and buy safety on the problems of section 5; when the columns are scaled and the condition number is small and logged, solving the normal equations is fast and as accurate. (c) the explicit inverse is slower and no better, and silently returns an answer for a singular matrix. (a) 'never' is too strong: the lesson says they are reasonable under those conditions. (d) 50 columns is far below the size at which X^T X causes trouble."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "A teammate wants to fit OLS with the normal equation to 100,000 sparse text features. How much memory does a dense float64 X^T X need?",
+      "options": [
+        { "id": "a", "text": "About 8 GB" },
+        { "id": "b", "text": "About 80 MB" },
+        { "id": "c", "text": "About 80 GB (100,000 x 100,000 x 8 bytes)" },
+        { "id": "d", "text": "About 800 MB" }
+      ],
+      "answer": ["c"],
+      "explanation": "100,000 x 100,000 = 10^10 entries, at 8 bytes each is 8 x 10^10 bytes, about 80 GB, and factoring it costs about d^3 = 10^15 operations. Use an iterative solver, a sparse least-squares solver or regularisation. (d), (a) and (b) are off by factors of 100, 10 and 1,000."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "You retrain a linear model a month later. Predictions are almost the same, but half the coefficients have changed sign. What is the most likely cause?",
+      "options": [
+        { "id": "a", "text": "OLS is a random algorithm, so coefficients differ on every run" },
+        { "id": "b", "text": "The learning rate was too high" },
+        { "id": "c", "text": "The model must be underfitting" },
+        { "id": "d", "text": "Two or more columns are nearly collinear: the data pin down the combination of those columns (so predictions agree) but not how it is split between them (so the weights swing)" }
+      ],
+      "answer": ["d"],
+      "explanation": "Check kappa(X) and the correlations between columns, then drop or combine columns or regularise; do not interpret the individual coefficients of collinear columns. (b) OLS via the normal equation has no learning rate. (a) the solution is deterministic for given data; it is the data's small change that the ill-conditioning amplifies. (c) predictions that stay the same say nothing about underfitting."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "On a log-log fit of the Engel data, ln(food) = 0.5451 + 0.8559 ln(income), how is the 0.8559 read?",
+      "options": [
+        { "id": "a", "text": "An elasticity: a 1% higher income goes with about 0.86% higher food spending; below 1 means food takes a smaller share of the budget as income rises, which is Engel's law" },
+        { "id": "b", "text": "It is the R squared of the model" },
+        { "id": "c", "text": "Each extra franc of income adds 0.8559 francs of food spending" },
+        { "id": "d", "text": "86% of households spend more on food as income rises" }
+      ],
+      "answer": ["a"],
+      "explanation": "In a log-log model the slope is the ratio of percentage changes. The lesson's R squared is 0.884 and the funnel is mostly gone (residual standard deviation 0.119, 0.131 and 0.158 by income third). (c) is the reading of a slope in the original units. (d) a slope is not a proportion of households. (b) R squared is a separate number."
+    }
+  ]
+}

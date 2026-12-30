@@ -1,0 +1,215 @@
+{
+  "title": "Gradient descent and feature units",
+  "topic": "ml",
+  "difficulty": "intermediate",
+  "module": "ml/03-linear-models-and-svm/01-gradient-descent-for-linear-regression/README.md",
+  "description": "Walking down the squared error by hand, the 2 / largest-curvature step limit, why units set the number of steps, the SGD noise floor, and when to use the normal equations instead.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Five points with the mean of x removed (x' = -2, -1, 0, 1, 2, y = 2, 3, 5, 4, 6) start at b = w = 0. The gradients of the mean squared error are dJ/db = -8 and dJ/dw = -3.6. With a step of 1/3, where does the first step land?",
+      "options": [
+        { "id": "a", "text": "b = -2.667 and w = -1.2" },
+        { "id": "b", "text": "b = 4 and w = 0.9, the minimum, in one step" },
+        { "id": "c", "text": "b = 8 and w = 3.6" },
+        { "id": "d", "text": "b = 2.667 and w = 1.2" }
+      ],
+      "answer": ["d"],
+      "explanation": "New = old - step x gradient: b = 0 - (1/3)(-8) = 2.667 and w = 0 - (1/3)(-3.6) = 1.2. (a) steps uphill. (c) forgets the step size. (b) is where the walk ends, but one step of 1/3 only goes part of the way (the slope even overshoots to 1.2 before coming back to 0.9)."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "On those centred points the curvatures are 2 for the intercept and 4 for the slope, and the step is 1/3. By what factor is each gap to the minimum multiplied at every step?",
+      "options": [
+        { "id": "a", "text": "1/3 for the intercept and -1/3 for the slope: the slope overshoots and comes back" },
+        { "id": "b", "text": "2 for the intercept and 4 for the slope" },
+        { "id": "c", "text": "2/3 for the intercept and 4/3 for the slope" },
+        { "id": "d", "text": "1/3 for both, so both creep up from below" }
+      ],
+      "answer": ["a"],
+      "explanation": "A one-dimensional bowl with curvature lambda turns a step eta into the factor 1 - eta x lambda: 1 - (1/3)(2) = 1/3 and 1 - (1/3)(4) = -1/3. The negative sign is the overshoot seen in the table (slope 1.2, then 0.8, then 0.93). Both gaps shrink by 3 per step, so the error left falls by 3 each step. (d) ignores the sign. (c) and (b) report the curvature or its multiples, not the contraction factor."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "A design matrix X with 10,000 rows and 100 columns has largest singular value 500. The mean squared error has curvature L = (2/n) x sigma_max^2. What is the largest stable step size, and what happens at a step of 0.05?",
+      "options": [
+        { "id": "a", "text": "L = 500, so the step must stay below 0.004" },
+        { "id": "b", "text": "L = 50, so the step must stay below 0.04; at 0.05 the factor on the steepest direction is 1 - 0.05 x 50 = -1.5 and the run overflows" },
+        { "id": "c", "text": "L = 25, so the step must stay below 0.08; 0.05 is safe" },
+        { "id": "d", "text": "L = 50, so the step must stay below 0.02 (1 / L)" }
+      ],
+      "answer": ["b"],
+      "explanation": "L = (2 / 10,000) x 500^2 = 50 and the limit is 2 / L = 0.04. At 0.05 the factor is -1.5 and (-1.5)^100 is about 4e17. (c) halves L by mistake. (d) 1 / L is a common safe step but half the limit, not the limit. (a) uses sigma_max itself as the curvature instead of its square times 2/n."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Two linear models are trained at the best step. Model A has condition number 2 and model B has condition number 1,000. About how many steps does each need to shrink the error 1,000-fold? (The contraction per step at the best step is (kappa - 1) / (kappa + 1).)",
+      "options": [
+        { "id": "a", "text": "Both about 7 steps; the condition number does not matter at the best step" },
+        { "id": "b", "text": "A about 7 steps, B about 14 steps, because the condition number is only a factor of 2 in the exponent" },
+        { "id": "c", "text": "A about 7 steps, B about 3,454 steps (roughly 490 times as many)" },
+        { "id": "d", "text": "A about 500 steps, B about 1,000 steps" }
+      ],
+      "answer": ["c"],
+      "explanation": "A: rho = 1/3, steps >= ln(0.001) / ln(1/3) = 6.29, so 7. B: rho = 999/1001 = 0.998002, ln rho = -0.0020, so about 3,454 steps. For large kappa the count grows in proportion to kappa. (b) and (a) ignore that rho approaches 1 as kappa grows. (d) are not computed from the formula."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "For the five points the lesson gives, as measured (x = 1 to 5), kappa = 70 and 484 steps for a million-fold cut at the best step; with the mean of x removed, kappa = 2 and 13 steps. Why does removing the mean help so much?",
+      "options": [
+        { "id": "a", "text": "Removing the mean makes the data less noisy" },
+        { "id": "b", "text": "Removing the mean changes the minimum of the loss, so the optimiser has an easier target" },
+        { "id": "c", "text": "It reduces the number of rows, so each step is cheaper" },
+        { "id": "d", "text": "A steeper line needs a lower intercept to stay near the middle of the points, so intercept and slope interact and the bowl is a long tilted oval; with the mean removed they decouple and each is its own one-dimensional bowl" }
+      ],
+      "answer": ["d"],
+      "explanation": "Centring makes the off-diagonal entry of the Hessian vanish, so the curvatures become 2 and 4 instead of 0.34 and 23.66. The line at the bottom is the same line. (b) the fitted line is unchanged; only the coordinates are. (a) the noise is identical. (c) the number of rows is unchanged; the saving is in the number of steps."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "The same five points as measured, stepped from the origin for 60 steps at 95%, 100% and 105% of the limit 2 / lambda_max, leave errors of 0.00229, 1.27 and 388 (started at 4.2). What does the middle number show?",
+      "options": [
+        { "id": "a", "text": "At exactly the limit the steep direction is multiplied by -1 every step, so it neither grows nor shrinks and 1.27 of the error stays for ever" },
+        { "id": "b", "text": "At the limit the run diverges as fast as at 105%" },
+        { "id": "c", "text": "At exactly the limit the run has nearly converged" },
+        { "id": "d", "text": "The limit is not a sharp boundary: results vary at random around it" }
+      ],
+      "answer": ["a"],
+      "explanation": "At 2 / lambda_max the factor 1 - eta x lambda_max is exactly -1, so that component keeps its size and flips sign. Below the limit it decays (0.95 gives a factor of -0.9), above it grows (-1.1). (c) 1.27 out of 4.2 is far from converged. (d) the cliff is a sharp, computable edge. (b) the error at the limit stays at 1.27 instead of growing to 388."
+    },
+    {
+      "id": "q7",
+      "type": "truefalse",
+      "text": "The best step size is a property of the model: once you have found it for a line fitted to income in francs, it carries over unchanged when income is measured in thousands of francs.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "The step size is a property of the model in these units. For the five points the best step is 0.083 as measured and 0.5 standardised, and for the Engel incomes it is about 8e-07 as measured against 0.5 standardised. A grid search over steps in raw units is searching a range that is nine orders of magnitude from where the standardised problem lives. Standardise first; then the step size becomes a property of the model."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "On the 442 diabetes patients with the mean removed, 200,000 steps leave 0.00067 of the error and an RMSE of 53.48, equal to the RMSE at the exact solution, but the worst coefficient is still 3.5% off and the gradient norm is 8.28. What does it show?",
+      "options": [
+        { "id": "a", "text": "The data are too noisy to determine the coefficients" },
+        { "id": "b", "text": "The step size was too large and the run diverged" },
+        { "id": "c", "text": "A loss that has stopped falling does not tell you the coefficients have arrived: along a flat direction the loss barely changes while the coefficients are still far; check the gradient norm and the change in the weights" },
+        { "id": "d", "text": "The run converged, because the RMSE equals the minimum" }
+      ],
+      "answer": ["c"],
+      "explanation": "With condition number 76,300 the loss is almost flat along some direction, so the loss looks finished while the coefficients along it are still moving. Standardised (kappa 470) the same data finish in 2,936 steps with every coefficient exact and a gradient norm of 0.0006. (d) is the trap. (a) the exact solution has well-defined coefficients; the walk simply has not got there. (b) the loss did not blow up."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "scikit-learn's SGDRegressor with default settings is fitted on the raw diabetes columns. The test RMSE is 2.4e13 and no warning is raised. With a StandardScaler in front the same defaults reach 56.77, against 56.39 for LinearRegression. What is the right fix and why?",
+      "options": [
+        { "id": "a", "text": "Use a smaller random seed" },
+        { "id": "b", "text": "Switch to LinearRegression for good, because SGDRegressor cannot work on this data" },
+        { "id": "c", "text": "Run it for more epochs until the loss comes down" },
+        { "id": "d", "text": "Put the scaler and the model in one Pipeline fitted on the training rows; SGD is sensitive to feature scaling because the steep direction sets the largest safe step and the default step is far above it for raw units" }
+      ],
+      "answer": ["d"],
+      "explanation": "In raw units the largest curvature is huge, so the default step is far above 2 / lambda_max and the weights blow up. Lowering eta0 to 1e-07 stays finite (61.99) but warns it did not converge, so scaling is the better fix. (a) the seed is not the problem. (b) LinearRegression is a fine alternative here, but the lesson's point is that SGD works after scaling. (c) more epochs make a diverging run worse."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "A serving script runs `scaler = StandardScaler().fit(np.vstack([X_train, X_test]))` for training and `model.predict(StandardScaler().fit_transform(X_request))` for each request. What goes wrong?",
+      "options": [
+        { "id": "a", "text": "Refitting a scaler on a request means a single row has a spread of 0 (a row of zeros) and a batch is standardised by its own mean, so the same patient gets different predictions depending on who else is in the request; fit once on the training rows and ship the scaler with the weights" },
+        { "id": "b", "text": "StandardScaler cannot be saved" },
+        { "id": "c", "text": "Nothing: fit_transform on new data is the standard way to use a scaler" },
+        { "id": "d", "text": "The only problem is the test rows in the training fit, which changes RMSE by 0.001" }
+      ],
+      "answer": ["a"],
+      "explanation": "The mean and spread are model parameters. The test-row leak in the first line is real but tiny here (56.769 against 56.770 RMSE on 442 rows); the serving bug in the second is not small. (c) fit_transform belongs only to the training data. (d) ignores the bigger bug. (b) a fitted scaler is an ordinary object and is saved in a pipeline."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "A mini-batch gradient is written as `g = X_b.T @ (X_b @ w - y_b)` without the 2/m factor. A step size that was safe at batch size 32 diverges at batch size 2048. What is the cause?",
+      "options": [
+        { "id": "a", "text": "The batch is no longer random" },
+        { "id": "b", "text": "Without the 2/m the gradient is a sum, so it grows with the batch size: 2048 / 32 = 64 times larger steps, above 2 / lambda_max" },
+        { "id": "c", "text": "2048 rows overflow the matrix product" },
+        { "id": "d", "text": "Larger batches always need smaller learning rates because of noise" }
+      ],
+      "answer": ["b"],
+      "explanation": "With the 2/m factor the expected gradient does not depend on the batch size and you can change it without retuning the step. (d) larger batches reduce noise and need no smaller step. (c) 2048 rows is tiny. (a) a bigger batch is just as random."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Gradient descent on standardised income (mean 982.47, spread 518.12) gives an intercept of 624.15 and a slope of 251.38 (francs of food per spread of income). What are the intercept and slope in francs of income?",
+      "options": [
+        { "id": "a", "text": "Slope 251.38 / 982.47 = 0.2559 and intercept 147.48" },
+        { "id": "b", "text": "Slope 251.38 x 518.12 = 130,244 and intercept 624.15" },
+        { "id": "c", "text": "Slope 0.4852 and intercept 147.48" },
+        { "id": "d", "text": "Slope 0.4852 and intercept 624.15, unchanged" }
+      ],
+      "answer": ["c"],
+      "explanation": "From y = w (x - mu) / sigma + b: slope = w / sigma = 251.38 / 518.12 = 0.4852, intercept = b - w mu / sigma = 624.15 - 251.38 x 982.47 / 518.12 = 624.15 - 476.67 = 147.48, the line of the previous module. (b) multiplies instead of dividing. (d) forgets that the intercept moves when the slope is un-scaled. (a) divides by the mean instead of the spread."
+    },
+    {
+      "id": "q13",
+      "type": "multiple",
+      "text": "A constant step with small mini-batches never settles: the weights wander in a noise ball. Which changes reduce it? Select all that apply.",
+      "options": [
+        { "id": "a", "text": "A decaying step such as eta0 / (1 + 0.01 t), which meets the Robbins-Monro conditions" },
+        { "id": "b", "text": "A larger batch (the floor times the batch size was about 733, 756 and 850 for batches of 1, 4 and 16)" },
+        { "id": "c", "text": "Running more steps at the same constant step: the floor falls like 1 / t" },
+        { "id": "d", "text": "A smaller step (the floor is roughly proportional to the step)" }
+      ],
+      "answer": ["a","b","d"],
+      "explanation": "(d), (b) and (a) are the lesson's measured remedies; averaging the last iterates (Polyak averaging) is a fourth. (c) is false: the gradient noise does not vanish at the minimum, so the floor stays where the step size and batch size put it, however long you run. After 60,000 examples the decaying step reached 15.4 above the minimum against 863.4 for one example per step with a constant step."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "A teammate says: 'we have 10^9 rows and 300 features, the data does not fit in memory, so we cannot use the normal equations and need SGD'. What do you answer?",
+      "options": [
+        { "id": "a", "text": "X^T X is a sum over rows, so accumulate it chunk by chunk with memory O(d^2) (300 x 300) and solve once; what the normal equations cannot escape is d, not n" },
+        { "id": "b", "text": "Use the normal equations only if n is below 10^6" },
+        { "id": "c", "text": "Agree: the normal equations need all rows in memory" },
+        { "id": "d", "text": "Take the inverse of X^T X for each chunk and average the answers" }
+      ],
+      "answer": ["a"],
+      "explanation": "The cost of forming X^T X is O(n d^2) and holding it O(d^2), whatever n is; the lesson streamed a million rows through both methods and neither held more than a chunk. SGD becomes the better tool when d is in the tens of thousands (at d = 50,000, X^T X alone is 20 GB) or the model has no formula. (c) is the half-truth the lesson corrects. (b) n does not set the limit. (d) averaging chunk solutions is not the normal equation for the whole data."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "After standardising the six Longley columns the Hessian eigenvalues run from 0.00075 to 9.2: kappa = 12,220, and gradient descent needs about 84,000 steps for a million-fold cut. Why can't scaling fix this, and what can?",
+      "options": [
+        { "id": "a", "text": "A different random seed" },
+        { "id": "b", "text": "What is left is correlation between columns (GNP, deflator, population and year rise together), not units; ridge regression adds a constant to the diagonal of H and lifts the smallest eigenvalue, or use a direct solver" },
+        { "id": "c", "text": "More data, because the walk needs more rows" },
+        { "id": "d", "text": "A larger step size, because the step is far below the limit" }
+      ],
+      "answer": ["b"],
+      "explanation": "Scaling removes the part of the condition number that comes from units. The smallest eigenvalue belongs to a combination of columns that the data barely determines, the same fact that cost the normal equations their digits. (d) the best step is already at the limit (0.2172) because kappa is so large. (c) more rows of the same kind do not decorrelate the columns. (a) a seed has no role in full-batch descent."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "On the centred five points the curvatures are 2 and 4, so the limit is 2 / 4 = 0.5. A run with step 0.55 starts with J - J_min = 17.6, falls to 2.5 at step 1 and then rises: 3.36, 4.84, 6.97. What multiplies J - J_min each step, and why does the first step look like progress?",
+      "options": [
+        { "id": "a", "text": "0.64 per step, so the run is converging slowly" },
+        { "id": "b", "text": "1.2 per step, because J - J_min is not squared" },
+        { "id": "c", "text": "1.44 per step ((1 - 0.55 x 4) = -1.2, squared); the first step still lowers the loss because the error is mostly along the gentler direction, and the steep direction's growth takes over after that" },
+        { "id": "d", "text": "1 per step: it is at the limit" }
+      ],
+      "answer": ["c"],
+      "explanation": "The factor on the steep coordinate's error is -1.2, and J - J_min is the square of the error, so it is multiplied by 1.44. The first step looks like progress because the starting error is mostly along the gentler direction. (a) 0.64 is the factor for a too-small step of 0.1 (0.8 squared). (b) forgets that J - J_min is quadratic in the error. (d) 0.55 is above the limit 0.5, not at it."
+    }
+  ]
+}

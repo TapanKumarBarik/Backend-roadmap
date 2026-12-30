@@ -1,0 +1,215 @@
+{
+  "title": "Testing an optimizer you wrote",
+  "topic": "ml",
+  "difficulty": "intermediate",
+  "module": "ml/02-math-for-machine-learning/09-capstone-gradient-descent-from-scratch/README.md",
+  "description": "Checking the pieces of a hand-written optimizer, not the final loss: finite-difference gradient checks, Adam's first step, why a summed loss hides in Adam, and why a model can pass on accuracy and still be broken.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Three tumours with a standardised mean radius x = 1.1, -0.2, -1.4 and labels 1, 0, 0. A logistic model p = sigmoid(w x + b) starts at w = b = 0 and uses the mean log loss. What is the loss at the start?",
+      "options": [
+        { "id": "a", "text": "2.0794 (3 ln 2), because the loss is summed over the three rows" },
+        { "id": "b", "text": "0.6931 (ln 2), because every predicted probability is one half" },
+        { "id": "c", "text": "0.5, the probability of each class" },
+        { "id": "d", "text": "0, because the weights are zero" }
+      ],
+      "answer": ["b"],
+      "explanation": "At w = b = 0 every z is 0 and every probability is 1/2, so each row costs ln 2 and the mean is ln 2 = 0.6931. (c) is the probability, not a loss. (d) zero weights do not give zero loss: they give maximum uncertainty. (a) is the summed loss, but this module's loss is the mean."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "On the same three tumours at w = b = 0 the residuals p - y are -0.5, +0.5 and +0.5. What are dL/dw and dL/db for the mean loss, where dL/dw = (1/3) sum of (p - y) x?",
+      "options": [
+        { "id": "a", "text": "dL/dw = -1.35 and dL/db = 0.5" },
+        { "id": "b", "text": "dL/dw = 0.45 and dL/db = -0.1667" },
+        { "id": "c", "text": "dL/dw = -0.45 and dL/db = 0.1667" },
+        { "id": "d", "text": "dL/dw = -0.15 and dL/db = 0.5" }
+      ],
+      "answer": ["c"],
+      "explanation": "dL/dw = (-0.5 x 1.1 + 0.5 x (-0.2) + 0.5 x (-1.4)) / 3 = -1.35 / 3 = -0.45, and dL/db = 0.5 / 3 = 0.1667. (b) has both signs flipped. (a) is the sum over the three rows, not the mean. (d) divides the weight gradient's terms wrongly and leaves the bias gradient unaveraged."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "One step of plain gradient descent with a step of 0.5 from w = b = 0, using the gradient (-0.45, 0.1667). Where does it land?",
+      "options": [
+        { "id": "a", "text": "w = -0.2250 and b = 0.0833, because the step follows the gradient" },
+        { "id": "b", "text": "w = 0.1 and b = -0.1, because each parameter moves by the learning rate" },
+        { "id": "c", "text": "w = 0.45 and b = -0.1667, the step is the gradient itself" },
+        { "id": "d", "text": "w = 0.2250 and b = -0.0833, and the loss drops from 0.6931 to 0.5864" }
+      ],
+      "answer": ["d"],
+      "explanation": "New = old - step x gradient: w = 0 - 0.5 x (-0.45) = 0.225 and b = 0 - 0.5 x 0.1667 = -0.0833. (a) moves uphill. (b) is Adam's first step with a learning rate of 0.1 (lr x the sign of the gradient), a different optimizer. (c) forgets the step size of 0.5."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "A gradient check at w = b = 0 compares the analytic dL/dw with the central difference (L(w + h) - L(w - h)) / 2h. The numeric value is -0.4500 and the code's analytic value reads -1.3500. What is the most likely bug?",
+      "options": [
+        { "id": "a", "text": "The loss is summed over the rows and not averaged, so the gradient is 3 times too large (a flipped sign would read +0.4500)" },
+        { "id": "b", "text": "The gradient has the wrong sign" },
+        { "id": "c", "text": "The weights were not initialised at zero" },
+        { "id": "d", "text": "The step size h = 0.001 is too large" }
+      ],
+      "answer": ["a"],
+      "explanation": "-1.35 is exactly 3 x -0.45, the number of rows, so a division by n is missing; the relative error is 200%. A wrong sign would read +0.4500, also 200% away but with a different value. (d) h = 0.001 gives agreement to six decimals on the correct gradient. (c) the check is made at a point you choose, w = b = 0 here."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "A hand-written Adam leaves out both bias corrections. With beta1 = 0.9 and beta2 = 0.999 its first step is lr x (1 - beta1) / sqrt(1 - beta2) times the sign of the gradient. With beta2 = 0.9999, how many times too long is the first step?",
+      "options": [
+        { "id": "a", "text": "1 time (no error)" },
+        { "id": "b", "text": "10 times" },
+        { "id": "c", "text": "3.162 times" },
+        { "id": "d", "text": "31.6 times" }
+      ],
+      "answer": ["b"],
+      "explanation": "(1 - 0.9) / sqrt(1 - 0.9999) = 0.1 / 0.01 = 10. (c) is the factor for beta2 = 0.999, the usual default. (d) is the factor for beta1 = 0 and beta2 = 0.999. (a) is the factor only for beta2 = 0.99, where it happens to be 0.1 / 0.1 = 1."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "With beta1 = 0.9 and beta2 = 0.99, the first Adam step without bias correction is exactly 1.000 times lr, so a test 'the first Adam step equals lr per weight' passes on code that omits the correction. What does that tell you about the test?",
+      "options": [
+        { "id": "a", "text": "Adam with beta2 = 0.99 is exactly unbiased" },
+        { "id": "b", "text": "The test is wrong and should be removed" },
+        { "id": "c", "text": "The two errors (m too small by 10, sqrt(v) too small by 10) happen to cancel at the first step; the test is not a test of the whole correction, and later steps are still off" },
+        { "id": "d", "text": "The correction is not needed when beta2 = 0.99" }
+      ],
+      "answer": ["c"],
+      "explanation": "(1 - 0.9) / sqrt(1 - 0.99) = 0.1 / 0.1 = 1, so the first step is right by accident while m and v are still biased on every later step. The harness uses beta2 = 0.999, where the test does catch the omission (3.162). (d) and (a) are false for the later steps. (b) the test is useful with the default beta2; it just has to be read with its limits."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "A batch of 32 rows with a summed loss has a gradient 32 times the mean. At a mean gradient of 0.45 and a learning rate of 0.05, what is the plain SGD step with the sum, and what is Adam's first step?",
+      "options": [
+        { "id": "a", "text": "SGD 0.0225 and Adam 0.05 for both, so a summed loss changes nothing" },
+        { "id": "b", "text": "SGD 0.0225 and Adam 1.6" },
+        { "id": "c", "text": "SGD 0.72 and Adam 1.6, both 32 times larger" },
+        { "id": "d", "text": "SGD 0.72 (32 times larger than the 0.0225 of the mean); Adam 0.05 in both cases, because m and sqrt(v) scale together" }
+      ],
+      "answer": ["d"],
+      "explanation": "SGD's step is lr x gradient = 0.05 x 14.4 = 0.72. Adam's first corrected step is lr x g / |g| = 0.05 whatever the scale of g. That is why a summed loss is invisible in Adam's loss curve (0.0324 for the reference and for the summed run alike) and visible in SGD, in the gradient check and in any term added to the loss. (a), (c) and (b) ignore one of the two behaviours."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "In the lesson's check, Adam's first step on a gradient of 1e-9 is 0.0045 and not 0.05. Why does the scale invariance stop there?",
+      "options": [
+        { "id": "a", "text": "The corrected sqrt(v) is 1e-9, smaller than epsilon = 1e-8, so epsilon dominates the denominator" },
+        { "id": "b", "text": "Floating-point numbers cannot represent 1e-9" },
+        { "id": "c", "text": "The bias correction fails for gradients below 1e-8" },
+        { "id": "d", "text": "Adam's first step is always smaller for small gradients because the learning rate shrinks" }
+      ],
+      "answer": ["a"],
+      "explanation": "The step is lr x g / (|g| + epsilon) = 0.05 x 1e-9 / (1e-9 + 1e-8) = 0.0045. Once the gradient is near epsilon the denominator no longer tracks it. (d) the learning rate is a constant. (b) 1e-9 is representable. (c) the bias correction is a division by 1 - beta, independent of the gradient size."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "A gradient check on 20 rows of a batch-of-32 loss reports a worst relative error of 0.95. A second run, after another change, reports exactly 2.00. What are the likely causes?",
+      "options": [
+        { "id": "a", "text": "Both are normal because relative errors between 0 and 2 are acceptable" },
+        { "id": "b", "text": "0.95 points to a missing division by the batch size (about 1 - 1/32); exactly 2.00 means the sign of the gradient is flipped" },
+        { "id": "c", "text": "Both mean the learning rate is too high" },
+        { "id": "d", "text": "0.95 means a flipped sign and 2.00 a missing division" }
+      ],
+      "answer": ["b"],
+      "explanation": "If the analytic gradient is c times the numeric one, the relative error |a - n| / max(|a|, |n|) is 1 - 1/c: close to 0.97 for c = 32 (0.95 in the harness, which reports the worst of 31 parameters on 20 rows). A flipped sign gives |a - n| = 2|n|, so exactly 2. (d) swaps them. (c) the gradient check does not involve a learning rate. (a) a correct gradient gave 7.56e-11 and the harness limit is 1e-6."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "A gradient check uses `h = 1e-12` and reports a relative error of about 1e-4 on a gradient that is known to be correct. h = 1e-5 would have given 1e-10 or better. What explains it?",
+      "options": [
+        { "id": "a", "text": "The loss is not differentiable" },
+        { "id": "b", "text": "The central difference only works for h greater than 1" },
+        { "id": "c", "text": "The two loss values are almost identical, so their difference is dominated by rounding error of order machine epsilon / h; h should be small but not that small" },
+        { "id": "d", "text": "Smaller h always gives a smaller error, so something else is wrong" }
+      ],
+      "answer": ["c"],
+      "explanation": "The truncation error of the central difference is of order h squared, but the rounding error of subtracting two nearly equal numbers and dividing by 2h grows like epsilon_machine / h. With h = 1e-12 the second term wins. (d) is the misconception the question is about. (b) h = 1 would make the h-squared term large. (a) the logistic loss is smooth."
+    },
+    {
+      "id": "q11",
+      "type": "truefalse",
+      "text": "It is enough to check a new gradient function at w = 0 on a single row: if the numeric and analytic gradients agree there, the formula is right.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "At w = 0 many gradients vanish or cancel by symmetry, so a wrong formula can pass. Test at a random point, on a few rows, with a relative error. The check costs two loss evaluations per parameter (62 for a model of 30 weights and a bias), so run it once on a handful of rows, not during training."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "The harness fixes its thresholds (final loss at most 1.5 times the reference's, accuracy at most 2 points below it, loss never above 1.5) from the reference run, before any mistake is put back. Why?",
+      "options": [
+        { "id": "a", "text": "A threshold chosen after seeing the bugs is tuned to them and proves nothing about the next bug" },
+        { "id": "b", "text": "So that every mistake is guaranteed to fail at least one check" },
+        { "id": "c", "text": "Thresholds can only be computed on the reference run" },
+        { "id": "d", "text": "It makes the checks run faster" }
+      ],
+      "answer": ["a"],
+      "explanation": "Fixing the thresholds first means the measurement tests what the checks catch that you did not plan for. (c) a threshold can be set from anything; the point is when. (d) speed is unaffected. (b) the opposite is shown: some mistakes fail only one check, and the lab measured every combination instead of predicting it."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "In the lab, switching on 'loss summed', 'no bias correction' and 'rows sorted by label' together ends at a training loss of 0.0319 and a held-out accuracy of 0.9720, against 0.0377 and 0.9720 for the reference. Three checks fail. What should the team do?",
+      "options": [
+        { "id": "a", "text": "Re-run it with another seed until the checks pass" },
+        { "id": "b", "text": "Treat it as broken: this is a model that would ship, and the checks protect the next change, not just this run" },
+        { "id": "c", "text": "Loosen the thresholds until the three checks pass" },
+        { "id": "d", "text": "Ship it, because the loss and accuracy are at least as good as the reference" }
+      ],
+      "answer": ["b"],
+      "explanation": "Each of the three mistakes is invisible in the aggregate numbers (Adam hides the sum, one run may even train better without the correction, and the loss cannot see batches of a single class) and each fails a check that points at its cause. (d) is exactly the trap the capstone is about. (c) moves the goalposts, the mistake of fixing thresholds after the fact. (a) a re-run does not remove the mistakes."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "A data loader change sorts the rows by label before batching. The run ends at a loss of 0.0331 against 0.0377 for the reference, with the same accuracy, but a check fails. Which check and why?",
+      "options": [
+        { "id": "a", "text": "The first-step test, because Adam's first step depends on the row order" },
+        { "id": "b", "text": "None: a loss at or below the reference's proves the loader is fine" },
+        { "id": "c", "text": "The check that the first batch holds both classes: with sorted rows the early batches hold one class each, which the final loss cannot see" },
+        { "id": "d", "text": "The gradient check, because sorting changes the gradient formula" }
+      ],
+      "answer": ["c"],
+      "explanation": "In the 16-row program the 'rows sorted by label' case ends at 0.0331 and fails only the batch-composition test. With shuffling off and rows sorted, early batches contain one class, a defect the optimizer later averages out. (d) the formula is unchanged. (a) the first step is the same function of the first gradient and does not check composition. (b) is the conclusion the capstone argues against."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "How much of Adam's second-moment bias is left at the end of the reference run of 840 steps with beta2 = 0.999?",
+      "options": [
+        { "id": "a", "text": "About 0.01, because it takes only 44 steps to be within 1%" },
+        { "id": "b", "text": "About 0.99, because 840 steps is more than 4,603" },
+        { "id": "c", "text": "None: the correction removes it in the first step" },
+        { "id": "d", "text": "1 - 0.999^840 is about 0.57, so the average has reached only 57% of its unbiased size and the biased phase is most of the run" }
+      ],
+      "answer": ["d"],
+      "explanation": "0.999^840 is about 0.43, so 1 - beta2^t is 0.57: without the correction v would still be underestimated by about 43% at the last step. 44 steps is the figure for beta1 = 0.9 (a), 4,603 steps for beta2 = 0.999 to be within 1% of unbiased. (c) the bias is what the correction divides out. (b) 840 is smaller than 4,603, not larger."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Zhang et al. report that omitting Adam's bias correction (BERTAdam) causes many degenerate runs on small datasets. The lesson's own measurement on the 569-tumour logistic regression found a final loss of 0.0331 without it against 0.0378 with it (ten seeds each), accuracy 0.9699 against 0.9706. How does the lesson say to read this?",
+      "options": [
+        { "id": "a", "text": "As a warning about the checks, not as proof of an effect size: a convex problem with 840 steps is not a pretrained transformer fine-tuned on a small dataset" },
+        { "id": "b", "text": "As proof that the bias correction never matters for logistic regression" },
+        { "id": "c", "text": "As proof that the BERT finding is wrong" },
+        { "id": "d", "text": "As a reason to remove the bias correction from the reference optimizer" }
+      ],
+      "answer": ["a"],
+      "explanation": "The lesson says its measurement agrees with the shape of the case but not with its size, and that the case is a warning about testing the first step, which does not depend on the dataset or the seed. (c) and (b) over-generalise a single small convex experiment. (d) the correction is part of Adam as defined; the point of the check is to keep it."
+    }
+  ]
+}
