@@ -520,6 +520,41 @@
           "A weekly demand forecast with a rolling-origin backtest and prediction intervals"
         ]
       },
+      "next": "data-scientist-trust"
+    },
+    {
+      "id": "data-scientist-trust",
+      "title": "Data Scientist: Statistics, Fairness, Privacy and Causality",
+      "topic": "Machine Learning",
+      "goal": "Put honest uncertainty on a result and defend a launch decision: samples and standard errors, confidence intervals, hypothesis tests and power, A/B test maths, Bayesian inference and the bootstrap; then explain a model with SHAP and LIME, measure and reduce unfairness, limit what a model leaks with differential privacy, and ask what a change causes.",
+      "audience": "Data scientists and ML engineers who can build a model and now have to say how sure they are, whether it is fair and safe to use, and whether an intervention caused the effect they see.",
+      "difficulty": "intermediate",
+      "prerequisites": [
+        "The Data Scientist: Boosting, Features and Forecasting path, or equivalent: a validated tabular model and a feel for train/test splits",
+        "Comfort with probability at the level of the Math for Machine Learning track"
+      ],
+      "skills": [
+        "Confidence Intervals, Hypothesis Tests and Power",
+        "A/B Test Maths, the Bootstrap and Bayesian Inference",
+        "SHAP, LIME and Counterfactual Explanations",
+        "Fairness Metrics, Bias Measurement and Model Cards",
+        "Differential Privacy, Causal Graphs and Uplift Modelling"
+      ],
+      "steps": [
+        "ml/11-probability-and-statistics-for-ml",
+        "ml/13-explainability-and-fairness",
+        "ml/14-privacy-and-causal-inference"
+      ],
+      "milestone": {
+        "title": "An Experiment and a Model Audit",
+        "description": "Analyse an experiment end to end and defend the launch decision, then audit a model for explainability and fairness and write down what you would change.",
+        "deliverables": [
+          "An experiment analysis with an interval, a power calculation and a stated decision rule",
+          "A check for sample ratio mismatch and for peeking",
+          "A SHAP explanation and a group-by-group fairness comparison of one model",
+          "A model card that lists the limits of the model and of the audit"
+        ]
+      },
       "next": "data-scientist-production"
     },
     {
@@ -552,6 +587,40 @@
           "A candidate retrieval stage and a learned ranker scored with NDCG@10",
           "A drift check on three features with a stated alert threshold",
           "A one-page A/B test plan: metric, sample size, guardrails and stop rule"
+        ]
+      },
+      "next": "ml-specialisations"
+    },
+    {
+      "id": "ml-specialisations",
+      "title": "Machine Learning: Reinforcement Learning and Optimisation",
+      "topic": "Machine Learning",
+      "goal": "Learn from feedback instead of labels (bandits, Markov decision processes, Q-learning, policy gradients) and understand why training converges: convex functions, gradient descent step sizes, Lagrange multipliers and KKT conditions, Newton methods, stochastic optimisers and non-convex landscapes.",
+      "audience": "Learners who finished the core machine learning tracks and want the theory behind training and the methods for learning from interaction.",
+      "difficulty": "advanced",
+      "prerequisites": [
+        "The Math for Machine Learning track, or equivalent calculus and linear algebra",
+        "A working Python habit: you can run and change the lessons code"
+      ],
+      "skills": [
+        "Bandits, MDPs and Q-learning",
+        "Policy Gradients and Offline Evaluation",
+        "Convexity and Gradient Descent Convergence",
+        "Lagrange Multipliers and KKT Conditions",
+        "Second-Order and Stochastic Optimisers"
+      ],
+      "steps": [
+        "ml/09-reinforcement-learning-and-bandits",
+        "ml/12-optimisation-for-ml"
+      ],
+      "milestone": {
+        "title": "Policies and Optimisers Compared",
+        "description": "Compare two policies on a reproducible environment and two optimisers on the same objective, and say which assumptions each result needs.",
+        "deliverables": [
+          "A reproducible environment with a seed and two policies compared on the same episodes",
+          "An offline estimate of a policy value, with its assumptions written down",
+          "Two optimisers run on the same objective with a convergence plot",
+          "A note on which step size and which assumption made each one work"
         ]
       },
       "next": "deep-learning-from-scratch"
