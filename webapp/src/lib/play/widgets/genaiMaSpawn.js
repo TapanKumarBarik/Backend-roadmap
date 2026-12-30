@@ -34,8 +34,8 @@ export function mount(body) {
     sliders[3].input.disabled = state.strategy === 'share';
     buttons.forEach((x) => x.el.setAttribute('aria-pressed', String(x.id === state.strategy)));
     shareNote.hidden = state.strategy !== 'share';
-    const r = { ...plan(state), b: state.b, d: state.d };
-    r.pct = pyFixed(100 * r.coverage, 1);
+    const base = plan(state);
+    const r = { ...base, b: state.b, d: state.d, pct: pyFixed(100 * base.coverage, 1) };
     const limits = T.limitsText(state.maxCalls, state.maxDepth, state.strategy);
     status.textContent = limits
       ? T.status(r, limits) + (r.leaves === 0 ? T.leavesZero : r.coverage < 1 ? T.leavesSome : T.leavesAll)
