@@ -70,3 +70,56 @@ Nothing goes on the sheet that the lesson does not already show and support; no 
 
 - NumPy, pandas, scikit-learn and matplotlib do not run in the page yet (the wheels are not hosted), so library workflows show captured output.
 - `initialJsKb` in `site.config.json` is the first-page JavaScript budget; a new piece must stay lazy-loaded.
+
+## v4 additions (2026-12-30): readable first, deep second
+
+v3 made lessons correct and checked. A review of the 142 lessons found the next problem is the first reading: foundations lessons run 7,000 to 9,000 words (45 to 120 minutes with the exercises) and open with derivations before the reader knows what the algorithm does. v4 keeps all of v3 and changes the order and the packaging. The pilot lessons are 01/00, 02/05, 04/00, 05/05 and 04/10; once they are reviewed, this is the standard for the rest.
+
+### 1. The top of every lesson (after the H1, before "Why This Matters")
+
+- **What you will learn:** three outcomes a reader can check ("compute the Gini impurity of a node by hand", not "understand impurity").
+- **Before you start:** the concepts needed, each a link to the lesson that teaches it. Nothing that is taught later may be a prerequisite.
+- **How to read this lesson:** a three-row table: Core (everyone, 10 to 15 minutes), Hands-on (you implement it, 20 to 40 minutes), Advanced (interview candidates and experienced engineers, optional). Each row names the sections and the reading time, counted by `readingMinutes` on the sections it names (prose at 200 words a minute, code and output excluded).
+- **In 60 seconds:** a plain-English paragraph and one picture or table: what it does, when you reach for it, the one number that tells you it worked.
+
+### 2. Every section heading carries its tier
+
+Write `## Title (Core)`, `(Hands-on)` or `(Advanced)`. Core comes first and stands alone: a reader who stops at the end of the Core sections can use the idea. The order inside Core is: the problem in a familiar situation, five to ten data points worked by hand with a question, the intuition as a picture, then the formula with its symbols and one numeric substitution, then a short program with its output explained directly below it. Advanced material (derivations, complexity, numerical stability, production notes, the interview section) comes last and never gates a Core step.
+
+### 3. Mathematics, in this order every time
+
+Problem, a small table of numbers, the formula, a symbol table (symbol, meaning), the substitution with those numbers, then the questions that build understanding: why this form, what an outlier does, when another form is better, what the number means in the units of the problem. Derivations after that, in Advanced.
+
+### 4. Every lab and exercise has three prompts
+
+Predict what will happen, run it, explain why the result changed. The answer to Predict is hidden (`<details>`) until the reader has had a go.
+
+### 5. Practice block (one section, replacing separate exercises, checkpoint and interview sections)
+
+Three conceptual questions, two numerical ones, two implementation or debugging ones, one real-world decision scenario, one independent exercise with a solution, and the interview questions grouped as beginner, intermediate and advanced (one set, not two). Every wrong option in a quiz question has an explanation. The lesson's quiz file covers the same ground.
+
+### 6. Incidents are one of four things, and say which
+
+Documented incident (source, date, findings), reproduced experiment (dataset, environment, measured results), constructed scenario (labelled, invented figures), engineering estimate (assumptions and arithmetic). Never an unlabelled story with a company type and a dollar figure.
+
+### 7. Section names a beginner can read
+
+| Instead of | Write |
+|---|---|
+| Architectural Mental Model | How it works |
+| Systematic Reference and Comparison Grids | Comparing the approaches |
+| Mathematical Foundations and Theoretical Formulations | The mathematics behind it |
+| Enterprise Production Implementation | Building a working example |
+| Operational Validation Checkpoints | Check your understanding |
+| Failure Modes, Edge Cases and Antipatterns | Common mistakes and how to fix them |
+| Senior Technical Interview Scenarios | Interview practice |
+
+Keep paragraphs to one idea, expand an acronym on first use, introduce a term when the example needs it, keep the first code block short and explain its output directly below it, put the multi-language versions in an optional section, and finish with the link to the next lesson.
+
+### 8. A capstone is an assignment first
+
+Order: business problem; dataset and data dictionary; constraints; starter files; required deliverables; milestones; automated checks where feasible; rubric; common failure cases; optional challenges; then the reference solution (in a `<details>` block, after the assignment); then the checks it passed. The long complete implementation comes after the reader has had a meaningful independent task, not before. The Track 01 capstone (01/07) is the template.
+
+### 9. The checklist before a lesson is done
+
+Understanding: the reader can say why the topic matters, the prerequisites are linked, a small example introduces the idea, terms and symbols are defined. Practice: a minimal working example, verified outputs, an input to change and observe, one realistic failure, an independent exercise with a solution. Quality: claims accurate and sourced, simulations labelled, diagram agrees with text and code, readable on a phone, repeated material merged, reading time and practice time separate, quiz and links work, the next step clear.
