@@ -1,0 +1,421 @@
+{
+  "title": "Data Types and Data Dictionaries",
+  "topic": "ml",
+  "difficulty": "intermediate",
+  "module": "ml/00-python-data-stack-and-eda/00-your-data-rows-columns-types-and-a-data-dictionary/README.md",
+  "description": "Rows, columns, features and targets; the seven kinds of column; how a label is made and when it arrives; what pandas does with types; how to write and check a data dictionary; and why an id or a late column misleads a model.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "In the lesson's ticket table, 12 rows come from 8 customers and 58.3% of the tickets were resolved in 24 hours. What is the right way to describe what one row stands for?",
+      "options": [
+        {
+          "id": "a",
+          "text": "One customer, so there are 12 independent customers"
+        },
+        {
+          "id": "b",
+          "text": "One ticket, and a customer can have several, so the rows are not independent customers"
+        },
+        {
+          "id": "c",
+          "text": "One column of the table"
+        },
+        {
+          "id": "d",
+          "text": "One day of tickets"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The grain of the table is a ticket: customer 0412, for example, appears twice. Calling it a customer would be wrong (there are 8 customers), a column is not a row, and the table is not summarised per day. The grain matters because a random split can put one customer's tickets in both the training and the test rows."
+    },
+    {
+      "id": "q2",
+      "type": "multiple",
+      "text": "Which of these are kinds of column the lesson names? Select all that apply.",
+      "options": [
+        {
+          "id": "a",
+          "text": "Ordinal"
+        },
+        {
+          "id": "b",
+          "text": "Datetime"
+        },
+        {
+          "id": "c",
+          "text": "Id"
+        },
+        {
+          "id": "d",
+          "text": "Float64"
+        }
+      ],
+      "answer": [
+        "a",
+        "b",
+        "c"
+      ],
+      "explanation": "The seven kinds are numeric, categorical, ordinal, boolean, datetime, text and id. Float64 is a dtype, a way pandas stores numbers, not a kind: it says how a column is stored and nothing about what the values mean."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "The column tier holds bronze, silver and gold. Which kind is it, and what must you do for a model to use that?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Categorical; nothing, because strings are always fine"
+        },
+        {
+          "id": "b",
+          "text": "Ordinal; state the order bronze < silver < gold, which nothing in the strings says"
+        },
+        {
+          "id": "c",
+          "text": "Numeric; take the length of each word"
+        },
+        {
+          "id": "d",
+          "text": "Text; count the words"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The values have an order, so the kind is ordinal, and only a person can say what the order is (the lesson's program guessed 'categorical' from the values alone). It is not numeric, and a one-word value is not free text."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "A column of customer numbers such as 0412 and 0077 is read by pandas with the defaults. What happens, and what is the fix?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It becomes int64 and loses its leading zeros (0077 becomes 77); declare it as text"
+        },
+        {
+          "id": "b",
+          "text": "It becomes a datetime; use parse_dates"
+        },
+        {
+          "id": "c",
+          "text": "It stays exactly as written; nothing to fix"
+        },
+        {
+          "id": "d",
+          "text": "It becomes a category with an order"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "With the defaults pandas reads a column of digits as int64: 0412 is 412 and 0077 is 77, and a mean of the column (343.8 in the lesson) is meaningless. The fix is dtype={'customer_id': 'string'} when reading. It is not parsed as a date unless asked, and it is not made ordered."
+    },
+    {
+      "id": "q5",
+      "type": "truefalse",
+      "text": "The mean of an integer customer_id column is a meaningful number, because it is computed from numbers.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "false"
+      ],
+      "explanation": "An id names an entity; arithmetic on it means nothing. The lesson's mean of the customer numbers was 343.8, which describes no customer and no property of the data. How a value is stored does not decide its kind."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Why is the label 'resolved within 24 hours' wrong for the newest rows of an export taken at noon of day 60?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Because the agents clicked the wrong button"
+        },
+        {
+          "id": "b",
+          "text": "A ticket opened a few hours ago cannot yet have been resolved within 24 hours, so an export that treats 'not yet resolved' as 0 mislabels it"
+        },
+        {
+          "id": "c",
+          "text": "Because datetime columns cannot be exported"
+        },
+        {
+          "id": "d",
+          "text": "Because newer tickets are always harder"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The label needs 24 hours to pass. In the lesson's simulation the export showed 0.239 for day 60 where the true share was 0.716, and 76.1% of that day's labels were not yet known. Nothing is wrong with the agents, the datetime column or the difficulty of tickets."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What does the lesson suggest doing with the 98 of 11,900 simulated tickets whose labels are not yet known?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Label them all 0"
+        },
+        {
+          "id": "b",
+          "text": "Label them all 1"
+        },
+        {
+          "id": "c",
+          "text": "Drop them from the training table, and hold out by time so that the test rows come after the training rows"
+        },
+        {
+          "id": "d",
+          "text": "Keep them and add a column called 'late'"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Rows whose label is not final cannot teach the model anything true: labelling them 0 or 1 invents an answer. They are dropped (or kept aside until the label is final), and the test rows are the later ones, which is how the model will be used."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Two labellers agree on 82.4% of the tickets and both flip the true answer with the same probability p, independently. About what is p, and what is the best accuracy a model could reach against one labeller's labels?",
+      "options": [
+        {
+          "id": "a",
+          "text": "p about 0.18; best accuracy 0.82"
+        },
+        {
+          "id": "b",
+          "text": "p about 0.098; best accuracy about 0.90"
+        },
+        {
+          "id": "c",
+          "text": "p about 0.41; best accuracy 0.59"
+        },
+        {
+          "id": "d",
+          "text": "p about 0.5; best accuracy 0.5"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Agreement is (1-p)^2 + p^2, so p = (1 - sqrt(2 x 0.824 - 1)) / 2 = (1 - 0.805)/2 = 0.0975 and the ceiling is 1 - p = 0.902. The value 0.18 is the share of tickets on which they disagree, which counts the tickets where exactly one of them is wrong, not the error rate of one labeller. 0.41 and 0.5 do not follow from the formula."
+    },
+    {
+      "id": "q9",
+      "type": "truefalse",
+      "text": "If the labels are about 10% wrong, a model that scores 0.97 against them is better than one that scores 0.90.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "false"
+      ],
+      "explanation": "A model that knew the truth exactly would score about 0.90 against labels that are 10% wrong, so 0.97 is above that ceiling: the model has learned part of the noise, or the score is leaking. A score above the ceiling is a warning, not an improvement."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "In the lesson's simulation, adding the ticket number to a model raised accuracy on a random hold-out from 0.728 to 0.826. What happened on the last 30% of the rows?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It rose to 0.9"
+        },
+        {
+          "id": "b",
+          "text": "It stayed at 0.731, no better than always answering the biggest class"
+        },
+        {
+          "id": "c",
+          "text": "It fell to 0.5"
+        },
+        {
+          "id": "d",
+          "text": "It was not measured"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The ticket number was a stand-in for time: on a random split the neighbours of each test ticket are in the training rows. On the later rows the ticket numbers were new to the model and it scored 0.731, the same as always answering the biggest class. The honest column alone scored 0.726 there."
+    },
+    {
+      "id": "q11",
+      "type": "multiple",
+      "text": "Which checks does the lesson's problems(df, dictionary) function perform? Select all that apply.",
+      "options": [
+        {
+          "id": "a",
+          "text": "Missing or unexpected columns"
+        },
+        {
+          "id": "b",
+          "text": "dtype of each column"
+        },
+        {
+          "id": "c",
+          "text": "Values outside the allowed set or range"
+        },
+        {
+          "id": "d",
+          "text": "Whether the model's accuracy is above the baseline"
+        }
+      ],
+      "answer": [
+        "a",
+        "b",
+        "c"
+      ],
+      "explanation": "The function compares the table with the dictionary: columns, dtype, allowed values, ranges, missing values where none are allowed, and uniqueness. It does not fit a model, so it knows nothing about accuracy; the baseline is a separate step of the checklist."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "The faulty ticket table had six faults and the check reported six problems. Which of these was NOT one of the faults?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A duplicated ticket id"
+        },
+        {
+          "id": "b",
+          "text": "A tier called platinum"
+        },
+        {
+          "id": "c",
+          "text": "A negative first-reply time"
+        },
+        {
+          "id": "d",
+          "text": "A column of the wrong length"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The six faults were a duplicated id, a date in 2062, an empty channel, a tier that does not exist (platinum), a negative reply time (-5) and a target of 2. A table cannot have a column of the wrong length: every column of a table has one value per row."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "In the breast-cancer table of scikit-learn, target_names is ['malignant', 'benign']. What follows for recall_score(y_test, predicted) with its default settings?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It is the recall of malignant tumours"
+        },
+        {
+          "id": "b",
+          "text": "It is the recall of benign tumours, because label 1 (benign) is the default positive class"
+        },
+        {
+          "id": "c",
+          "text": "It is an average over the two classes"
+        },
+        {
+          "id": "d",
+          "text": "It cannot be computed without pos_label"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "pos_label defaults to 1, and label 1 is benign here (357 rows; malignant is label 0 with 212), so the default recall is that of the benign class (0.963 on the lesson's split). The recall of the malignant class needs pos_label=0 (0.953). It is not averaged unless average= says so, and it can be computed without pos_label."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "The lesson's dictionary has a column 'known at prediction time'. A closing time is marked False. What goes wrong if it is left in the features?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Nothing: more columns always help"
+        },
+        {
+          "id": "b",
+          "text": "The model scores very well on the table (0.999 in the lesson) and cannot be used, because a ticket that has just been opened has no closing time"
+        },
+        {
+          "id": "c",
+          "text": "The model trains more slowly"
+        },
+        {
+          "id": "d",
+          "text": "The dictionary check fails"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "A column that exists only after the outcome tells the model the answer: 0.999 with it against 0.658 without it in the simulation, where always answering the biggest class scores 0.661. At prediction time the column is missing, and the model that needs it fails. More columns do not always help, and the dictionary check does not test this."
+    },
+    {
+      "id": "q15",
+      "type": "truefalse",
+      "text": "In pandas, a cell 'n/a' in a number column is read as a missing value by default, and the lesson's dictionary check reported no problem when it happened.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "true"
+      ],
+      "explanation": "The read_csv documentation says that by default the empty string, 'NaN', 'N/A', 'NULL' and other common representations are read as missing; in the lesson's run 'n/a' was too, and the missing count rose from 2 to 3 with no problem reported because the column allows missing values. A cell such as 'unknown' is different: it turns the column into text, which the dtype check reports."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "The diabetes table's description lists age as 'age in years'. What did the data show?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Ages from 25 to 346"
+        },
+        {
+          "id": "b",
+          "text": "Values from -0.107 to 0.111: the features are mean-centred and scaled, as a note below the list says"
+        },
+        {
+          "id": "c",
+          "text": "Ages stored as text"
+        },
+        {
+          "id": "d",
+          "text": "Ages with many missing values"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The note under the attribute list says every feature is mean-centred and scaled so that its sum of squares is 1, and the data agree (sums of squares of 1.0, ages from -0.107 to 0.111). The range 25 to 346 is the target. There are no missing cells in the table. The lesson's point: a description is a set of claims, and each can be checked in a line of code."
+    }
+  ]
+}
