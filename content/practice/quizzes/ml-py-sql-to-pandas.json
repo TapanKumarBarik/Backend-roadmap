@@ -1,0 +1,454 @@
+{
+  "title": "SQL to pandas for backend engineers",
+  "topic": "ml",
+  "difficulty": "beginner",
+  "module": "ml/00-python-data-stack-and-eda/05-sql-to-pandas-for-backend-engineers/README.md",
+  "description": "Translating WHERE, GROUP BY with HAVING, joins and window functions between SQL and pandas, how many rows a join returns, and where NULL and NaN give different answers.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "On a table of 12 orders in which 2 amounts are missing, what do COUNT(*) and COUNT(amount) return in SQL?",
+      "options": [
+        {
+          "id": "a",
+          "text": "12 and 12"
+        },
+        {
+          "id": "b",
+          "text": "12 and 10"
+        },
+        {
+          "id": "c",
+          "text": "10 and 10"
+        },
+        {
+          "id": "d",
+          "text": "10 and 12"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "COUNT(*) counts rows (12) and COUNT(amount) counts the rows where amount is not NULL (10). (a) and (c) ignore one of the two meanings, and (d) has them swapped. In pandas the matching pair is len or size (12) and count (10)."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "In pandas, which call gives the same number as SQL's COUNT(amount)?",
+      "options": [
+        {
+          "id": "a",
+          "text": "len(df)"
+        },
+        {
+          "id": "b",
+          "text": "df['amount'].size"
+        },
+        {
+          "id": "c",
+          "text": "df['amount'].count()"
+        },
+        {
+          "id": "d",
+          "text": "df['amount'].nunique()"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "count() counts the non-missing values, as COUNT(col) does. len and size count rows, including the missing ones, which is COUNT(*). nunique counts distinct values, which is COUNT(DISTINCT amount)."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "An inner join of 12 orders with 6 customers, where every customer id is unique, has key counts 3, 2, 2, 1 and 2 for the customers that appear on both sides. How many rows does it return?",
+      "options": [
+        {
+          "id": "a",
+          "text": "12"
+        },
+        {
+          "id": "b",
+          "text": "10"
+        },
+        {
+          "id": "c",
+          "text": "6"
+        },
+        {
+          "id": "d",
+          "text": "11"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Each left row meets exactly one right row, so the count is 3 + 2 + 2 + 1 + 2 = 10. The two orders whose customer is unknown or absent have no partner, and customer 6 has no orders. (a) would be the left join, and (d) the right join."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Customer 1 now appears twice in the customers table, and has 3 orders. By how many rows does the inner join with orders grow?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It does not grow"
+        },
+        {
+          "id": "b",
+          "text": "By 1"
+        },
+        {
+          "id": "c",
+          "text": "By 3"
+        },
+        {
+          "id": "d",
+          "text": "By 2"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Each of the 3 orders pairs with both customer rows: 3 x 2 = 6 rows instead of 3, so 3 more. The general rule is the sum over keys of left rows times right rows. In the lesson, duplicating customers 1 and 3 took the join from 10 to 15 rows."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What stops a merge from silently multiplying rows when the right table should have unique keys?",
+      "options": [
+        {
+          "id": "a",
+          "text": "how='inner'"
+        },
+        {
+          "id": "b",
+          "text": "validate='many_to_one'"
+        },
+        {
+          "id": "c",
+          "text": "indicator=True"
+        },
+        {
+          "id": "d",
+          "text": "sort=True"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "validate='many_to_one' checks that the keys are unique in the right table and raises a MergeError otherwise. (a) chooses a join type and checks nothing. (c) only labels where each row came from. (d) orders the result."
+    },
+    {
+      "id": "q6",
+      "type": "multiple",
+      "text": "Which of these differ between SQL's defaults and pandas' defaults on a column that has missing values? Select all that apply.",
+      "options": [
+        {
+          "id": "a",
+          "text": "The sum of values that are all missing (NULL against 0.0)"
+        },
+        {
+          "id": "b",
+          "text": "Rows kept by a != filter"
+        },
+        {
+          "id": "c",
+          "text": "COUNT(amount) against count()"
+        },
+        {
+          "id": "d",
+          "text": "Whether a group is made for a missing group key"
+        }
+      ],
+      "answer": [
+        "a",
+        "b",
+        "d"
+      ],
+      "explanation": "In the lesson, SUM of the refunded orders was NULL in SQL and 0.0 in pandas; region != 'north' gave 3 rows in SQL and 4 in pandas; and grouping on region gave 4 groups in SQL and 3 in pandas. (c) agree: both count 10 non-missing amounts."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "The query SELECT name FROM customers WHERE customer_id NOT IN (SELECT customer_id FROM orders) returns no rows, although customer 6 has no orders. Why?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The subquery contains a NULL, so for every customer 'not equal to the unknown' is unknown and no row passes"
+        },
+        {
+          "id": "b",
+          "text": "NOT IN needs an index"
+        },
+        {
+          "id": "c",
+          "text": "Customer 6 has a NULL name"
+        },
+        {
+          "id": "d",
+          "text": "The subquery returned too many rows"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "One missing customer_id in the orders makes every NOT IN comparison unknown. NOT EXISTS returned Fay, and so did pandas' ~isin. (b), (c) and (d) have nothing to do with it."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "groupby('region') on the customers table counted 5 of 6 accounts. What is the cause and the fix?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A bug in size(); use count()"
+        },
+        {
+          "id": "b",
+          "text": "The row whose region is missing was dropped from the groups; use dropna=False"
+        },
+        {
+          "id": "c",
+          "text": "Groups must be sorted first; use sort_values"
+        },
+        {
+          "id": "d",
+          "text": "as_index=False must be set"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "groupby drops rows with a missing key by default; dropna=False keeps them as a group, as SQL's GROUP BY does (4 groups, 6 of 6 accounts). (a) and (c) are unrelated, and as_index only moves the key into a column."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Two tables each have one row whose join key is missing. What does an inner join give?",
+      "options": [
+        {
+          "id": "a",
+          "text": "SQL 1 row for the matching key and pandas 2 rows, because merge pairs the two missing keys"
+        },
+        {
+          "id": "b",
+          "text": "Both give 2 rows"
+        },
+        {
+          "id": "c",
+          "text": "Both give 1 row"
+        },
+        {
+          "id": "d",
+          "text": "SQL gives 2 rows and pandas 1 row"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "NULL = NULL is not true in SQL, so the missing keys never pair. The pandas documentation of merge says rows whose key is null on both sides are matched against each other. Drop the missing keys first to get SQL's answer."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "A running SUM over customer 1's orders (120, 80, a missing amount) gives 120, 200, 200 in SQL. What does groupby(...)['amount'].cumsum() give for the third order, and why?",
+      "options": [
+        {
+          "id": "a",
+          "text": "200, the same"
+        },
+        {
+          "id": "b",
+          "text": "NaN, because cumsum leaves NaN on the row whose own value is missing"
+        },
+        {
+          "id": "c",
+          "text": "0"
+        },
+        {
+          "id": "d",
+          "text": "An error"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The assertion in the lesson failed with 200.0 != nan. Saying what you mean, for instance fillna(0) before the cumsum when a missing amount adds nothing, makes the two agree."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "orders['amount'] / orders.groupby('customer_id')['amount'].sum() is meant to give each order's share of its customer's total. What does it actually do?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It works, since groupby returns one value per row"
+        },
+        {
+          "id": "b",
+          "text": "It raises a shape error"
+        },
+        {
+          "id": "c",
+          "text": "It aligns on index labels, so row 4 is divided by the total of customer 4, giving plausible but wrong values"
+        },
+        {
+          "id": "d",
+          "text": "It divides every row by the grand total"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The groupby result is indexed by customer id and the orders by row label, and pandas lines them up by label: row 4 (45) was divided by customer 4's total (25) and showed 1.8. transform('sum') returns one value per original row and is the translation of the window function."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "After paid = orders[orders['status'] == 'paid'], the first three row labels are 0, 1 and 3. What does paid.loc[2] do?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Returns the third row"
+        },
+        {
+          "id": "b",
+          "text": "Raises a KeyError, because label 2 was filtered out"
+        },
+        {
+          "id": "c",
+          "text": "Returns row 3"
+        },
+        {
+          "id": "d",
+          "text": "Returns an empty frame"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "loc is by label and a filter keeps the old labels. iloc[2] takes the third row by position (order 13). reset_index(drop=True) makes labels and positions agree again."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Which clause is applied to a group after it has been built?",
+      "options": [
+        {
+          "id": "a",
+          "text": "WHERE"
+        },
+        {
+          "id": "b",
+          "text": "HAVING"
+        },
+        {
+          "id": "c",
+          "text": "FROM"
+        },
+        {
+          "id": "d",
+          "text": "LIMIT"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "HAVING filters groups using their aggregates, such as COUNT(*) >= 2. WHERE filters rows before grouping. In the lesson WHERE amount >= 50 left 6 of 12 rows for the grouping, and HAVING removed one group afterwards. FROM runs first and LIMIT last."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "SELECT SUM(amount) OVER () FROM orders WHERE status = 'paid' returns 790, not 850. What does this show?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The window function sees only the rows left after WHERE"
+        },
+        {
+          "id": "b",
+          "text": "The window function ignores WHERE"
+        },
+        {
+          "id": "c",
+          "text": "SUM skips paid orders"
+        },
+        {
+          "id": "d",
+          "text": "850 is wrong"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "A window function runs after WHERE, so it sums only the nine paid orders (790). Without the filter it sums all ten known amounts (850). In pandas, filter first and then sum or transform."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "300,000 event rows are summarised by kind. How many rows reach Python when the GROUP BY runs in the database, against pulling everything first?",
+      "options": [
+        {
+          "id": "a",
+          "text": "4 against 300,000"
+        },
+        {
+          "id": "b",
+          "text": "300,000 against 300,000"
+        },
+        {
+          "id": "c",
+          "text": "300,000 against 4"
+        },
+        {
+          "id": "d",
+          "text": "4 against 4"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The SQL aggregate returned one row per kind (4); the pull-everything approach moved all 300,000 rows into a 20.9 MB DataFrame, then grouped them. The results were asserted equal."
+    },
+    {
+      "id": "q16",
+      "type": "truefalse",
+      "text": "In pandas, df[df['amount'] == np.nan] selects the rows where the amount is missing.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "false"
+      ],
+      "explanation": "NaN is unequal to everything, itself included, so the filter selects no rows (0 in the lesson). Use isna(). SQL's amount = NULL fails for a different reason, the comparison is unknown, and also selects no rows; the remedy is IS NULL."
+    },
+    {
+      "id": "q17",
+      "type": "truefalse",
+      "text": "A pandas column holding True, False and None as object dtype follows SQL's three-valued logic for AND and OR.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "false"
+      ],
+      "explanation": "Only the nullable boolean dtype does: it stores a real unknown and gives NULL AND FALSE = FALSE and NULL OR TRUE = TRUE as SQL does. On an object column, & turned the missing values into false in the lesson."
+    }
+  ]
+}
