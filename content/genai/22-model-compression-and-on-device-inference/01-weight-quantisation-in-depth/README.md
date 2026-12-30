@@ -51,4 +51,6 @@ Try **Memory** to compare the last two rows. This estimate assumes no shared pre
 
 Use the [illustrated guide](/downloads/genai/q16/Guide.pdf) to work through the calculations, then test yourself with the [formula sheet](/downloads/genai/q16/Cheat-sheet.pdf). For more on file formats, see [INT8, INT4 and GGUF](../../04-training-fine-tuning-and-alignment/15-quantization-int8-int4-gguf/README.md).
 
+Continue with [Knowledge Distillation](../04-distillation-for-smaller-serving-models/README.md) to train a smaller model from a teacher’s predictions and check when its mistakes matter.
+
 [Return to Model Compression and On-Device Inference](../README.md)

@@ -1,0 +1,82 @@
+[
+  {
+    "title": "What does the runner-up know?",
+    "start": 0,
+    "exercise": "In Temperature, who is the teacher’s second choice? Which clue in the ticket makes it plausible?"
+  },
+  {
+    "title": "Build the classroom",
+    "start": 250.8,
+    "exercise": "Check the initial ranking. Which teams does the student treat as equally likely?"
+  },
+  {
+    "title": "From raw scores to soft targets",
+    "start": 506.0,
+    "exercise": "Set T to 1. Open Follow the votes and recover the teacher shares by hand."
+  },
+  {
+    "title": "Temperature changes the lesson",
+    "start": 761.0,
+    "exercise": "Try T of 0.5, 1, 2 and 4. Does the top team change?"
+  },
+  {
+    "title": "Measure the disagreement",
+    "start": 1016.2,
+    "exercise": "Set T to 2 and compare the displayed raw KL with the cross entropy calculation on guide page 11."
+  },
+  {
+    "title": "Mix the losses and take a step",
+    "start": 1271.2,
+    "exercise": "In Training take two steps. At which step does the winning team first change?"
+  },
+  {
+    "title": "From one example to a network",
+    "start": 1526.2,
+    "exercise": "Inspect the gradient after one step. What else would you need to update an actual feature weight?"
+  },
+  {
+    "title": "When a confident teacher is wrong",
+    "start": 1781.4,
+    "exercise": "Switch to Old policy. Compare two steps with α = 0.5 and with Labels only."
+  },
+  {
+    "title": "Teaching with hidden features",
+    "start": 2036.8,
+    "exercise": "Can a student imitate the team probabilities while encoding the ticket differently?"
+  },
+  {
+    "title": "DistilBERT and three teaching signals",
+    "start": 2291.6,
+    "exercise": "Compare Training with the three losses in DistilBERT. Which two kinds of supervision are absent from the lab’s soft term?"
+  },
+  {
+    "title": "Distillation when you only have text",
+    "start": 2547.0,
+    "exercise": "If you could only observe the selected team, which information from Temperature would be lost?"
+  },
+  {
+    "title": "Learning on the student's own path",
+    "start": 2802.2,
+    "exercise": "Read the two rows at T = 2. Why would swapping them change the KL calculation?"
+  },
+  {
+    "title": "Teach with evidence and explanations",
+    "start": 3057.4,
+    "exercise": "Write an evidence phrase for the customer’s request. Now try “I do not want a refund”."
+  },
+  {
+    "title": "Two models with 98 percent accuracy",
+    "start": 3312.8,
+    "exercise": "In Serving set escalation to 20%. Can that number alone tell you how many urgent errors remain?"
+  },
+  {
+    "title": "What does a smaller model save?",
+    "start": 3568.2,
+    "exercise": "Compare 20%, 50% and 75% escalation. Where does the saving disappear?"
+  },
+  {
+    "title": "Three experiments and a verdict",
+    "start": 3824.0,
+    "exercise": "Explain one reason you would hold this candidate even if the spreadsheet shows two-month payback."
+  }
+]

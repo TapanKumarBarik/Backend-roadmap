@@ -1,0 +1,4128 @@
+1
+00:00:00,350 --> 00:00:03,910
+A customer writes, my parcel never arrived.
+
+2
+00:00:03,910 --> 00:00:06,040
+Can I get my money back?
+
+3
+00:00:06,040 --> 00:00:09,030
+You have three teams on night duty.
+
+4
+00:00:09,030 --> 00:00:14,540
+Refunds, delivery, and billing.
+Two experienced agents both choose refunds.
+
+5
+00:00:14,540 --> 00:00:18,584
+One says delivery was a very close second.
+
+6
+00:00:18,584 --> 00:00:22,260
+The other thinks billing
+was the obvious backup.
+
+7
+00:00:22,260 --> 00:00:25,597
+If you were training a new employee,
+
+8
+00:00:25,597 --> 00:00:29,080
+which detail would you want them to hear?
+
+9
+00:00:34,120 --> 00:00:37,560
+The missing parcel makes delivery relevant.
+
+10
+00:00:37,560 --> 00:00:43,320
+There's no mention of a duplicate charge,
+so billing seems less likely.
+
+11
+00:00:43,320 --> 00:00:48,220
+A training spreadsheet might
+keep just one word, refunds.
+
+12
+00:00:48,220 --> 00:00:52,400
+That word tells the trainee
+where to send this message.
+
+13
+00:00:52,400 --> 00:00:58,250
+The runner up hints at what to do
+if the customer changes a few words.
+
+14
+00:00:58,250 --> 00:01:01,395
+Today we'll put a number on that hint.
+
+15
+00:01:03,520 --> 00:01:06,540
+Welcome to BackendRoadmap. I'm Michael.
+
+16
+00:01:06,540 --> 00:01:12,782
+Imagine you run a shopping app
+with a large model that understands a whole
+
+17
+00:01:12,782 --> 00:01:18,841
+range of customer problems. You'd like
+a much smaller model to handle the
+
+18
+00:01:18,841 --> 00:01:21,960
+routing step inside your own service.
+
+19
+00:01:21,960 --> 00:01:26,630
+It needs to respond quickly
+and handle bursts of traffic.
+
+20
+00:01:26,630 --> 00:01:31,872
+Can we use the large model to help
+train its smaller colleague?
+
+21
+00:01:36,920 --> 00:01:42,690
+We'll call the existing model the teacher
+and the model we're training the
+
+22
+00:01:42,690 --> 00:01:46,060
+student. Give them the same message.
+
+23
+00:01:46,060 --> 00:01:48,820
+The teacher returns a set of scores.
+
+24
+00:01:48,820 --> 00:01:51,430
+The student makes its own prediction.
+
+25
+00:01:51,430 --> 00:01:57,280
+We measure how those predictions differ
+and use the difference to adjust
+
+26
+00:01:57,280 --> 00:02:00,790
+the student. Repeat this over many messages.
+
+27
+00:02:00,790 --> 00:02:05,034
+That basic arrangement is called
+knowledge distillation.
+
+28
+00:02:07,120 --> 00:02:11,590
+In the last episode we stored
+a weight using fewer bits.
+
+29
+00:02:11,590 --> 00:02:15,710
+Here we can start with an entirely
+different network,
+
+30
+00:02:15,710 --> 00:02:21,430
+perhaps with fewer layers. There may
+be no individual student weight that
+
+31
+00:02:21,430 --> 00:02:24,710
+corresponds to a particular teacher weight.
+
+32
+00:02:24,710 --> 00:02:30,580
+The connection between the models
+is the behavior we ask the student to
+
+33
+00:02:30,580 --> 00:02:35,669
+learn. And once we've trained that student,
+we could still quantize it.
+
+34
+00:02:37,720 --> 00:02:40,410
+Here's the payoff we're hoping for.
+
+35
+00:02:40,410 --> 00:02:44,290
+The teacher can do expensive
+work ahead of time.
+
+36
+00:02:44,290 --> 00:02:50,470
+Once training finishes, the student
+can answer a fresh request on its own.
+
+37
+00:02:50,470 --> 00:02:56,700
+Imagine paying for one intensive training
+course instead of asking a senior
+
+38
+00:02:56,700 --> 00:03:01,340
+agent to stand beside every
+trainee on every shift.
+
+39
+00:03:01,340 --> 00:03:06,860
+Of course, if we keep escalating half
+our tickets, the economics change.
+
+40
+00:03:06,860 --> 00:03:08,951
+We'll calculate that too.
+
+41
+00:03:11,120 --> 00:03:15,340
+We'll follow a single message
+through the mathematics.
+
+42
+00:03:15,340 --> 00:03:20,440
+Then we'll change the wording,
+make the teacher give bad advice,
+
+43
+00:03:20,440 --> 00:03:23,430
+and see how much trust to put in it.
+
+44
+00:03:23,430 --> 00:03:29,020
+Near the end you'll make a deployment
+decision using a traffic estimate and
+
+45
+00:03:29,020 --> 00:03:31,230
+a set of test results.
+
+46
+00:03:31,230 --> 00:03:34,150
+Everything you need fits on a page.
+
+47
+00:03:34,150 --> 00:03:38,361
+The interactive lesson will
+do the arithmetic with you.
+
+48
+00:03:40,520 --> 00:03:44,800
+Before we draw the network,
+change just the last sentence.
+
+49
+00:03:44,800 --> 00:03:48,450
+My parcel never arrived. Where is it now?
+
+50
+00:03:48,450 --> 00:03:51,590
+The missing item is exactly the same.
+
+51
+00:03:51,590 --> 00:03:56,110
+The request is different.
+Would you still choose refunds?
+
+52
+00:03:56,110 --> 00:03:58,590
+Keep your answer in mind.
+
+53
+00:03:58,590 --> 00:04:04,050
+In the next chapter we'll build
+the smallest possible classroom for these
+
+54
+00:04:04,050 --> 00:04:08,293
+two messages and make sure
+we're teaching the right job.
+
+55
+00:04:13,800 --> 00:04:16,960
+For the second message, I'd pick delivery.
+
+56
+00:04:16,960 --> 00:04:21,860
+Our imaginary shop routes by
+the action the customer asks for.
+
+57
+00:04:21,860 --> 00:04:25,800
+An explicit request for money
+back goes to refunds.
+
+58
+00:04:25,800 --> 00:04:28,600
+A tracking request goes to delivery.
+
+59
+00:04:28,600 --> 00:04:31,680
+A duplicate charge goes to billing.
+
+60
+00:04:31,680 --> 00:04:34,420
+Another shop could have different rules.
+
+61
+00:04:34,420 --> 00:04:38,300
+Write those rules down
+before you pick a teacher.
+
+62
+00:04:38,300 --> 00:04:43,798
+Otherwise you can spend weeks making
+the student copy the wrong policy.
+
+63
+00:04:45,920 --> 00:04:50,430
+Take the first message.
+A reviewer has confirmed refunds.
+
+64
+00:04:50,430 --> 00:04:56,150
+Give each team a slot, always
+in the order refunds, delivery, billing.
+
+65
+00:04:56,150 --> 00:05:01,200
+Place a one in the correct slot
+and zeros everywhere else.
+
+66
+00:05:01,200 --> 00:05:02,971
+This is a one hot label.
+
+67
+00:05:02,971 --> 00:05:08,280
+It's a wonderfully clear statement
+of what the system should do.
+
+68
+00:05:08,280 --> 00:05:12,284
+It gives us no ranking
+between the other two teams.
+
+69
+00:05:15,720 --> 00:05:20,460
+Now suppose our teacher gives
+refunds about seventy six percent,
+
+70
+00:05:20,460 --> 00:05:25,420
+delivery nineteen percent
+and billing just under five percent.
+
+71
+00:05:25,420 --> 00:05:28,220
+These are illustrative model outputs.
+
+72
+00:05:28,220 --> 00:05:32,260
+They tell us
+which alternatives this model favors.
+
+73
+00:05:32,260 --> 00:05:37,920
+They don't prove that seventy six
+customers out of a hundred want refunds.
+
+74
+00:05:37,920 --> 00:05:43,450
+That would be a separate claim about
+how well the model's confidence
+
+75
+00:05:43,450 --> 00:05:45,005
+matches actual outcomes.
+
+76
+00:05:48,320 --> 00:05:52,350
+Our small student sees
+the words parcel and arrived,
+
+77
+00:05:52,350 --> 00:05:54,790
+and delivery shoots to the top.
+
+78
+00:05:54,790 --> 00:05:58,190
+Refunds and billing are tied for last place.
+
+79
+00:05:58,190 --> 00:06:02,530
+It behaves as though it missed
+the question about money.
+
+80
+00:06:02,530 --> 00:06:06,190
+If you only recorded whether
+the prediction was right,
+
+81
+00:06:06,190 --> 00:06:12,020
+you'd write down zero. To teach it,
+we'd like something more specific.
+
+82
+00:06:12,020 --> 00:06:15,325
+Which scores should move, and by how much?
+
+83
+00:06:20,520 --> 00:06:25,060
+Imagine the teacher sends its
+scores in alphabetical order.
+
+84
+00:06:25,060 --> 00:06:30,450
+Billing now comes first.
+Our student still expects refunds first.
+
+85
+00:06:30,450 --> 00:06:35,726
+Copy the numbers without checking
+those names and the training procedure
+
+86
+00:06:35,726 --> 00:06:40,170
+rewards the wrong team.
+The arithmetic can look perfect.
+
+87
+00:06:40,170 --> 00:06:45,940
+This is why a good first test follows
+one known message through both
+
+88
+00:06:45,940 --> 00:06:49,806
+systems and prints the class
+name beside every number.
+
+89
+00:06:51,920 --> 00:06:56,320
+Before generating teacher answers,
+separate your examples.
+
+90
+00:06:56,320 --> 00:07:00,930
+Use one collection for learning,
+a second to choose settings,
+
+91
+00:07:00,930 --> 00:07:04,640
+and a final collection
+to estimate performance.
+
+92
+00:07:04,640 --> 00:07:10,240
+Suppose a customer sends three follow
+up messages about the same order.
+
+93
+00:07:10,240 --> 00:07:14,270
+If two land in training
+and one in the final test,
+
+94
+00:07:14,270 --> 00:07:18,000
+your result might measure
+memory of that order.
+
+95
+00:07:18,000 --> 00:07:22,209
+Keep related messages together
+when testing new cases.
+
+96
+00:07:24,320 --> 00:07:29,680
+Train a second copy of the small
+network on just the reviewed answers.
+
+97
+00:07:29,680 --> 00:07:34,850
+That's our baseline. Give both students
+a comparable training budget and
+
+98
+00:07:34,850 --> 00:07:38,310
+evaluate on the same untouched tickets.
+
+99
+00:07:38,310 --> 00:07:43,300
+If we also give the distilled
+student a million extra messages,
+
+100
+00:07:43,300 --> 00:07:47,390
+we should measure what those
+extra messages contribute.
+
+101
+00:07:47,390 --> 00:07:52,853
+Otherwise we won't know which change
+deserves credit for an improvement.
+
+102
+00:07:56,320 --> 00:08:00,260
+We've defined the job,
+the data and the comparison.
+
+103
+00:08:00,260 --> 00:08:04,670
+But the numbers on the screen
+look suspiciously convenient.
+
+104
+00:08:04,670 --> 00:08:07,810
+Why did delivery get nineteen percent?
+
+105
+00:08:07,810 --> 00:08:13,290
+How did the teacher spread a hundred
+percent across three choices in the
+
+106
+00:08:13,290 --> 00:08:16,330
+first place? Let's open the final layer.
+
+107
+00:08:16,330 --> 00:08:21,970
+We'll turn three raw scores into
+those exact shares using a small trick
+
+108
+00:08:21,970 --> 00:08:23,468
+with powers of two.
+
+109
+00:08:29,000 --> 00:08:34,810
+The last layer of our classifier
+gives one real number to each possible
+
+110
+00:08:34,810 --> 00:08:38,350
+team. These scores are often called logits.
+
+111
+00:08:38,350 --> 00:08:43,830
+They can be negative, and there's no rule
+that says they must add up to
+
+112
+00:08:43,830 --> 00:08:49,353
+one. In our example,
+refunds gets about two point seven seven,
+
+113
+00:08:49,353 --> 00:08:53,960
+delivery gets about one point three nine
+and billing gets zero.
+
+114
+00:08:53,960 --> 00:08:58,130
+The largest score wins. Now we want shares.
+
+115
+00:09:00,120 --> 00:09:02,820
+I've chosen the scores carefully.
+
+116
+00:09:02,820 --> 00:09:07,350
+They're the natural logarithms of sixteen,
+four and one.
+
+117
+00:09:07,350 --> 00:09:12,250
+The natural logarithm
+and the exponential undo each other,
+
+118
+00:09:12,250 --> 00:09:15,100
+a bit like closing and opening a zipper.
+
+119
+00:09:15,100 --> 00:09:20,900
+Press the exponential key on each
+exact score and you get sixteen,
+
+120
+00:09:20,900 --> 00:09:23,950
+four and one. Every result is positive.
+
+121
+00:09:23,950 --> 00:09:28,768
+Notice the last one.
+A score of zero still gets a vote.
+
+122
+00:09:30,920 --> 00:09:34,730
+Picture a bowl containing
+sixteen green beads,
+
+123
+00:09:34,730 --> 00:09:37,750
+four amber ones and one violet one.
+
+124
+00:09:37,750 --> 00:09:42,460
+Twenty one beads altogether.
+If you drew one at random,
+
+125
+00:09:42,460 --> 00:09:46,910
+the chance of green would be
+sixteen out of twenty one.
+
+126
+00:09:46,910 --> 00:09:50,790
+Do the same calculation
+for the other colors.
+
+127
+00:09:50,790 --> 00:09:55,600
+Exponentiate the scores
+and divide each result by the total.
+
+128
+00:09:55,600 --> 00:09:57,923
+That's the softmax function.
+
+129
+00:10:01,320 --> 00:10:06,710
+Compare that bowl with a reviewer
+who puts every bead into refunds.
+
+130
+00:10:06,710 --> 00:10:09,310
+Both tell you to choose refunds.
+
+131
+00:10:09,310 --> 00:10:14,770
+But the teacher gives delivery four
+times the share it gives billing.
+
+132
+00:10:14,770 --> 00:10:20,500
+That pattern across the alternatives
+is one reason to use a soft target.
+
+133
+00:10:20,500 --> 00:10:25,000
+People sometimes call this
+extra structure dark knowledge.
+
+134
+00:10:25,000 --> 00:10:29,990
+You can explain it much more
+simply by asking who came second.
+
+135
+00:10:32,120 --> 00:10:34,430
+Now it's the student's turn.
+
+136
+00:10:34,430 --> 00:10:39,060
+Start with zero,
+the natural logarithm of four, and zero.
+
+137
+00:10:39,060 --> 00:10:42,710
+After the exponential we have one,
+four, one.
+
+138
+00:10:42,710 --> 00:10:44,930
+Six votes in the bowl.
+
+139
+00:10:44,930 --> 00:10:48,750
+Divide through by six.
+Delivery gets two thirds,
+
+140
+00:10:48,750 --> 00:10:51,490
+and refunds and billing each get one sixth.
+
+141
+00:10:51,490 --> 00:10:55,857
+To compare the two models
+we need those shares,
+
+142
+00:10:55,857 --> 00:11:00,029
+because their bowls hold
+different numbers of beads.
+
+143
+00:11:03,320 --> 00:11:07,240
+What if I add ten to all
+three teacher scores?
+
+144
+00:11:07,240 --> 00:11:13,160
+The exponential turns that addition
+into the same multiplication for every
+
+145
+00:11:13,160 --> 00:11:17,390
+vote count. The total gets
+multiplied by the same amount,
+
+146
+00:11:17,390 --> 00:11:19,860
+so it cancels when we divide.
+
+147
+00:11:19,860 --> 00:11:23,620
+Try subtracting the largest score instead.
+
+148
+00:11:23,620 --> 00:11:26,590
+The biggest exponential is now one.
+
+149
+00:11:26,590 --> 00:11:32,413
+This is a practical trick to avoid
+overflow when raw scores are large.
+
+150
+00:11:35,720 --> 00:11:40,911
+Multiplication behaves differently.
+Double every teacher score and our
+
+151
+00:11:40,911 --> 00:11:45,560
+votes are squared.
+Sixteen becomes two hundred and fifty six,
+
+152
+00:11:45,560 --> 00:11:48,940
+four becomes sixteen, and one remains one.
+
+153
+00:11:48,940 --> 00:11:52,100
+Out of two hundred and seventy three total,
+
+154
+00:11:52,100 --> 00:11:55,440
+refunds owns almost ninety four percent.
+
+155
+00:11:55,440 --> 00:11:57,910
+The winning team hasn't changed.
+
+156
+00:11:57,910 --> 00:12:02,350
+We've changed how clearly
+the alternatives show through.
+
+157
+00:12:02,350 --> 00:12:05,611
+How could we move in the opposite direction?
+
+158
+00:12:10,720 --> 00:12:14,550
+If doubling the scores
+squares the vote counts,
+
+159
+00:12:14,550 --> 00:12:17,470
+halving them should take square roots.
+
+160
+00:12:17,470 --> 00:12:20,570
+Sixteen becomes four. Four becomes two.
+
+161
+00:12:20,570 --> 00:12:25,070
+One remains one.
+Keep those three numbers on your page.
+
+162
+00:12:25,070 --> 00:12:30,480
+We've just discovered the control at
+the center of classic distillation.
+
+163
+00:12:30,480 --> 00:12:35,340
+In the next chapter we'll give
+it its usual name, temperature,
+
+164
+00:12:35,340 --> 00:12:38,308
+and work out exactly what it changes.
+
+165
+00:12:44,000 --> 00:12:48,950
+Open the paper called Distilling
+the Knowledge in a Neural Network.
+
+166
+00:12:48,950 --> 00:12:55,300
+In section two, find the letter T
+underneath a raw score inside an
+
+167
+00:12:55,300 --> 00:12:59,660
+exponential. That single division
+is the temperature control.
+
+168
+00:12:59,660 --> 00:13:02,750
+At one we keep the original scores.
+
+169
+00:13:02,750 --> 00:13:04,580
+At two we halve them.
+
+170
+00:13:04,580 --> 00:13:07,540
+Try reading the denominator aloud.
+
+171
+00:13:07,540 --> 00:13:11,220
+It's the sum of all those transformed votes,
+
+172
+00:13:11,220 --> 00:13:14,376
+including the vote for the correct class.
+
+173
+00:13:17,720 --> 00:13:22,090
+At temperature two the teacher
+has four refund votes,
+
+174
+00:13:22,090 --> 00:13:25,350
+two delivery votes and one billing vote.
+
+175
+00:13:25,350 --> 00:13:30,370
+Divide by seven.
+Refunds gets about fifty seven percent.
+
+176
+00:13:30,370 --> 00:13:32,550
+Delivery gets almost twenty nine.
+
+177
+00:13:32,550 --> 00:13:38,830
+Billing gets about fourteen.
+The alternative teams have become easier to
+
+178
+00:13:38,830 --> 00:13:45,502
+see. Did we collect any new evidence about
+the customer while moving this control?
+
+179
+00:13:50,720 --> 00:13:56,510
+No new evidence. We're looking at
+the same scores on a different scale.
+
+180
+00:13:56,510 --> 00:14:02,190
+At temperature one the odds of delivery
+relative to billing were four to
+
+181
+00:14:02,190 --> 00:14:04,450
+one. Now they're two to one.
+
+182
+00:14:04,450 --> 00:14:09,714
+Billing has more visible probability,
+while the ratio between the
+
+183
+00:14:09,714 --> 00:14:14,310
+alternatives has actually shrunk.
+Both things can be true.
+
+184
+00:14:14,310 --> 00:14:19,369
+A positive temperature preserves
+the ranking in exact arithmetic.
+
+185
+00:14:21,520 --> 00:14:24,800
+The student had one, four and one votes.
+
+186
+00:14:24,800 --> 00:14:28,920
+Take the square roots and we get one,
+two and one.
+
+187
+00:14:28,920 --> 00:14:33,510
+Four votes total.
+So the student gives refunds a quarter,
+
+188
+00:14:33,510 --> 00:14:36,620
+delivery a half and billing a quarter.
+
+189
+00:14:36,620 --> 00:14:41,240
+Write the teacher and student
+rows directly above each other.
+
+190
+00:14:41,240 --> 00:14:44,430
+For the soft comparison in this recipe,
+
+191
+00:14:44,430 --> 00:14:47,801
+both rows must use the same temperature.
+
+192
+00:14:49,920 --> 00:14:52,530
+Increase the temperature to four.
+
+193
+00:14:52,530 --> 00:14:56,600
+The teacher gives refunds
+about forty five percent.
+
+194
+00:14:56,600 --> 00:15:02,520
+Keep increasing it and every finite
+score divided by that enormous number
+
+195
+00:15:02,520 --> 00:15:06,160
+approaches zero.
+The exponentials all approach one,
+
+196
+00:15:06,160 --> 00:15:10,040
+so the probabilities approach equal thirds.
+
+197
+00:15:10,040 --> 00:15:14,580
+The raw differences between
+probabilities become tiny.
+
+198
+00:15:14,580 --> 00:15:19,739
+That's one reason to pay attention
+to the size of the training signal as
+
+199
+00:15:19,739 --> 00:15:21,531
+well as its direction.
+
+200
+00:15:24,920 --> 00:15:26,800
+Turn it the other way.
+
+201
+00:15:26,800 --> 00:15:30,110
+A temperature of one
+half doubles our scores.
+
+202
+00:15:30,110 --> 00:15:32,660
+We saw this bowl already.
+
+203
+00:15:32,660 --> 00:15:36,040
+Refunds takes almost ninety four percent.
+
+204
+00:15:36,040 --> 00:15:39,510
+As a positive temperature approaches zero,
+
+205
+00:15:39,510 --> 00:15:42,690
+a unique winner takes almost everything.
+
+206
+00:15:42,690 --> 00:15:47,830
+With an exact tie at the top
+the tied winners share the mass.
+
+207
+00:15:47,830 --> 00:15:52,409
+We never need to divide by
+zero to describe that limit.
+
+208
+00:15:55,720 --> 00:16:00,050
+We're using temperature
+to design a training exercise.
+
+209
+00:16:00,050 --> 00:16:04,650
+At test time our router will
+go back to temperature one.
+
+210
+00:16:04,650 --> 00:16:10,176
+For a text generator, another
+temperature can control how randomly we
+
+211
+00:16:10,176 --> 00:16:15,210
+choose the next token.
+The mathematics has the same shape,
+
+212
+00:16:15,210 --> 00:16:18,750
+but the decision happens
+at a different moment.
+
+213
+00:16:18,750 --> 00:16:25,174
+Changing a sampling control after training
+doesn't retroactively teach a student.
+
+214
+00:16:27,320 --> 00:16:29,820
+Look at the two softened rows.
+
+215
+00:16:29,820 --> 00:16:31,920
+Refunds needs to come up.
+
+216
+00:16:31,920 --> 00:16:34,500
+Delivery needs to come down.
+
+217
+00:16:34,500 --> 00:16:37,920
+And billing needs to come down a little too.
+
+218
+00:16:37,920 --> 00:16:42,510
+Can we turn all three
+disagreements into a single number,
+
+219
+00:16:42,510 --> 00:16:46,250
+one that gets smaller
+as the student improves?
+
+220
+00:16:46,250 --> 00:16:51,780
+We'll start with the simplest possible
+measure of surprise and then apply
+
+221
+00:16:51,780 --> 00:16:53,659
+it to every class.
+
+222
+00:16:59,200 --> 00:17:04,640
+Suppose our student had to bet on the team
+that a reviewer will choose.
+
+223
+00:17:04,640 --> 00:17:10,830
+Give the correct team all the probability
+and there's no surprise when its
+
+224
+00:17:10,830 --> 00:17:15,420
+name is announced. Give it almost
+nothing and the surprise is huge.
+
+225
+00:17:15,420 --> 00:17:20,834
+A convenient way to score that surprise
+is to take the negative natural
+
+226
+00:17:20,834 --> 00:17:25,096
+logarithm of the probability
+given to the correct answer.
+
+227
+00:17:27,120 --> 00:17:32,630
+Our reviewer chose refunds. Go back
+to the student's ordinary prediction,
+
+228
+00:17:32,630 --> 00:17:36,780
+at temperature one.
+It gave refunds one sixth.
+
+229
+00:17:36,780 --> 00:17:41,710
+The negative logarithm of one
+sixth is the logarithm of six,
+
+230
+00:17:41,710 --> 00:17:44,380
+about one point seven nine two.
+
+231
+00:17:44,380 --> 00:17:48,780
+This is the hard label cross
+entropy for the example.
+
+232
+00:17:48,780 --> 00:17:52,590
+If the student raised refunds to one half,
+
+233
+00:17:52,590 --> 00:17:56,614
+the loss would fall to about
+point six nine three.
+
+234
+00:17:59,920 --> 00:18:05,430
+Consider two new students.
+Both give the correct class twenty percent.
+
+235
+00:18:05,430 --> 00:18:09,930
+One puts nearly all the remaining
+probability on delivery.
+
+236
+00:18:09,930 --> 00:18:12,270
+The other puts it on billing.
+
+237
+00:18:12,270 --> 00:18:16,700
+For this ticket,
+their hard label losses are identical.
+
+238
+00:18:16,700 --> 00:18:21,320
+The loss only reads the probability
+in the refunds slot.
+
+239
+00:18:21,320 --> 00:18:26,693
+The teacher, however, has an opinion on
+which of those two other teams
+
+240
+00:18:26,693 --> 00:18:28,120
+makes more sense.
+
+241
+00:18:31,520 --> 00:18:37,310
+Pretend a name is drawn from the teacher's
+softened bowl and the student
+
+242
+00:18:37,310 --> 00:18:40,330
+pays the surprise cost for that name.
+
+243
+00:18:40,330 --> 00:18:42,880
+It could be any of our three teams.
+
+244
+00:18:42,880 --> 00:18:48,626
+To get the average bill, multiply each
+surprise by the teacher's chance of
+
+245
+00:18:48,626 --> 00:18:51,850
+drawing that name. Add the three amounts.
+
+246
+00:18:51,850 --> 00:18:55,040
+That's cross entropy with a soft target.
+
+247
+00:18:55,040 --> 00:18:59,109
+Now the two alternatives can
+have different influence.
+
+248
+00:19:01,120 --> 00:19:04,360
+For refunds the student gives one quarter.
+
+249
+00:19:04,360 --> 00:19:09,800
+Negative log of one quarter
+is about one point three eight six.
+
+250
+00:19:09,800 --> 00:19:14,040
+Multiply by four sevenths
+to get point seven nine two.
+
+251
+00:19:14,040 --> 00:19:19,100
+Delivery costs the negative log
+of one half times two sevenths.
+
+252
+00:19:19,100 --> 00:19:24,240
+Billing costs the negative log
+of one quarter times one seventh.
+
+253
+00:19:24,240 --> 00:19:27,800
+Those last two contributions
+happen to match.
+
+254
+00:19:27,800 --> 00:19:31,521
+The total is about one
+point one eight eight.
+
+255
+00:19:33,520 --> 00:19:36,680
+A perfect copy would still pay something,
+
+256
+00:19:36,680 --> 00:19:41,220
+because a draw from the teacher's
+own bowl is uncertain.
+
+257
+00:19:41,220 --> 00:19:46,680
+Repeat the calculation using the teacher's
+probabilities in both places.
+
+258
+00:19:46,680 --> 00:19:51,280
+That unavoidable bill is called
+the entropy of the teacher.
+
+259
+00:19:51,280 --> 00:19:54,230
+Here it's about point nine five six.
+
+260
+00:19:54,230 --> 00:20:00,380
+Subtract that from the student's bill
+and we get roughly point two three
+
+261
+00:20:00,380 --> 00:20:01,853
+three of extra surprise.
+
+262
+00:20:05,320 --> 00:20:10,290
+That extra cost is the KL
+divergence from teacher to student.
+
+263
+00:20:10,290 --> 00:20:15,982
+For each team, multiply its teacher
+share by the log of teacher share
+
+264
+00:20:15,982 --> 00:20:19,370
+divided by student share. Add them up.
+
+265
+00:20:19,370 --> 00:20:22,940
+An individual contribution can be negative,
+
+266
+00:20:22,940 --> 00:20:27,940
+but the total can't be negative
+for valid distributions in exact
+
+267
+00:20:27,940 --> 00:20:33,280
+arithmetic. Swapping the two bowls
+generally changes the answer.
+
+268
+00:20:33,280 --> 00:20:37,100
+We'll return to that
+when we teach a language model.
+
+269
+00:20:40,520 --> 00:20:45,260
+We have a report card from
+the reviewer at ordinary temperature,
+
+270
+00:20:45,260 --> 00:20:49,540
+and a second one comparing
+the models at temperature two.
+
+271
+00:20:49,540 --> 00:20:53,460
+Both are useful. If the teacher is frozen,
+
+272
+00:20:53,460 --> 00:20:57,410
+its entropy is constant
+with respect to our student,
+
+273
+00:20:57,410 --> 00:21:01,670
+so subtracting it doesn't
+change the student's gradient.
+
+274
+00:21:01,670 --> 00:21:07,248
+Next we'll combine the two report cards
+and calculate an actual update.
+
+275
+00:21:14,200 --> 00:21:17,120
+Imagine a mixing desk with one slider.
+
+276
+00:21:17,120 --> 00:21:21,240
+All the way left,
+only the reviewer influences learning.
+
+277
+00:21:21,240 --> 00:21:24,290
+All the way right, only the teacher does.
+
+278
+00:21:24,290 --> 00:21:28,830
+We'll call the teacher's share alpha
+and start at one half.
+
+279
+00:21:28,830 --> 00:21:32,910
+Different papers sometimes
+put alpha on the other term.
+
+280
+00:21:32,910 --> 00:21:36,140
+Read the equation before copying a setting.
+
+281
+00:21:36,140 --> 00:21:41,511
+And even equal coefficients won't
+guarantee equal influence on the update.
+
+282
+00:21:44,920 --> 00:21:47,120
+Return to the original paper.
+
+283
+00:21:47,120 --> 00:21:52,390
+The authors describe multiplying
+the soft contribution by temperature
+
+284
+00:21:52,390 --> 00:21:55,590
+squared.
+There are two effects to keep in mind.
+
+285
+00:21:55,590 --> 00:22:00,575
+At high temperatures, gaps between
+softened probabilities often shrink
+
+286
+00:22:00,575 --> 00:22:03,900
+roughly in proportion
+to one over temperature.
+
+287
+00:22:03,900 --> 00:22:09,110
+Differentiating through the division
+by temperature brings in another
+
+288
+00:22:09,110 --> 00:22:11,080
+factor of one over temperature.
+
+289
+00:22:11,080 --> 00:22:16,099
+Without compensation the teaching
+signal can become surprisingly weak.
+
+290
+00:22:18,120 --> 00:22:23,462
+Here's our exact recipe. Half the reviewed
+loss plus half the temperature
+
+291
+00:22:23,462 --> 00:22:28,430
+squared times forward KL.
+Temperature is two, so the square is four.
+
+292
+00:22:28,430 --> 00:22:32,610
+The reviewed part contributes
+about point eight nine six.
+
+293
+00:22:32,610 --> 00:22:36,650
+The teacher part contributes
+about point four six five.
+
+294
+00:22:36,650 --> 00:22:39,890
+Together they make one point three six one.
+
+295
+00:22:39,890 --> 00:22:42,700
+Scaling helps keep gradients useful.
+
+296
+00:22:42,700 --> 00:22:46,701
+It doesn't promise identical
+learning at every temperature.
+
+297
+00:22:48,720 --> 00:22:51,350
+A loss tells us how we're doing.
+
+298
+00:22:51,350 --> 00:22:56,490
+A gradient tells us how a small
+change to a score affects that loss.
+
+299
+00:22:56,490 --> 00:23:02,290
+For softmax and cross entropy,
+the ordinary score gradient is beautifully
+
+300
+00:23:02,290 --> 00:23:06,250
+simple.
+Take the prediction and subtract the target.
+
+301
+00:23:06,250 --> 00:23:09,520
+For refunds that's one sixth minus one.
+
+302
+00:23:09,520 --> 00:23:13,080
+Multiply by the reviewer's
+half of the recipe.
+
+303
+00:23:13,080 --> 00:23:16,031
+We get negative point four one seven.
+
+304
+00:23:19,320 --> 00:23:24,626
+The derivative of the scaled soft part
+gives alpha times temperature times
+
+305
+00:23:24,626 --> 00:23:29,520
+the difference between the softened
+student and teacher probabilities.
+
+306
+00:23:29,520 --> 00:23:32,155
+Our first two factors cancel to one.
+
+307
+00:23:32,155 --> 00:23:37,470
+One quarter minus four sevenths
+is about negative point three two one.
+
+308
+00:23:37,470 --> 00:23:39,690
+Add that to the hard contribution.
+
+309
+00:23:39,690 --> 00:23:44,180
+The refund gradient is about
+negative point seven three eight.
+
+310
+00:23:44,180 --> 00:23:47,816
+To reduce the loss we move
+opposite this gradient.
+
+311
+00:23:51,120 --> 00:23:53,490
+Repeat for delivery and billing.
+
+312
+00:23:53,490 --> 00:23:58,763
+Their combined gradients are positive
+point five four eight and positive
+
+313
+00:23:58,763 --> 00:24:03,950
+point one nine zero. The three gradients
+sum to zero apart from rounding.
+
+314
+00:24:03,950 --> 00:24:09,170
+For this demonstration, treat the three
+scores themselves as adjustable
+
+315
+00:24:09,170 --> 00:24:13,800
+numbers. Use a learning rate of one
+and subtract the gradient.
+
+316
+00:24:13,800 --> 00:24:18,340
+The refunds score rises
+while delivery and billing both fall.
+
+317
+00:24:18,340 --> 00:24:19,962
+Predict who wins now.
+
+318
+00:24:22,120 --> 00:24:25,810
+The new scores are roughly
+point seven three eight,
+
+319
+00:24:25,810 --> 00:24:29,630
+point eight three nine
+and negative point one nine.
+
+320
+00:24:29,630 --> 00:24:34,983
+Apply ordinary softmax. Refunds is up
+from seventeen percent to almost
+
+321
+00:24:34,983 --> 00:24:39,180
+forty. But delivery still
+wins with forty four percent.
+
+322
+00:24:39,180 --> 00:24:44,900
+We've made a large improvement in loss
+without fixing the classification.
+
+323
+00:24:44,900 --> 00:24:50,311
+What would a dashboard showing only
+the number of correct answers have told us?
+
+324
+00:24:55,520 --> 00:24:59,400
+That dashboard would show
+no progress after step one.
+
+325
+00:24:59,400 --> 00:25:04,250
+Recompute the gradient at the new scores,
+then take a second step.
+
+326
+00:25:04,250 --> 00:25:07,950
+Refunds now has about fifty
+nine percent and wins.
+
+327
+00:25:07,950 --> 00:25:11,830
+We've taught three numbers
+how to handle one message.
+
+328
+00:25:11,830 --> 00:25:16,320
+A useful student needs to handle
+thousands it has never seen.
+
+329
+00:25:16,320 --> 00:25:22,314
+Let's connect those numbers to weights
+shared across messages and see what changes.
+
+330
+00:25:29,200 --> 00:25:34,140
+Imagine writing the correct answer
+on the back of one flash card.
+
+331
+00:25:34,140 --> 00:25:37,810
+Turn it over tomorrow
+and you can read the answer.
+
+332
+00:25:37,810 --> 00:25:41,300
+Hand me a new card
+and the writing doesn't help.
+
+333
+00:25:41,300 --> 00:25:45,910
+Adjusting three scores for one
+message has that limitation.
+
+334
+00:25:45,910 --> 00:25:51,040
+Real networks share parameters.
+A lesson about one ticket can influence
+
+335
+00:25:51,040 --> 00:25:56,501
+another. Let's build a tiny example
+where we can see the connection.
+
+336
+00:25:59,920 --> 00:26:02,840
+Give our student two simple detectors.
+
+337
+00:26:02,840 --> 00:26:06,240
+One lights up
+when the message mentions a parcel.
+
+338
+00:26:06,240 --> 00:26:10,950
+The other lights up
+when it asks for money back.
+
+339
+00:26:10,950 --> 00:26:14,730
+The original message activates both,
+so write one and one.
+
+340
+00:26:14,730 --> 00:26:19,920
+A tracking message activates only the first,
+giving one and zero.
+
+341
+00:26:19,920 --> 00:26:24,640
+We have ignored word order
+and many other details on purpose.
+
+342
+00:26:24,640 --> 00:26:27,936
+We want a network small enough to inspect.
+
+343
+00:26:31,320 --> 00:26:33,540
+Focus on the refunds output.
+
+344
+00:26:33,540 --> 00:26:38,920
+Give the parcel detector a weight
+of point two and the money back detector
+
+345
+00:26:38,920 --> 00:26:41,400
+a weight of point five.
+
+346
+00:26:41,400 --> 00:26:44,880
+Multiply each weight by
+its matching input and add.
+
+347
+00:26:44,880 --> 00:26:49,540
+Our original message gets
+a refund score of point seven.
+
+348
+00:26:49,540 --> 00:26:52,760
+A tracking message only gets point two.
+
+349
+00:26:52,760 --> 00:26:56,650
+These are raw scores.
+We'd still need the other two
+
+350
+00:26:56,650 --> 00:26:59,245
+teams to calculate probabilities.
+
+351
+00:27:02,520 --> 00:27:07,860
+For a separate, simplified update,
+suppose the learning rule raises both
+
+352
+00:27:07,860 --> 00:27:09,920
+active weights by a tenth.
+
+353
+00:27:09,920 --> 00:27:12,940
+The first ticket now scores point nine.
+
+354
+00:27:12,940 --> 00:27:18,486
+Without ever training on the tracking
+message, its refund score also rose,
+
+355
+00:27:18,486 --> 00:27:23,200
+to point three.
+That's transfer through a shared feature.
+
+356
+00:27:23,200 --> 00:27:26,710
+It might be helpful
+for another refund request.
+
+357
+00:27:26,710 --> 00:27:31,583
+For the person who only wants
+a tracking update, it could be harmful.
+
+358
+00:27:33,720 --> 00:27:37,050
+Now put both messages in a training batch.
+
+359
+00:27:37,050 --> 00:27:42,410
+Imagine the refund example asks us
+to raise both weights by a tenth.
+
+360
+00:27:42,410 --> 00:27:47,690
+The tracking example asks us to lower
+the parcel weight by a tenth,
+
+361
+00:27:47,690 --> 00:27:50,480
+with no change to the other weight.
+
+362
+00:27:50,480 --> 00:27:53,310
+Average those two proposed changes.
+
+363
+00:27:53,310 --> 00:27:57,130
+What happens to the weight
+shared by both messages?
+
+364
+00:27:57,130 --> 00:28:01,147
+What happens to the one
+that recognizes money back?
+
+365
+00:28:06,320 --> 00:28:11,920
+The parcel changes cancel, and the money
+back weight gains half a tenth.
+
+366
+00:28:11,920 --> 00:28:14,910
+Starting again from the original values,
+
+367
+00:28:14,910 --> 00:28:19,940
+the refund request moves from
+point seven to point seven five.
+
+368
+00:28:19,940 --> 00:28:23,080
+The tracking example stays at point two.
+
+369
+00:28:23,080 --> 00:28:29,000
+This is a picture of how a batch
+can separate a useful clue from a
+
+370
+00:28:29,000 --> 00:28:33,135
+coincidence. Real gradients don't
+have to line up this neatly.
+
+371
+00:28:36,520 --> 00:28:40,560
+In the classic offline setup,
+we freeze the teacher.
+
+372
+00:28:40,560 --> 00:28:44,160
+Its predictions are targets
+for the calculation.
+
+373
+00:28:44,160 --> 00:28:48,900
+The student's gradient travels
+backward through its output layer and
+
+374
+00:28:48,900 --> 00:28:54,210
+earlier layers according to which
+parameters we allow to change.
+
+375
+00:28:54,210 --> 00:28:56,690
+Then we repeat on a new batch.
+
+376
+00:28:56,690 --> 00:28:59,260
+Watch out for a misleading test.
+
+377
+00:28:59,260 --> 00:29:04,656
+A decreasing loss on the old tickets
+only tells us we've fitted those
+
+378
+00:29:04,656 --> 00:29:05,915
+examples better.
+
+379
+00:29:09,320 --> 00:29:14,640
+Our shared feature example worked
+because the training messages provided
+
+380
+00:29:14,640 --> 00:29:20,320
+useful opposing signals. What happens
+if the teacher has its own bad habit,
+
+381
+00:29:20,320 --> 00:29:25,690
+like routing every missing parcel
+to delivery even when the customer
+
+382
+00:29:25,690 --> 00:29:31,100
+explicitly wants money back?
+Now the reviewer and the teacher are pulling
+
+383
+00:29:31,100 --> 00:29:36,310
+in opposite directions. We'll try
+that exact disagreement next and see
+
+384
+00:29:36,310 --> 00:29:38,828
+which one the student follows.
+
+385
+00:29:44,400 --> 00:29:46,620
+A policy changed last month.
+
+386
+00:29:46,620 --> 00:29:51,610
+Previously, every missing parcel
+went to delivery for investigation.
+
+387
+00:29:51,610 --> 00:29:55,290
+Now an explicit request
+for money back takes priority.
+
+388
+00:29:55,290 --> 00:29:58,860
+Our old teacher never learned the update.
+
+389
+00:29:58,860 --> 00:30:03,630
+We'll simulate that by swapping
+its refund and delivery scores.
+
+390
+00:30:03,630 --> 00:30:09,040
+Leave the verified label and the starting
+student exactly as they were.
+
+391
+00:30:09,040 --> 00:30:13,771
+This gives us a controlled test
+of how much bad advice costs.
+
+392
+00:30:15,920 --> 00:30:20,190
+At temperature two the teacher
+now has two refund votes,
+
+393
+00:30:20,190 --> 00:30:23,380
+four delivery votes and one billing vote.
+
+394
+00:30:23,380 --> 00:30:26,000
+The student already likes delivery.
+
+395
+00:30:26,000 --> 00:30:32,150
+Their KL divergence is about point zero
+three five, much lower than before.
+
+396
+00:30:32,150 --> 00:30:37,420
+Model agreement has improved
+before we've taken a single training step.
+
+397
+00:30:37,420 --> 00:30:39,970
+Have we made our application better?
+
+398
+00:30:39,970 --> 00:30:43,805
+Remember what the current
+policy actually requires.
+
+399
+00:30:45,920 --> 00:30:50,140
+Start fresh with alpha at one half
+and temperature two.
+
+400
+00:30:50,140 --> 00:30:54,870
+Apply the same two score updates
+from our previous calculation.
+
+401
+00:30:54,870 --> 00:31:00,300
+With a helpful teacher the student
+ended at fifty nine percent for refunds.
+
+402
+00:31:00,300 --> 00:31:04,460
+With the outdated teacher it's
+around thirty nine percent,
+
+403
+00:31:04,460 --> 00:31:10,430
+and delivery still leads. This is why
+a low imitation loss can be a deeply
+
+404
+00:31:10,430 --> 00:31:12,830
+misleading launch criterion.
+
+405
+00:31:16,120 --> 00:31:19,560
+Now remove the teacher's influence entirely.
+
+406
+00:31:19,560 --> 00:31:23,930
+Train our three scores using
+the reviewed label alone.
+
+407
+00:31:23,930 --> 00:31:27,660
+After just one step
+refunds overtakes delivery.
+
+408
+00:31:27,660 --> 00:31:31,860
+After two steps it reaches
+nearly sixty six percent.
+
+409
+00:31:31,860 --> 00:31:37,610
+On this one training example,
+the label alone corrected the decision
+
+410
+00:31:37,610 --> 00:31:41,030
+fastest.
+Does that mean distillation has failed?
+
+411
+00:31:41,030 --> 00:31:46,057
+Only if our real objective was
+to memorize this single example.
+
+412
+00:31:49,520 --> 00:31:51,910
+Bring the outdated teacher back.
+
+413
+00:31:51,910 --> 00:31:56,380
+Give it ninety percent of the mixing weight
+and take ten steps.
+
+414
+00:31:56,380 --> 00:32:01,590
+The ordinary student probabilities
+settle near twenty five percent for
+
+415
+00:32:01,590 --> 00:32:06,220
+refunds and sixty nine percent
+for delivery at this point.
+
+416
+00:32:06,220 --> 00:32:11,190
+Repeating an update doesn't guarantee
+that the verified label eventually
+
+417
+00:32:11,190 --> 00:32:15,510
+wins. If the objective keeps
+rewarding an obsolete behavior,
+
+418
+00:32:15,510 --> 00:32:18,461
+more training can reinforce the problem.
+
+419
+00:32:21,920 --> 00:32:26,760
+Choose a sample of tickets where
+the models disagree with a reviewer,
+
+420
+00:32:26,760 --> 00:32:31,240
+especially recent policy changes
+and ambiguous wording.
+
+421
+00:32:31,240 --> 00:32:35,620
+Also inspect examples where
+the teacher and student agree.
+
+422
+00:32:35,620 --> 00:32:39,910
+Otherwise a shared blind
+spot can stay invisible.
+
+423
+00:32:39,910 --> 00:32:44,010
+Keep track of who reviewed each label,
+which policy applied,
+
+424
+00:32:44,010 --> 00:32:49,200
+and whether the correct response might
+be to request clarification instead
+
+425
+00:32:49,200 --> 00:32:50,814
+of picking a team.
+
+426
+00:32:52,920 --> 00:32:57,254
+You could exclude stale
+teacher targets for this slice,
+
+427
+00:32:57,254 --> 00:33:02,850
+use reviewed labels alone there,
+or regenerate targets with an updated
+
+428
+00:33:02,850 --> 00:33:08,800
+teacher. Compare those choices on
+a validation set that includes recent and
+
+429
+00:33:08,800 --> 00:33:13,130
+older tickets. Be careful about
+filtering just by confidence.
+
+430
+00:33:13,130 --> 00:33:18,906
+A teacher can express a rule it learned
+perfectly and still be confidently
+
+431
+00:33:18,906 --> 00:33:21,054
+wrong under today's policy.
+
+432
+00:33:24,520 --> 00:33:28,990
+We've only asked the small
+model to copy the final opinion.
+
+433
+00:33:28,990 --> 00:33:34,900
+A senior agent could also point out
+useful clues in a message before naming
+
+434
+00:33:34,900 --> 00:33:40,170
+a team. Some distillation methods
+give the student a related kind of
+
+435
+00:33:40,170 --> 00:33:43,260
+guidance by comparing
+internal representations.
+
+436
+00:33:43,260 --> 00:33:48,570
+How do we compare them when the teacher
+and student have different numbers
+
+437
+00:33:48,570 --> 00:33:51,208
+of layers, or even different widths?
+
+438
+00:33:59,800 --> 00:34:04,890
+Imagine an experienced agent
+underlining the phrase money back before
+
+439
+00:34:04,890 --> 00:34:10,820
+choosing refunds. A model has no
+obligation to underline those words,
+
+440
+00:34:10,820 --> 00:34:15,620
+but it does form internal numerical
+representations along the way.
+
+441
+00:34:15,620 --> 00:34:21,130
+Could we use one of those arrays
+as an extra learning target?
+
+442
+00:34:21,130 --> 00:34:23,130
+The FitNets paper calls this a hint.
+
+443
+00:34:23,130 --> 00:34:29,343
+Let's see what would have to line up
+for that comparison to be meaningful.
+
+444
+00:34:31,320 --> 00:34:35,910
+Suppose the teacher has twelve layers
+and the student has six.
+
+445
+00:34:35,910 --> 00:34:41,850
+We might compare teacher layer six
+with student layer three because both
+
+446
+00:34:41,850 --> 00:34:45,679
+sit halfway through.
+That's a starting hypothesis.
+
+447
+00:34:45,679 --> 00:34:48,900
+Their actual jobs can be different.
+
+448
+00:34:48,900 --> 00:34:53,290
+For a text encoder, make sure
+we're looking at the same input and
+
+449
+00:34:53,290 --> 00:34:59,270
+corresponding token positions.
+Two unrelated positions can easily produce a
+
+450
+00:34:59,270 --> 00:35:02,037
+large, completely unhelpful mismatch.
+
+451
+00:35:05,320 --> 00:35:09,850
+Our toy teacher represents
+a position with three numbers, two,
+
+452
+00:35:09,850 --> 00:35:14,610
+one and three.
+The student uses two numbers, two and one.
+
+453
+00:35:14,610 --> 00:35:19,120
+Subtracting these arrays
+entry by entry makes no sense.
+
+454
+00:35:19,120 --> 00:35:25,160
+A small learned projection can translate
+the student's two coordinates into
+
+455
+00:35:25,160 --> 00:35:29,590
+three. Think of it as an adapter
+between two measuring instruments.
+
+456
+00:35:29,590 --> 00:35:34,658
+It gives the loss a common space
+in which to compare the models.
+
+457
+00:35:36,720 --> 00:35:41,400
+For our first projection,
+copy the first student coordinate,
+
+458
+00:35:41,400 --> 00:35:44,060
+copy the second, then repeat the first.
+
+459
+00:35:44,060 --> 00:35:47,340
+Our projected vector is two, one, two.
+
+460
+00:35:47,340 --> 00:35:49,540
+Compare it with the teacher.
+
+461
+00:35:49,540 --> 00:35:52,500
+Only the last entry differs, by one.
+
+462
+00:35:52,500 --> 00:35:56,090
+Square the three differences
+and average them.
+
+463
+00:35:56,090 --> 00:35:58,490
+The result is one third.
+
+464
+00:35:58,490 --> 00:36:02,650
+Can you propose a different third
+coordinate that would make this one
+
+465
+00:36:02,650 --> 00:36:05,067
+example match perfectly?
+
+466
+00:36:10,120 --> 00:36:15,090
+Add the two student coordinates
+and use the sum in the last position.
+
+467
+00:36:15,090 --> 00:36:21,190
+Perfect match. Now try a student
+vector of one and one with a teacher
+
+468
+00:36:21,190 --> 00:36:22,770
+target of one, one, five.
+
+469
+00:36:22,770 --> 00:36:26,520
+Our new adapter predicts
+two in the final slot.
+
+470
+00:36:26,520 --> 00:36:28,970
+The loss jumps to three.
+
+471
+00:36:28,970 --> 00:36:33,830
+A flexible adapter can make the training
+report look wonderful while the
+
+472
+00:36:33,830 --> 00:36:37,676
+student learns very little
+that's useful elsewhere.
+
+473
+00:36:41,120 --> 00:36:45,510
+Some methods compare the directions
+of representation vectors.
+
+474
+00:36:45,510 --> 00:36:49,910
+Draw an arrow that goes one
+step right and two steps up.
+
+475
+00:36:49,910 --> 00:36:55,700
+Double both coordinates and the arrow
+points in exactly the same direction.
+
+476
+00:36:55,700 --> 00:37:00,960
+Cosine similarity is one,
+even though the two endpoints are different.
+
+477
+00:37:00,960 --> 00:37:04,710
+A squared distance would
+penalize that difference.
+
+478
+00:37:04,710 --> 00:37:10,299
+Your choice of comparison tells the student
+which properties are important.
+
+479
+00:37:12,320 --> 00:37:18,010
+Find the diagram in FitNets showing
+a teacher, a student and a regressor.
+
+480
+00:37:18,010 --> 00:37:21,340
+Follow the arrows into the hint comparison.
+
+481
+00:37:21,340 --> 00:37:26,780
+The authors use this guidance to help
+train a thinner, deeper student.
+
+482
+00:37:26,780 --> 00:37:32,670
+That's a useful counterexample to the idea
+that a student must always be
+
+483
+00:37:32,670 --> 00:37:38,270
+shallower. Width, depth and the operations
+you keep all affect how much the
+
+484
+00:37:38,270 --> 00:37:39,832
+student costs to run.
+
+485
+00:37:41,920 --> 00:37:46,350
+If that projection exists only
+to calculate the hint loss,
+
+486
+00:37:46,350 --> 00:37:48,610
+leave it behind at deployment.
+
+487
+00:37:48,610 --> 00:37:53,630
+If the final prediction actually
+depends on it, you must keep it.
+
+488
+00:37:53,630 --> 00:37:59,220
+Trace the path from a live request
+to the answer to tell the difference.
+
+489
+00:37:59,220 --> 00:38:04,619
+Next we'll open DistilBERT and see
+how several kinds of supervision can
+
+490
+00:38:04,619 --> 00:38:07,794
+work together in a real language encoder.
+
+491
+00:38:14,600 --> 00:38:18,940
+Cover one word in the sentence,
+my parcel never arrived.
+
+492
+00:38:18,940 --> 00:38:24,520
+A person reading the rest could
+suggest parcel, order, or even invoice.
+
+493
+00:38:24,520 --> 00:38:30,350
+Now the output classes are vocabulary
+entries instead of support teams.
+
+494
+00:38:30,350 --> 00:38:35,600
+A language encoder can look at
+the words on both sides of the gap.
+
+495
+00:38:35,600 --> 00:38:41,270
+We're going to study how a smaller
+encoder learns from a larger one before
+
+496
+00:38:41,270 --> 00:38:43,376
+it ever sees our routing task.
+
+497
+00:38:45,520 --> 00:38:48,990
+The first teacher here
+is the sentence itself.
+
+498
+00:38:48,990 --> 00:38:51,580
+We know which token was removed.
+
+499
+00:38:51,580 --> 00:38:57,060
+Train the student to assign a high
+probability to that original token at
+
+500
+00:38:57,060 --> 00:39:01,760
+the masked position. Think back
+to our reviewed label for refunds.
+
+501
+00:39:01,760 --> 00:39:04,620
+It specifies the observed answer.
+
+502
+00:39:04,620 --> 00:39:07,910
+The training text really did say parcel,
+
+503
+00:39:07,910 --> 00:39:13,195
+even though several other completions
+might also sound perfectly natural.
+
+504
+00:39:15,320 --> 00:39:19,120
+Now run the larger model
+on the masked sentence.
+
+505
+00:39:19,120 --> 00:39:23,740
+Imagine it gives parcel and order
+substantial probability but almost
+
+506
+00:39:23,740 --> 00:39:30,130
+nothing to Tuesday. Those scores can
+tell the student something about the
+
+507
+00:39:30,130 --> 00:39:35,660
+relationship between possible completions.
+Follow the distillation term in
+
+508
+00:39:35,660 --> 00:39:39,770
+the DistilBERT paper.
+It's the familiar soft target idea,
+
+509
+00:39:39,770 --> 00:39:44,767
+operating across a vocabulary
+much larger than our three teams.
+
+510
+00:39:46,920 --> 00:39:51,530
+Remember our two arrows of different
+lengths pointing the same way?
+
+511
+00:39:51,530 --> 00:39:58,070
+The authors include a cosine embedding
+loss to encourage alignment between
+
+512
+00:39:58,070 --> 00:40:00,320
+student and teacher hidden states.
+
+513
+00:40:00,320 --> 00:40:03,220
+So the training objective
+has three distinct jobs.
+
+514
+00:40:03,220 --> 00:40:07,320
+Recover an observed token,
+match a distribution,
+
+515
+00:40:07,320 --> 00:40:12,451
+and align internal representations.
+If you removed one of those terms,
+
+516
+00:40:12,451 --> 00:40:16,075
+how would you find out
+what it was contributing?
+
+517
+00:40:21,120 --> 00:40:23,080
+You could run an ablation.
+
+518
+00:40:23,080 --> 00:40:28,510
+Keep the model size, data and training
+procedure as comparable as you can.
+
+519
+00:40:28,510 --> 00:40:33,000
+Train once with all three signals
+and again without one.
+
+520
+00:40:33,000 --> 00:40:36,620
+Compare several runs
+if the difference is small.
+
+521
+00:40:36,620 --> 00:40:41,850
+The result tells you how much that
+signal helped in that particular recipe.
+
+522
+00:40:41,850 --> 00:40:45,970
+It doesn't tell you how useful
+the same term will be for
+
+523
+00:40:45,970 --> 00:40:48,184
+a different model or dataset.
+
+524
+00:40:50,320 --> 00:40:55,330
+The paper describes halving the number
+of layers and initializing the
+
+525
+00:40:55,330 --> 00:40:57,870
+student from alternating teacher layers.
+
+526
+00:40:57,870 --> 00:41:01,650
+Matching hidden widths makes
+this transfer convenient.
+
+527
+00:41:01,650 --> 00:41:06,820
+Here's an important distinction.
+Copying those parameters gives the student
+
+528
+00:41:06,820 --> 00:41:11,740
+a starting point. Distillation
+is the learning process that follows.
+
+529
+00:41:11,740 --> 00:41:16,630
+You can initialize a compatible student
+from the teacher and still learn
+
+530
+00:41:16,630 --> 00:41:19,517
+from its predictions during training.
+
+531
+00:41:21,520 --> 00:41:26,648
+Suppose a toy encoder has twenty
+million embedding parameters and twelve
+
+532
+00:41:26,648 --> 00:41:28,830
+blocks with five million each.
+
+533
+00:41:28,830 --> 00:41:31,130
+That's eighty million in total.
+
+534
+00:41:31,130 --> 00:41:35,890
+Keep the same embeddings and six blocks
+and you have fifty million.
+
+535
+00:41:35,890 --> 00:41:39,900
+Half the blocks removed only
+thirty million parameters.
+
+536
+00:41:39,900 --> 00:41:42,760
+These are invented numbers for counting,
+
+537
+00:41:42,760 --> 00:41:45,480
+separate from the paper's measurements.
+
+538
+00:41:45,480 --> 00:41:50,638
+Other components make the relationship
+between depth and storage nonlinear
+
+539
+00:41:50,638 --> 00:41:52,077
+in percentage terms.
+
+540
+00:41:54,120 --> 00:41:59,820
+So far we've assumed access to scores
+or hidden vectors from a teacher we
+
+541
+00:41:59,820 --> 00:42:05,830
+can inspect. Now imagine a service
+that accepts a question and returns a
+
+542
+00:42:05,830 --> 00:42:09,400
+plain sentence. No distribution.
+No hidden states.
+
+543
+00:42:09,400 --> 00:42:13,600
+Could we still train a smaller
+model from that response?
+
+544
+00:42:13,600 --> 00:42:18,270
+We can, but we have to change
+what we're asking it to copy.
+
+545
+00:42:18,270 --> 00:42:23,018
+Let's move from filling a gap
+to generating an entire answer.
+
+546
+00:42:30,000 --> 00:42:33,520
+Suppose the large model
+sits behind a service.
+
+547
+00:42:33,520 --> 00:42:36,830
+Send it our customer message and it replies,
+
+548
+00:42:36,830 --> 00:42:39,550
+I'll send this to the refunds team.
+
+549
+00:42:39,550 --> 00:42:41,780
+You receive just those words.
+
+550
+00:42:41,780 --> 00:42:47,430
+You can't reconstruct the probability
+of every other possible reply from
+
+551
+00:42:47,430 --> 00:42:51,140
+that sentence.
+But you do now have a new training pair.
+
+552
+00:42:51,140 --> 00:42:53,110
+The input is the ticket.
+
+553
+00:42:53,110 --> 00:42:56,796
+The target is a response
+generated by a teacher.
+
+554
+00:43:00,120 --> 00:43:05,570
+First decide whether you want a short
+class name or an entire response.
+
+555
+00:43:05,570 --> 00:43:11,210
+If your system only needs a destination,
+extract and verify the team name.
+
+556
+00:43:11,210 --> 00:43:14,210
+A three way classifier might be enough.
+
+557
+00:43:14,210 --> 00:43:16,110
+If the goal is a reply,
+
+558
+00:43:16,110 --> 00:43:20,470
+the student must learn wording
+and factual boundaries too.
+
+559
+00:43:20,470 --> 00:43:25,810
+A model can route correctly
+while promising a refund that nobody has
+
+560
+00:43:25,810 --> 00:43:28,643
+authorized. Those are separate outcomes.
+
+561
+00:43:30,720 --> 00:43:34,300
+In their work on sequence
+level knowledge distillation,
+
+562
+00:43:34,300 --> 00:43:37,650
+Kim and Rush studied machine translation.
+
+563
+00:43:37,650 --> 00:43:42,460
+A teacher generates a candidate
+translation for a source sentence,
+
+564
+00:43:42,460 --> 00:43:45,470
+using search to find a promising output.
+
+565
+00:43:45,470 --> 00:43:49,340
+The smaller model then trains
+on generated sequences.
+
+566
+00:43:49,340 --> 00:43:53,110
+Think about the difference
+from our softened bowls.
+
+567
+00:43:53,110 --> 00:43:57,320
+A chosen translation gives
+a whole path through language.
+
+568
+00:43:57,320 --> 00:44:00,659
+The other possible paths
+are largely missing.
+
+569
+00:44:02,720 --> 00:44:07,290
+For a tiny exercise,
+pretend our tokenizer uses whole words.
+
+570
+00:44:07,290 --> 00:44:10,370
+The target reply is send to refunds.
+
+571
+00:44:10,370 --> 00:44:12,960
+First predict send from the ticket.
+
+572
+00:44:12,960 --> 00:44:16,590
+Now include send in the prefix
+and predict to.
+
+573
+00:44:16,590 --> 00:44:19,650
+Include both words and predict refunds.
+
+574
+00:44:19,650 --> 00:44:22,150
+Finally learn when to stop.
+
+575
+00:44:22,150 --> 00:44:25,040
+The target sequence came from the teacher.
+
+576
+00:44:25,040 --> 00:44:29,290
+Training on its successive
+tokens can still use ordinary
+
+577
+00:44:29,290 --> 00:44:31,718
+cross entropy at each position.
+
+578
+00:44:35,120 --> 00:44:40,300
+Suppose the student gives the desired
+next token probabilities of point
+
+579
+00:44:40,300 --> 00:44:45,560
+eight, point five, point six
+and point nine for the stop symbol,
+
+580
+00:44:45,560 --> 00:44:49,130
+each conditioned on
+the correct previous words.
+
+581
+00:44:49,130 --> 00:44:52,530
+Multiply the four conditional probabilities.
+
+582
+00:44:52,530 --> 00:44:57,110
+We get point two one six
+for this exact complete sequence.
+
+583
+00:44:57,110 --> 00:45:01,150
+If we take negative logs,
+that product becomes a sum
+
+584
+00:45:01,150 --> 00:45:03,872
+of four individual surprise costs.
+
+585
+00:45:05,920 --> 00:45:09,760
+What happens if the student
+writes route instead of send?
+
+586
+00:45:09,760 --> 00:45:14,700
+An exact string comparison
+can call that a failure,
+
+587
+00:45:14,700 --> 00:45:17,097
+even if the reply is equally useful.
+
+588
+00:45:17,097 --> 00:45:21,470
+For a structured team name
+we can check an allowed list.
+
+589
+00:45:21,470 --> 00:45:25,340
+For a sentence, test the destination,
+unsupported promises,
+
+590
+00:45:25,340 --> 00:45:28,810
+required details and clarity separately.
+
+591
+00:45:28,810 --> 00:45:34,789
+A single exact match number can hide
+useful alternatives and dangerous wording.
+
+592
+00:45:36,920 --> 00:45:40,140
+For this exercise we use invented messages.
+
+593
+00:45:40,140 --> 00:45:45,360
+In a real pipeline, confirm
+that the inputs and generated outputs are
+
+594
+00:45:45,360 --> 00:45:48,610
+permitted for your intended training use.
+
+595
+00:45:48,610 --> 00:45:54,140
+Remove unnecessary personal details.
+Validate structured fields and sample
+
+596
+00:45:54,140 --> 00:45:57,540
+the natural language replies for review.
+
+597
+00:45:57,540 --> 00:46:01,150
+Record the teacher version
+and generation settings.
+
+598
+00:46:01,150 --> 00:46:05,750
+And keep your evaluation inputs
+out of the generation pool you
+
+599
+00:46:05,750 --> 00:46:07,678
+use to train the student.
+
+600
+00:46:09,720 --> 00:46:14,990
+There's a subtle problem hiding inside
+that tiny generation exercise.
+
+601
+00:46:14,990 --> 00:46:19,120
+During training we always
+supplied the desired prefix.
+
+602
+00:46:19,120 --> 00:46:23,470
+During use,
+the student has to live with its own words.
+
+603
+00:46:23,470 --> 00:46:25,960
+Suppose it begins with we have.
+
+604
+00:46:25,960 --> 00:46:29,814
+The continuation to refunds
+suddenly sounds strange.
+
+605
+00:46:29,814 --> 00:46:35,060
+Who teaches the student what to do
+on a path the original teacher answer
+
+606
+00:46:35,060 --> 00:46:36,565
+never visited?
+
+607
+00:46:45,200 --> 00:46:48,500
+Imagine the student begins, we have issued.
+
+608
+00:46:48,500 --> 00:46:51,070
+The next word might be a refund.
+
+609
+00:46:51,070 --> 00:46:55,670
+That's a serious change from
+promising to forward a request.
+
+610
+00:46:55,670 --> 00:46:59,250
+Our model has no evidence
+a refund was issued.
+
+611
+00:46:59,250 --> 00:47:05,300
+Training on polished teacher answers
+may give very few examples of how to
+
+612
+00:47:05,300 --> 00:47:07,040
+recover from a poor opening.
+
+613
+00:47:07,040 --> 00:47:11,437
+Let's follow the student down
+its own path for a moment.
+
+614
+00:47:13,520 --> 00:47:16,050
+When training with a known reply,
+
+615
+00:47:16,050 --> 00:47:21,140
+we can feed the correct previous
+tokens as context for each prediction.
+
+616
+00:47:21,140 --> 00:47:23,760
+This is called teacher forcing.
+
+617
+00:47:23,760 --> 00:47:25,880
+The name can be confusing.
+
+618
+00:47:25,880 --> 00:47:30,740
+The previous tokens could come
+from a human writer or a model.
+
+619
+00:47:30,740 --> 00:47:34,350
+Teacher forcing describes
+how we supply context.
+
+620
+00:47:34,350 --> 00:47:39,390
+Distillation describes where
+the extra teaching signal comes from.
+
+621
+00:47:39,390 --> 00:47:41,938
+You can use one without the other.
+
+622
+00:47:45,320 --> 00:47:50,350
+An alternative is to sample
+a continuation from the current student.
+
+623
+00:47:50,350 --> 00:47:53,380
+At a prefix the student actually visited,
+
+624
+00:47:53,380 --> 00:47:56,800
+ask a stronger model how it would continue.
+
+625
+00:47:56,800 --> 00:47:59,000
+If we have the right access,
+
+626
+00:47:59,000 --> 00:48:03,270
+we can compare the two distributions at
+that same prefix.
+
+627
+00:48:03,270 --> 00:48:08,970
+We can now gather training signals
+about situations caused by the student's
+
+628
+00:48:08,970 --> 00:48:14,042
+own decisions. This also introduces
+extra generation and scoring work.
+
+629
+00:48:17,320 --> 00:48:22,700
+Open MiniLLM and find the objective
+that places the student's distribution
+
+630
+00:48:22,700 --> 00:48:25,900
+first in the KL divergence.
+
+631
+00:48:25,900 --> 00:48:30,180
+Earlier our average was weighted
+by teacher probabilities.
+
+632
+00:48:30,180 --> 00:48:34,710
+Reverse the order
+and the student supplies the weights.
+
+633
+00:48:34,710 --> 00:48:40,710
+For language generation,
+the set of sequences we're averaging over is
+
+634
+00:48:40,710 --> 00:48:46,902
+enormous. Let's examine a two choice example
+before thinking about entire replies.
+
+635
+00:48:50,320 --> 00:48:54,760
+Assume the teacher gives two
+options ninety and ten percent.
+
+636
+00:48:54,760 --> 00:48:59,140
+The student gives ninety nine
+and one percent.
+
+637
+00:48:59,140 --> 00:49:04,770
+Forward KL includes a term equal to one
+tenth times the log of ten for that
+
+638
+00:49:04,770 --> 00:49:11,400
+neglected second option. Reverse KL
+weights its corresponding term by just
+
+639
+00:49:11,400 --> 00:49:15,460
+one hundredth,
+and reverses the ratio inside the logarithm.
+
+640
+00:49:15,460 --> 00:49:19,976
+Add both terms in each direction
+and the results differ.
+
+641
+00:49:23,320 --> 00:49:26,880
+Forward gives about
+point one four four five.
+
+642
+00:49:26,880 --> 00:49:30,580
+Reverse gives about point
+zero seven one three.
+
+643
+00:49:30,580 --> 00:49:36,120
+A model that barely covers a plausible
+teacher alternative can be treated
+
+644
+00:49:36,120 --> 00:49:38,740
+differently by the two objectives.
+
+645
+00:49:38,740 --> 00:49:43,110
+These numbers don't establish
+a universally better direction.
+
+646
+00:49:43,110 --> 00:49:49,010
+For instance, a translation system
+that values multiple valid phrasings and
+
+647
+00:49:49,010 --> 00:49:54,893
+a tool that needs one precise action
+may reward different kinds of behavior.
+
+648
+00:49:56,920 --> 00:50:00,760
+Generating a reply one
+token at a time is work,
+
+649
+00:50:00,760 --> 00:50:05,380
+and scoring the resulting path
+with the teacher adds more.
+
+650
+00:50:05,380 --> 00:50:11,650
+In reverse KL, changes to the student
+also change which paths it tends to
+
+651
+00:50:11,650 --> 00:50:16,435
+visit. The paper develops an on
+policy method for that optimization
+
+652
+00:50:16,435 --> 00:50:22,400
+problem. Simply swapping two arrays
+in a fixed training file would miss the
+
+653
+00:50:22,400 --> 00:50:24,960
+changing distribution of prefixes.
+
+654
+00:50:28,320 --> 00:50:31,140
+If all you have is the final reply,
+
+655
+00:50:31,140 --> 00:50:36,380
+you can't just look up a missing
+probability for every alternative at every
+
+656
+00:50:36,380 --> 00:50:40,940
+prefix. Match your method to what
+the teacher can actually provide.
+
+657
+00:50:40,940 --> 00:50:45,460
+There's one more useful option
+when the teacher can write text.
+
+658
+00:50:45,460 --> 00:50:49,240
+Ask it for a short explanation
+anchored in the input,
+
+659
+00:50:49,240 --> 00:50:53,460
+then check whether
+that explanation helps the student learn.
+
+660
+00:51:00,400 --> 00:51:06,110
+Imagine a reviewer whose job
+is to explain a decision in one sentence.
+
+661
+00:51:06,110 --> 00:51:09,760
+The customer explicitly asks for money back,
+
+662
+00:51:09,760 --> 00:51:12,270
+so send the request to refunds.
+
+663
+00:51:12,270 --> 00:51:16,210
+We can point directly
+to the words in the ticket.
+
+664
+00:51:16,210 --> 00:51:22,170
+Compare that with a confident paragraph
+about what the warehouse must have
+
+665
+00:51:22,170 --> 00:51:25,300
+done. One explanation is easy to check.
+
+666
+00:51:25,300 --> 00:51:28,472
+The other invents facts we don't have.
+
+667
+00:51:30,520 --> 00:51:36,259
+The paper Distilling Step by Step
+treats teacher generated rationales as
+
+668
+00:51:36,259 --> 00:51:39,780
+additional supervision
+in a multitask setting.
+
+669
+00:51:39,780 --> 00:51:44,220
+Look at the diagram with two
+different prediction tasks.
+
+670
+00:51:44,220 --> 00:51:46,350
+One asks for an answer.
+
+671
+00:51:46,350 --> 00:51:48,910
+Another asks for an explanation.
+
+672
+00:51:48,910 --> 00:51:51,840
+A shared student learns from both.
+
+673
+00:51:51,840 --> 00:51:57,742
+The key idea is to give it more
+structure during training than a list of
+
+674
+00:51:57,742 --> 00:51:59,550
+final labels provides.
+
+675
+00:52:01,720 --> 00:52:04,710
+Here's a simplified classroom version.
+
+676
+00:52:04,710 --> 00:52:08,110
+Create two examples from the same message.
+
+677
+00:52:08,110 --> 00:52:13,810
+Prefix the first with route this ticket,
+and provide the target refunds.
+
+678
+00:52:13,810 --> 00:52:17,410
+Prefix the second with find
+the requested action,
+
+679
+00:52:17,410 --> 00:52:20,230
+and provide the target money back.
+
+680
+00:52:20,230 --> 00:52:25,260
+The prefixes tell the student
+which response we want.
+
+681
+00:52:25,260 --> 00:52:29,880
+Our short evidence spans are
+a design choice for this exercise.
+
+682
+00:52:29,880 --> 00:52:32,893
+The paper studies richer rationales.
+
+683
+00:52:34,920 --> 00:52:38,760
+Suppose the average
+label loss is point four.
+
+684
+00:52:38,760 --> 00:52:42,240
+The average evidence loss is point eight.
+
+685
+00:52:42,240 --> 00:52:48,580
+In a simple combined objective,
+add a quarter of the evidence loss to the
+
+686
+00:52:48,580 --> 00:52:53,490
+label loss. That's point four
+plus point two, or point six.
+
+687
+00:52:53,490 --> 00:52:58,580
+Measure both components separately.
+A long explanation can otherwise
+
+688
+00:52:58,580 --> 00:53:05,022
+dominate a short label simply because
+you summed over many more tokens.
+
+689
+00:53:07,120 --> 00:53:09,190
+Now try a harder ticket.
+
+690
+00:53:09,190 --> 00:53:11,370
+I do not want money back.
+
+691
+00:53:11,370 --> 00:53:17,100
+Where is the parcel? A careless
+extractor finds the words money back and
+
+692
+00:53:17,100 --> 00:53:22,360
+suggests refunds. The quoted
+words really occur in the message.
+
+693
+00:53:22,360 --> 00:53:25,260
+The explanation is still wrong.
+
+694
+00:53:25,260 --> 00:53:29,410
+Checking whether an evidence
+span exists is useful,
+
+695
+00:53:29,410 --> 00:53:35,376
+but you must also check negation and what
+the customer is actually asking for.
+
+696
+00:53:38,720 --> 00:53:44,530
+Build contrast pairs that change
+the decision with very little change in
+
+697
+00:53:44,530 --> 00:53:49,370
+wording. Compare I want a refund
+with I already received a refund,
+
+698
+00:53:49,370 --> 00:53:52,010
+why was I charged twice?
+
+699
+00:53:52,010 --> 00:53:56,320
+Under our policy,
+the second request concerns billing.
+
+700
+00:53:56,320 --> 00:54:00,700
+Keep related variants together
+when splitting the data.
+
+701
+00:54:00,700 --> 00:54:04,690
+A student that only memorized
+the word refund will
+
+702
+00:54:04,690 --> 00:54:07,874
+struggle with precisely these examples.
+
+703
+00:54:09,920 --> 00:54:15,930
+Train a label only baseline
+and an otherwise comparable student with
+
+704
+00:54:15,930 --> 00:54:18,870
+evidence supervision.
+Test both on new tickets,
+
+705
+00:54:18,870 --> 00:54:24,571
+including the contrast pairs.
+Check the route even when the explanation
+
+706
+00:54:24,571 --> 00:54:29,920
+sounds wonderful. Generated explanations
+are outputs we can evaluate.
+
+707
+00:54:29,920 --> 00:54:35,550
+They don't give us a guaranteed
+window into how the model formed its
+
+708
+00:54:35,550 --> 00:54:38,930
+answer. If the service only needs the route,
+
+709
+00:54:38,930 --> 00:54:41,674
+test the route alone at inference.
+
+710
+00:54:43,720 --> 00:54:47,690
+We now have several ways
+to teach a smaller model.
+
+711
+00:54:47,690 --> 00:54:53,020
+Before asking what it costs,
+let's ask whether it deserves the job.
+
+712
+00:54:53,020 --> 00:54:57,750
+Could a student get ninety eight
+percent of all tickets right,
+
+713
+00:54:57,750 --> 00:55:03,210
+match a teacher's overall accuracy,
+and still be a terrible replacement?
+
+714
+00:55:03,210 --> 00:55:08,000
+I'll show you a complete test
+set summary where that happens.
+
+715
+00:55:08,000 --> 00:55:10,146
+You decide whether to ship.
+
+716
+00:55:15,800 --> 00:55:20,440
+Your team has a thousand reviewed
+tickets it kept out of training.
+
+717
+00:55:20,440 --> 00:55:24,200
+The large teacher gets nine
+hundred and eighty right.
+
+718
+00:55:24,200 --> 00:55:27,960
+The small student gets nine
+hundred and eighty right.
+
+719
+00:55:27,960 --> 00:55:33,187
+A manager points to the matching percentages
+and asks whether we can switch
+
+720
+00:55:33,187 --> 00:55:37,120
+tonight.
+Before we look at a single cost estimate,
+
+721
+00:55:37,120 --> 00:55:40,437
+what would you want to see
+behind those two numbers?
+
+722
+00:55:45,520 --> 00:55:50,390
+Fifty of the tickets are marked
+urgent by a separate review process.
+
+723
+00:55:50,390 --> 00:55:54,990
+Think of customers whose replacement
+needs a same day handoff.
+
+724
+00:55:54,990 --> 00:55:58,430
+Urgent here is a slice of the test set,
+
+725
+00:55:58,430 --> 00:56:01,920
+independent of which team
+a message belongs to.
+
+726
+00:56:01,920 --> 00:56:06,140
+We're measuring wrong team
+assignments within this slice.
+
+727
+00:56:06,140 --> 00:56:10,100
+The other nine hundred
+and fifty tickets are routine.
+
+728
+00:56:10,100 --> 00:56:14,431
+Each example appears in exactly
+one row of our breakdown.
+
+729
+00:56:16,520 --> 00:56:21,460
+The teacher makes eighteen routine
+mistakes and two urgent mistakes.
+
+730
+00:56:21,460 --> 00:56:23,950
+The student makes ten of each.
+
+731
+00:56:23,950 --> 00:56:28,370
+Both totals are twenty.
+Divide the urgent mistakes by fifty.
+
+732
+00:56:28,370 --> 00:56:32,290
+The teacher misroutes four
+percent of urgent tickets.
+
+733
+00:56:32,290 --> 00:56:35,030
+The student misroutes twenty percent.
+
+734
+00:56:35,030 --> 00:56:40,358
+It's five times the error rate on
+the very cases where a slow handoff
+
+735
+00:56:40,358 --> 00:56:44,793
+matters most. Those two ninety
+eights hid a big difference.
+
+736
+00:56:46,920 --> 00:56:52,230
+Let's value a routine routing mistake
+at one cost unit and an urgent
+
+737
+00:56:52,230 --> 00:56:57,330
+mistake at twenty. These are invented
+values for a decision exercise.
+
+738
+00:56:57,330 --> 00:57:01,950
+The teacher costs eighteen plus forty,
+or fifty eight units.
+
+739
+00:57:01,950 --> 00:57:06,790
+The student costs ten plus two hundred,
+or two hundred and ten.
+
+740
+00:57:06,790 --> 00:57:12,390
+Change the cost of an urgent miss to one
+and the two models tie again.
+
+741
+00:57:12,390 --> 00:57:16,644
+Pick that value with the people
+who handle the consequences.
+
+742
+00:57:19,920 --> 00:57:23,850
+Now put the predictions side
+by side for each ticket.
+
+743
+00:57:23,850 --> 00:57:26,910
+Suppose eight tickets fooled both models.
+
+744
+00:57:26,910 --> 00:57:32,290
+That leaves twelve errors unique
+to the teacher and twelve unique to the
+
+745
+00:57:32,290 --> 00:57:35,560
+student.
+Twenty four tickets changed correctness.
+
+746
+00:57:35,560 --> 00:57:39,790
+Review those separately from
+the eight shared failures.
+
+747
+00:57:39,790 --> 00:57:44,800
+Two models can also choose different
+wrong answers on a shared failure,
+
+748
+00:57:44,800 --> 00:57:47,910
+so agreement needs its own calculation.
+
+749
+00:57:49,920 --> 00:57:55,700
+With only fifty urgent cases,
+a single extra mistake moves the observed
+
+750
+00:57:55,700 --> 00:57:58,040
+rate by two percentage points.
+
+751
+00:57:58,040 --> 00:58:01,810
+Treat that result as
+evidence worth investigating.
+
+752
+00:58:01,810 --> 00:58:07,231
+Collect more examples, report uncertainty
+and avoid counting several
+
+753
+00:58:07,231 --> 00:58:11,080
+versions of one incident
+as independent customers.
+
+754
+00:58:11,080 --> 00:58:14,520
+If you're resampling
+to estimate uncertainty,
+
+755
+00:58:14,520 --> 00:58:17,230
+keep the related tickets together.
+
+756
+00:58:17,230 --> 00:58:21,259
+Compare models on the same
+cases in each resample.
+
+757
+00:58:24,720 --> 00:58:28,540
+What if we send uncertain
+messages to the teacher?
+
+758
+00:58:28,540 --> 00:58:34,250
+That's a plausible design,
+but a confidently wrong student may never
+
+759
+00:58:34,250 --> 00:58:37,070
+escalate exactly the cases
+we hoped to protect.
+
+760
+00:58:37,070 --> 00:58:41,420
+Run the complete routing
+policy on held out examples.
+
+761
+00:58:41,420 --> 00:58:47,400
+Measure urgent misses after escalation,
+the fraction of tickets that reach
+
+762
+00:58:47,400 --> 00:58:50,840
+the teacher,
+and the extra wait for those customers.
+
+763
+00:58:50,840 --> 00:58:53,482
+A fallback isn't free insurance.
+
+764
+00:58:56,920 --> 00:59:02,730
+Suppose our agreed release rule allows
+at most three urgent misses in this
+
+765
+00:59:02,730 --> 00:59:06,760
+test. The teacher passes.
+The current student fails.
+
+766
+00:59:06,760 --> 00:59:11,740
+We can still estimate how much
+a successful replacement might save and
+
+767
+00:59:11,740 --> 00:59:15,430
+decide whether another
+training run is worthwhile.
+
+768
+00:59:15,430 --> 00:59:19,730
+But even a wonderful price
+won't change the test result.
+
+769
+00:59:19,730 --> 00:59:24,374
+Next let's do the accounting
+for a candidate that could pass.
+
+770
+00:59:31,200 --> 00:59:35,340
+Imagine a service that handles
+a million tickets a month.
+
+771
+00:59:35,340 --> 00:59:41,090
+For this made up budget, the teacher
+costs four dollars for every thousand
+
+772
+00:59:41,090 --> 00:59:46,130
+tickets. A million tickets contains
+a thousand groups of a thousand.
+
+773
+00:59:46,130 --> 00:59:51,470
+Multiply by four dollars.
+Our current monthly bill is four thousand
+
+774
+00:59:51,470 --> 00:59:55,980
+dollars. We'll assume costs scale
+directly with volume for now.
+
+775
+00:59:55,980 --> 00:59:59,403
+Your own hardware bill
+may look quite different.
+
+776
+01:00:01,520 --> 01:00:05,920
+The smaller system costs one
+dollar per thousand tickets.
+
+777
+01:00:05,920 --> 01:00:11,040
+Every message runs through it first,
+even the ones we'll escalate.
+
+778
+01:00:11,040 --> 01:00:13,880
+That's one thousand dollars a month.
+
+779
+01:00:13,880 --> 01:00:18,940
+A very common accounting mistake
+is to charge the student only for the
+
+780
+01:00:18,940 --> 01:00:25,000
+requests it finishes. It also has to read
+and score the requests it hands
+
+781
+01:00:25,000 --> 01:00:28,804
+off. Include those
+before calculating any savings.
+
+782
+01:00:30,920 --> 01:00:35,070
+Suppose one fifth of the messages
+also go to the teacher.
+
+783
+01:00:35,070 --> 01:00:38,090
+That's two hundred thousand teacher calls.
+
+784
+01:00:38,090 --> 01:00:43,060
+At four dollars per thousand,
+those calls cost eight hundred dollars.
+
+785
+01:00:43,060 --> 01:00:47,860
+Add the student bill and the new
+monthly cost is eighteen hundred.
+
+786
+01:00:47,860 --> 01:00:53,180
+Compared with four thousand, we save
+twenty two hundred dollars per month.
+
+787
+01:00:53,180 --> 01:00:57,778
+These are serving costs.
+We still have to pay for the teaching.
+
+788
+01:01:01,120 --> 01:01:05,985
+Suppose preparing examples,
+generating targets, reviewing labels and
+
+789
+01:01:05,985 --> 01:01:10,940
+running training together cost
+forty four hundred dollars up front.
+
+790
+01:01:10,940 --> 01:01:14,520
+Divide by twenty two
+hundred in monthly savings.
+
+791
+01:01:14,520 --> 01:01:19,670
+After two months our cumulative
+spend catches up with the old system.
+
+792
+01:01:19,670 --> 01:01:22,990
+With steady traffic that's
+two million requests.
+
+793
+01:01:22,990 --> 01:01:27,530
+If we had to repeat the whole
+training run every month,
+
+794
+01:01:27,530 --> 01:01:30,215
+what would happen to this calculation?
+
+795
+01:01:35,320 --> 01:01:40,410
+A recurring forty four hundred dollar
+training expense would overwhelm
+
+796
+01:01:40,410 --> 01:01:46,050
+those savings. Now hold training aside
+and move just the escalation rate.
+
+797
+01:01:46,050 --> 01:01:50,320
+At half the tickets,
+our monthly bill reaches three thousand.
+
+798
+01:01:50,320 --> 01:01:55,860
+At three quarters, the new system
+costs exactly as much as the old one to
+
+799
+01:01:55,860 --> 01:01:59,100
+serve. Beyond that point we're paying more.
+
+800
+01:01:59,100 --> 01:02:03,870
+At equality, can we ever recover
+a positive up front investment through
+
+801
+01:02:03,870 --> 01:02:05,977
+serving savings alone?
+
+802
+01:02:11,120 --> 01:02:13,830
+No, because there's no saving left.
+
+803
+01:02:13,830 --> 01:02:19,410
+Let's check latency too. Suppose
+the student takes twenty milliseconds and
+
+804
+01:02:19,410 --> 01:02:23,700
+an escalated message then waits
+another hundred milliseconds.
+
+805
+01:02:23,700 --> 01:02:27,630
+Four out of five customers
+see twenty milliseconds.
+
+806
+01:02:27,630 --> 01:02:30,740
+One in five sees a hundred and twenty.
+
+807
+01:02:30,740 --> 01:02:34,440
+The mean is forty. Under these fixed times,
+
+808
+01:02:34,440 --> 01:02:38,001
+what does the ninety fifth
+percentile customer see?
+
+809
+01:02:43,120 --> 01:02:47,360
+The slow tail still sees a hundred
+and twenty milliseconds.
+
+810
+01:02:47,360 --> 01:02:53,360
+The average got faster while the ninety
+fifth percentile got slower than
+
+811
+01:02:53,360 --> 01:02:57,110
+calling the teacher directly. Real queueing,
+
+812
+01:02:57,110 --> 01:03:00,150
+batching and network time
+complicate this example.
+
+813
+01:03:00,150 --> 01:03:02,980
+Replay your traffic at peak concurrency,
+
+814
+01:03:02,980 --> 01:03:06,750
+including long messages and the extra hop.
+
+815
+01:03:06,750 --> 01:03:13,183
+Count retries, idle capacity and monitoring
+work before trusting a cost comparison.
+
+816
+01:03:15,320 --> 01:03:18,110
+We now have two independent questions.
+
+817
+01:03:18,110 --> 01:03:21,160
+Does the candidate meet the quality rule,
+
+818
+01:03:21,160 --> 01:03:26,610
+and does the routing policy pay
+for itself over the time we expect it to
+
+819
+01:03:26,610 --> 01:03:30,740
+run? Our twenty percent example
+has promising arithmetic.
+
+820
+01:03:30,740 --> 01:03:34,610
+We haven't measured the quality
+of that cascade yet.
+
+821
+01:03:34,610 --> 01:03:39,810
+Let's finish in the interactive lab
+and use all three experiments to
+
+822
+01:03:39,810 --> 01:03:41,361
+prepare a recommendation.
+
+823
+01:03:47,000 --> 01:03:52,052
+Open the Knowledge Distillation
+lesson on BackendRoadmap or launch the
+
+824
+01:03:52,052 --> 01:03:55,120
+offline lab. Start on Temperature.
+
+825
+01:03:55,120 --> 01:03:57,590
+Here's the customer from the beginning.
+
+826
+01:03:57,590 --> 01:04:01,850
+My parcel never arrived.
+Can I get my money back?
+
+827
+01:04:01,850 --> 01:04:04,330
+The teacher leads with refunds.
+
+828
+01:04:04,330 --> 01:04:06,350
+The student leads with delivery.
+
+829
+01:04:06,350 --> 01:04:11,441
+Before touching the controls,
+predict whether a temperature change alone
+
+830
+01:04:11,441 --> 01:04:15,041
+can make either model
+switch its favorite team.
+
+831
+01:04:17,120 --> 01:04:19,110
+Try one, two and four.
+
+832
+01:04:19,110 --> 01:04:24,450
+The teacher's refund share falls from
+about seventy six percent to fifty
+
+833
+01:04:24,450 --> 01:04:28,310
+seven, then forty five.
+The ranking stays the same.
+
+834
+01:04:28,310 --> 01:04:31,380
+Notice what happens to the smallest bar.
+
+835
+01:04:31,380 --> 01:04:33,910
+Billing becomes easier to see.
+
+836
+01:04:33,910 --> 01:04:37,990
+Then return to two and check
+the raw disagreement number.
+
+837
+01:04:37,990 --> 01:04:43,420
+That's the softened KL before we
+multiply by temperature squared or mix in
+
+838
+01:04:43,420 --> 01:04:44,875
+a reviewed label.
+
+839
+01:04:48,320 --> 01:04:51,770
+Open Training.
+Begin with the helpful teacher,
+
+840
+01:04:51,770 --> 01:04:55,390
+temperature two
+and a teacher weight of one half.
+
+841
+01:04:55,390 --> 01:04:58,870
+Take one step. The delivery team still wins.
+
+842
+01:04:58,870 --> 01:05:02,949
+Take another.
+Refunds now has about fifty nine percent.
+
+843
+01:05:02,949 --> 01:05:08,630
+Expand the arithmetic and look at
+the gradient that would drive the next
+
+844
+01:05:08,630 --> 01:05:10,780
+update. It changes after every step,
+
+845
+01:05:10,780 --> 01:05:15,251
+because the student no longer
+makes the same prediction.
+
+846
+01:05:18,720 --> 01:05:24,500
+Switch to Old policy. Start from
+the same scores and take two steps again.
+
+847
+01:05:24,500 --> 01:05:30,270
+Delivery still wins. Now try a teacher
+weight of zero from a fresh start.
+
+848
+01:05:30,270 --> 01:05:35,000
+The labels alone are enough
+to correct this one case quickly.
+
+849
+01:05:35,000 --> 01:05:38,210
+If you want to check the arithmetic in code,
+
+850
+01:05:38,210 --> 01:05:42,090
+the short Python example
+repeats the same softmax,
+
+851
+01:05:42,090 --> 01:05:46,041
+loss and update using
+only the standard library.
+
+852
+01:05:48,120 --> 01:05:52,940
+Open Serving. Leave the traffic
+at a million requests per month.
+
+853
+01:05:52,940 --> 01:05:58,414
+At twenty percent escalation,
+you should see twenty two hundred dollars in
+
+854
+01:05:58,414 --> 01:06:03,140
+monthly serving savings.
+Raise the rate to seventy five percent.
+
+855
+01:06:03,140 --> 01:06:08,577
+The saving disappears. Go back to twenty
+and compare the mean delay with
+
+856
+01:06:08,577 --> 01:06:13,850
+the ninety fifth percentile.
+A customer waiting for the second model may
+
+857
+01:06:13,850 --> 01:06:18,195
+experience a slower service
+even as the average improves.
+
+858
+01:06:21,520 --> 01:06:26,240
+Time for a verdict. Would you
+replace the existing system tonight?
+
+859
+01:06:26,240 --> 01:06:28,960
+I'd hold the student we tested.
+
+860
+01:06:28,960 --> 01:06:32,750
+It missed ten urgent cases
+against a limit of three.
+
+861
+01:06:32,750 --> 01:06:37,120
+I'd evaluate the fallback policy
+on separate reviewed data,
+
+862
+01:06:37,120 --> 01:06:40,930
+paying particular attention
+to confident mistakes.
+
+863
+01:06:40,930 --> 01:06:46,050
+Only after that would I compare
+the measured latency and the cost of
+
+864
+01:06:46,050 --> 01:06:52,087
+operating a second system. A spreadsheet
+cannot certify the quality of a reply.
+
+865
+01:06:54,120 --> 01:06:57,920
+If someone asks you to explain
+knowledge distillation,
+
+866
+01:06:57,920 --> 01:07:01,300
+name the behavior the student learns.
+
+867
+01:07:01,300 --> 01:07:06,320
+It might be a probability distribution,
+an internal representation,
+
+868
+01:07:06,320 --> 01:07:11,980
+or a generated response. Explain how
+the training objective compares them.
+
+869
+01:07:11,980 --> 01:07:16,330
+Then say which model actually
+handles live requests.
+
+870
+01:07:16,330 --> 01:07:22,240
+A smaller student can be useful even
+when it learns just one well defined
+
+871
+01:07:22,240 --> 01:07:24,112
+part of the teacher's job.
+
+872
+01:07:26,120 --> 01:07:29,650
+Our first agent knew
+where to send the ticket.
+
+873
+01:07:29,650 --> 01:07:31,880
+The extra clue was who came second.
+
+874
+01:07:31,880 --> 01:07:35,910
+You now know how to turn
+that clue into a training signal,
+
+875
+01:07:35,910 --> 01:07:39,160
+how to question it when a policy changes,
+
+876
+01:07:39,160 --> 01:07:43,226
+and how to check whether
+the resulting system is worth running.
+
+877
+01:07:43,226 --> 01:07:45,930
+Last time we changed
+the precision of weights.
+
+878
+01:07:45,930 --> 01:07:48,710
+Today we changed who does the work.
+
+879
+01:07:48,710 --> 01:07:52,930
+Next we can ask which connections
+the network can live without.
+
+880
+01:07:52,930 --> 01:07:55,854
+Thanks for learning with BackendRoadmap.

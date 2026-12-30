@@ -1,0 +1,16 @@
+00:00:00 What does the runner-up know?
+00:04:10 Build the classroom
+00:08:26 From raw scores to soft targets
+00:12:41 Temperature changes the lesson
+00:16:56 Measure the disagreement
+00:21:11 Mix the losses and take a step
+00:25:26 From one example to a network
+00:29:41 When a confident teacher is wrong
+00:33:56 Teaching with hidden features
+00:38:11 DistilBERT and three teaching signals
+00:42:27 Distillation when you only have text
+00:46:42 Learning on the student's own path
+00:50:57 Teach with evidence and explanations
+00:55:12 Two models with 98 percent accuracy
+00:59:28 What does a smaller model save?
+01:03:44 Three experiments and a verdict
