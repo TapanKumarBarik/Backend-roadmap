@@ -79,6 +79,10 @@
       </aside>
     </div>
   </section>
+  <section aria-label="Practice tips">
+    <h2>How to investigate a failing pod</h2>
+    <p>Start with <code>kubectl get pods</code> and pick a pod that is not ready. Check its events with <code>kubectl describe pod</code> before changing the deployment. A pending pod may have no application logs yet. For a container that keeps restarting, compare its last termination reason with its logs. After a fix, check readiness and the restart count again. All commands run against the simulated cluster.</p>
+  </section>
 </main>
 
 <script type="module" src="/src/tools/k8sDebugger.js"></script>

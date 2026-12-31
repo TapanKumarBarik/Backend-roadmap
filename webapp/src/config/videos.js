@@ -24,8 +24,8 @@ export const MARKER = {
 
 // The Videos screen (components/videos/VideosView.jsx).
 export const VIDEOS_PAGE = {
-  heading: 'Watch the course',
-  sub: (count, seconds) => `${count} short lectures, ${formatTotal(seconds)} in all. Each one plays at the top of the module that covers it, with the written version underneath.`,
+  heading: 'System design, backend and AI videos',
+  sub: (count, seconds) => `${count} videos · ${formatTotal(seconds)}. Watch a full course, jump to a chapter or open the written lesson and PDF notes.`,
   subscribe: 'Subscribe on YouTube',
   filterLabel: 'Filter the videos',
   filterPlaceholder: 'Filter by title',

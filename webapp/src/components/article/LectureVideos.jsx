@@ -1,3 +1,4 @@
+import { watchPath } from '../../lib/curriculum/watch.js';
 import { lazy, Suspense, useRef, useState } from 'react';
 import { PlayIcon, YoutubeIcon } from '../common/icons.jsx';
 import { PLAYER_ALLOW, embedUrl, sharpThumbnailUrl, thumbnailUrl, fallBackToStandardThumbnail, watchUrl } from '../../lib/markdown/video.js';
@@ -98,6 +99,7 @@ export default function LectureVideos({ videos, playlists, allVideos = [], onOpe
         <span className="lecture-kind"><PlayIcon aria-hidden="true" />{LECTURE.kind}</span>
         {video.seconds && <span>{formatClock(video.seconds)}</span>}
         {playlist && <a href={playlist.url} target="_blank" rel="noopener noreferrer">{playlist.title}</a>}
+        {watchPath(video) && <a href={watchPath(video)}>Watch with chapters</a>}
         {notes && <a className="lecture-notes" href={notes} target="_blank" rel="noopener noreferrer">{LECTURE.notes}</a>}
         <a className="lecture-yt" href={watchUrl(video.id)} target="_blank" rel="noopener noreferrer">
           <YoutubeIcon aria-hidden="true" />{LECTURE.watchOnYouTube}

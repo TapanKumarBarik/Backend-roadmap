@@ -3,7 +3,7 @@
 #  - static.cloudflareinsights.com / cloudflareinsights.com for Cloudflare Web
 #    Analytics (auto-injected by the proxied zone; cookie-less, privacy-first)
 #  - i.ytimg.com (video thumbnails) and www.youtube-nocookie.com (the player,
-#    which only loads once a reader presses play) for the videos in modules
+#    loaded on watch pages or when a reader plays a video in a lesson)
 #  - script-src 'wasm-unsafe-eval' for the Python, SQL and JavaScript runners of the practice screens and lessons (public/runner/): Pyodide is CPython, sql.js is
 #    SQLite and QuickJS is a JavaScript engine, all compiled to WebAssembly, and a browser will not compile WebAssembly under this policy without it. It allows compiling
 #    WebAssembly only, not eval() or new Function(); the runner is served from this site, never from another.

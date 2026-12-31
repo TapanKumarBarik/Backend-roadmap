@@ -1,3 +1,4 @@
+import { watchPath } from '../../webapp/src/lib/curriculum/watch.js';
 // The home page as a crawler, a link preview or a reader without JavaScript gets it: what the landing page says, in
 // plain headed sections. The words come from the landing page's own wording (webapp/src/config/landing.js), the numbers
 // from the build's stats and the videos from content/videos.json, so this cannot drift from what the app shows. The app
@@ -44,7 +45,7 @@ export function homePage({ stats, videos, tree, titles, config, urlOf }) {
 
   const newest = [...videos].sort((a, b) => (a.published < b.published ? 1 : -1)).slice(0, VIDEO.shown);
   const { count, seconds } = totals(videos);
-  const clips = newest.map((v) => `<li>${link((v.file && urlOf(v.file)) || watchUrl(v.id), v.title)}</li>`).join('');
+  const clips = newest.map((v) => `<li>${link(watchPath(v) || (v.file && urlOf(v.file)) || watchUrl(v.id), v.title)}</li>`).join('');
 
   const body = [
     `<header><h1>${esc(config.site.name)}: ${esc(HERO.headline)}</h1><p>${esc(HERO.lead)}</p></header>`,

@@ -11,6 +11,9 @@
 // the module's markdown straight away, instead of after the app has started.
 
 import fs from 'node:fs';
+import { watchPage, videoSitemap } from '../lib/watchPages.mjs';
+import { watchPath } from '../../webapp/src/lib/curriculum/watch.js';
+import { notesAddress } from '../../webapp/src/lib/curriculum/videos.js';
 import path from 'node:path';
 import { renderMarkdownDoc } from '../../webapp/src/lib/markdown/markdown.js';
 import { moduleUrl, routeUrl } from '../../webapp/src/lib/curriculum/moduleUrl.js';
@@ -129,12 +132,14 @@ const link = (url, text) => `<a href="${url}">${esc(text)}</a>`;
 
 // A module's video as plain HTML (for crawlers and readers without JavaScript): a link to it with its thumbnail, and its
 // chapters. The app draws its own player in the page; this is what the page says without one.
-const videoHtml = (v) => `<section aria-label="Video"><p><a href="${watchUrl(v.id)}"><img src="${thumbnailUrl(v.id)}" alt="" width="480" height="360"> ${esc(v.title)}</a>${v.seconds ? ` (${formatClock(v.seconds)})` : ''}</p>`
+const videoHtml = (v) => `<section aria-label="Video"><p><a href="${watchPath(v) || watchUrl(v.id)}"><img src="${thumbnailUrl(v.id)}" alt="" width="480" height="360"> ${esc(v.title)}</a>${v.seconds ? ` (${formatClock(v.seconds)})` : ''}</p>`
+  + (notesAddress(v, config.content.notes) ? link(notesAddress(v, config.content.notes), 'PDF notes') : '')
   + (v.chapters.length ? `<ol>${v.chapters.map(([t, name]) => `<li>${formatClock(t)} ${esc(name)}</li>`).join('')}</ol>` : '') + '</section>';
 
 // The same video as structured data, which is what lets a search result show it as a video.
 const videoObject = (v, fallbackDescription) => ({
   '@type': 'VideoObject',
+  ...(watchPath(v) && { '@id': SITE + watchPath(v) + '#video', url: SITE + watchPath(v) }),
   name: v.title,
   description: v.summary || fallbackDescription,
   thumbnailUrl: thumbnailUrl(v.id),
@@ -357,6 +362,17 @@ for (const listing of listings) {
   fs.writeFileSync(path.join(dir, 'index.html'), out);
   if (!listing.noindex) urls.push({ url: listing.url });
 }
+
+// Each current chaptered recording has a canonical watch page. Lesson URLs stay unchanged.
+const watchable = videoList.filter(watchPath);
+for (const video of watchable) {
+  const options = watchPage(video, { site: SITE, siteName: SITE_NAME, author, publisher, videos: videoList, notes: config.content.notes });
+  const dir = path.join(DIST, options.url);
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(path.join(dir, 'index.html'), page(options));
+  urls.push({ url: options.url });
+}
+fs.writeFileSync(path.join(DIST, 'sitemap-videos.xml'), videoSitemap(watchable, SITE));
 
 // The tools and the trust pages (about, corrections) are pages of their own, built by Vite from their HTML (site.config.json -> tools and pages); only the sitemap is written here.
 for (const entry of [...(config.tools || []), ...(config.pages || [])]) urls.push({ url: entry.url });

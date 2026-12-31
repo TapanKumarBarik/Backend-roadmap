@@ -67,6 +67,10 @@
       </table>
     </div>
   </section>
+  <section aria-label="Practice tips">
+    <h2>Can two readers see different balances?</h2>
+    <p>Run the same pair of transactions twice. Start with Read Committed and let transaction B change a balance between two reads by A. Compare the values A sees. Switch to Repeatable Read and replay the timeline. Look for the point where a snapshot or a lock changes the outcome. The simulator illustrates one behaviour for each scenario. Database engines can implement the same isolation level differently.</p>
+  </section>
 </main>
 
 <script type="module" src="/src/tools/dbIsolation.js"></script>

@@ -147,7 +147,7 @@ kbd {
   font-weight: 700;
 }
 /* The word is there only where the top bar has room for it beside the six places and the search (it overflowed at 1280 px); the flame, the streak and the button's own name (aria-label) are always there. */
-@media (max-width: 1399px) {
+@media (max-width: 1499px) {
   .topbar-incident-btn .inc-btn-label { display: none; }
   .topbar-incident-btn { padding: 0 8px; }
 }

@@ -4,7 +4,8 @@
 #empty.vid-screen { max-width: 1060px; }
 
 .vid-head { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 14px 24px; margin-bottom: 8px; }
-.vid-head h2 { margin-bottom: 8px; }
+.vid-resources { display: flex; flex-wrap: wrap; gap: 4px 16px; }
+.vid-head h1 { margin-bottom: 8px; }
 #empty.vid-screen .vid-head p { max-width: 62ch; margin-bottom: 0; }
 .vid-sub-btn {
   display: inline-flex; align-items: center; gap: 8px; padding: 10px 16px; border: 1px solid var(--border); border-radius: var(--r-md);
@@ -93,3 +94,29 @@
 /* The release calendar: a "New" mark on a video that went public in the last two days, and when the next one comes out. */
 .vid-new { position: absolute; left: 8px; top: 8px; padding: 2px 7px; border-radius: var(--r-sm); background: var(--signal); color: var(--on-signal); font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; }
 .vid-next { margin: 6px 0 0; font-size: 13px; color: var(--signal); font-weight: 600; }
+
+/* The watch page keeps the video and chapter list in view together on larger screens. */
+.watch-screen { container-type: inline-size; }
+.watch-screen h1 { margin: 16px 0 22px; font-size: clamp(23px, 3.4cqi, 34px); line-height: 1.2; letter-spacing: -.025em; }
+.watch-screen a { color: var(--link); text-underline-offset: 3px; }
+.watch-layout { display: grid; gap: 22px; grid-template-columns: minmax(0, 1fr) minmax(275px, 32%); }
+.watch-layout section { min-width: 0; }
+.watch-player { aspect-ratio: 16/9; background: #111; scroll-margin-block: 80px; }
+.watch-player iframe { display: block; width: 100%; height: 100%; border: 0; }
+.watch-meta, .watch-actions { display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: center; margin: 15px 0; font-size: 14px; }
+.watch-meta { color: var(--fg-subtle); }
+.watch-meta strong { color: var(--fg); }
+.watch-meta span { margin-left: auto; font-family: var(--mono); }
+.watch-actions > a:first-child { background: var(--fg); color: var(--bg); }
+.watch-chapters { min-width: 0; border-block: 1px solid var(--border); align-self: start; }
+.watch-chapters h2 { display: flex; justify-content: space-between; margin: 0; padding: 14px; font-size: 17px; }
+.watch-chapters span { color: var(--link); font: 13px var(--mono); }
+.watch-chapters ol { list-style: none; padding: 0; margin: 0; overflow: auto; max-height: min(57vh, 520px); }
+.watch-chapters a { display: flex; align-items: baseline; gap: 12px; padding: 12px; line-height: 1.45; font-size: 14px; color: var(--fg); text-decoration: none; border-top: 1px solid var(--border); }
+.watch-chapters a:hover, .watch-chapters a[aria-current] { background: var(--bg-raised); box-shadow: inset 3px 0 var(--link); }
+.watch-chapters a[aria-current] { font-weight: 700; }
+@container (max-width: 790px) {
+  .watch-layout { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+  .watch-actions { gap: 8px; }
+  .watch-actions .vid-sub-btn { width: auto; flex: 1 0 auto; padding-inline: 10px; }
+}

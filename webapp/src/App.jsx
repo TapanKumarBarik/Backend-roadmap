@@ -1,3 +1,4 @@
+import { watchPath, watchTitle } from './lib/curriculum/watch.js';
 import { Suspense, lazy, useCallback, useEffect, useMemo, useState } from 'react';
 import { MAIN_NAV } from './config/nav.js';
 import { useDocsIndex } from './hooks/useDocsIndex.js';
@@ -236,7 +237,8 @@ export default function App() {
   const filter = pickedFilter === 'path' && outsidePath && filterPinnedAt !== currentFile ? 'all' : pickedFilter;
   const setFilter = useCallback((key) => { setFilterChoice(key); setFilterPinnedAt(currentFile); }, [currentFile]);
   // The paths and the videos have addresses of their own (/paths/<id>/, /videos/), each served with its own <title>; keep it right.
-  const listingTitle = isPathRoute ? (heading ? paths.find((p) => p.id === heading)?.title : LISTING_COPY.pathsTitle) : isVideosRoute ? LISTING_COPY.videosTitle : null;
+  const videoData = useVideos();
+  const listingTitle = isPathRoute ? (heading ? paths.find((p) => p.id === heading)?.title : LISTING_COPY.pathsTitle) : isVideosRoute && !heading ? LISTING_COPY.videosTitle : null;
 
   useEffect(() => {
     document.body.classList.toggle('nav-open', navOpen);
@@ -272,10 +274,13 @@ export default function App() {
   const pageTitles = useMemo(() => withSeoTitles(buildPageTitles(treeData, SITE.name), seo), [treeData, seo]);
   useEffect(() => {
     const title = currentFile && pageTitles[currentFile];
-    if (title) document.title = title.full;
+    if (isVideosRoute && heading) {
+      const video = videoData?.videos.find((v) => v.id === heading);
+      if (video && watchPath(video)) document.title = watchTitle(video);
+    } else if (title) document.title = title.full;
     else if (listingTitle) document.title = LISTING_COPY.title(listingTitle, SITE.name);
     else if (!path || (isSpecialRoute && !isPageRoute && !isPracticeRoute && !isTopicRoute)) document.title = SITE.title; // a topic page sets its own title (TopicsView)
-  }, [currentFile, pageTitles, path, isSpecialRoute, isPageRoute, isPracticeRoute, isTopicRoute, listingTitle]);
+  }, [currentFile, pageTitles, path, isSpecialRoute, isPageRoute, isPracticeRoute, isTopicRoute, listingTitle, isVideosRoute, heading, videoData]);
 
   const openFile = useCallback((filePath, headingId) => {
     navigate(filePath, headingId || null);
@@ -339,8 +344,6 @@ export default function App() {
   // The front door is only for the bare root URL. Keying on `path` rather than `currentFile` matters: on a
   // deep link currentFile is null until the module index has loaded, which would flash this page first.
   const siteStats = useSiteStats();
-  // The channel's videos (content/videos.json): null until loaded, or if there are none.
-  const videoData = useVideos();
   const { showLanding, dismiss: dismissLanding } = useLanding({
     started: counts.done + counts.wip > 0,
     hasOpenFile: !!path,
@@ -803,7 +806,7 @@ export default function App() {
                   />
                 )}
                 {isWorkspaceRoute && <WorkspaceView user={user} onLogin={login} paths={paths} statusMap={statusMap} onSetStatus={setStatus} nodeByFile={nodeByFile} learnFiles={learnFiles} onOpenFile={openFile} onOpenWrite={openWrite} />}
-                {isVideosRoute && <VideosView videoData={videoData} nodeByFile={nodeByFile} onOpenFile={openFile} />}
+                {isVideosRoute && <VideosView watchId={heading} videoData={videoData} nodeByFile={nodeByFile} onOpenFile={openFile} />}
                 {isDesignRoute && <DesignView />}
                 </>)}
                 </Suspense>

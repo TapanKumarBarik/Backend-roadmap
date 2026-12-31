@@ -1,3 +1,5 @@
+import WatchView from './WatchView.jsx';
+import { watchPath } from '../../lib/curriculum/watch.js';
 import { useMemo, useState } from 'react';
 import { SearchIcon, YoutubeIcon } from '../common/icons.jsx';
 import { formatTotal, totals, isFresh, releaseDay, notesAddress } from '../../lib/curriculum/videos.js';
@@ -9,7 +11,7 @@ import '../../styles/videos.css';
 // Every video on the channel, in course order, grouped by playlist. A video goes to the module it belongs to (where it
 // plays at the top, with the written version underneath); one with no module yet goes to YouTube. The list is
 // content/videos.json, kept up to date by `npm run videos:sync` (docs/VIDEOS.md).
-export default function VideosView({ videoData, nodeByFile, onOpenFile }) {
+export default function VideosView({ watchId, videoData, nodeByFile, onOpenFile }) {
   const [query, setQuery] = useState('');
   const [only, setOnly] = useState(() => new URLSearchParams(window.location.search).get('playlist') === 'full-courses' ? 'full-courses' : 'all');
 
@@ -33,11 +35,17 @@ export default function VideosView({ videoData, nodeByFile, onOpenFile }) {
     .map((p) => ({ playlist: p, items: shown.filter((v) => v.playlist === p.id), total: totals(videos.filter((v) => v.playlist === p.id)) }))
     .filter((g) => g.items.length);
 
+  if (watchId) {
+    const video = videos.find(v => v.id === watchId);
+    if (video && watchPath(video)) return <WatchView key={watchId} video={video} videos={videos} />;
+    return <div id="empty" role="status">{loading ? VIDEOS_PAGE.loading : <a href="/videos/">Return to video library</a>}</div>;
+  }
+
   return (
     <div id="empty" className="vid-screen">
       <div className="vid-head">
         <div>
-          <h2>{VIDEOS_PAGE.heading}</h2>
+          <h1>{VIDEOS_PAGE.heading}</h1>
           {videos.length > 0 && <p className="home-sub">{VIDEOS_PAGE.sub(all.count, all.seconds)}</p>}
           {next && (
             <p className="vid-next">
@@ -89,7 +97,10 @@ export default function VideosView({ videoData, nodeByFile, onOpenFile }) {
                     return (
                       <li key={v.id}>
                         <VideoCard video={v} node={v.file ? nodeByFile[v.file] : null} onOpenFile={onOpenFile} eager={group === 0 && i < 4} fresh={isFresh(v, now)} />
-                        {pdf && <a className="vid-pdf" href={pdf} target="_blank" rel="noopener noreferrer" aria-label={'PDF notes for ' + v.title}>PDF notes ↗</a>}
+                        <div className="vid-resources">
+                          {watchPath(v) && <a className="vid-pdf" href={watchPath(v)} aria-label={'Watch ' + v.title}>Watch video</a>}
+                          {pdf && <a className="vid-pdf" href={pdf} target="_blank" rel="noopener noreferrer" aria-label={'PDF notes for ' + v.title}>PDF notes ↗</a>}
+                        </div>
                       </li>
                     );
                   })}

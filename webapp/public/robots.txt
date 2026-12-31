@@ -3,3 +3,4 @@ Allow: /
 
 Sitemap: https://backendroadmap.com/sitemap.xml
 Sitemap: https://backendroadmap.com/sitemap-blogs.xml
+Sitemap: https://backendroadmap.com/sitemap-videos.xml

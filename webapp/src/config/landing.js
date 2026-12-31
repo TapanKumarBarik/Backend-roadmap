@@ -12,7 +12,7 @@ const fmt = (n) => (typeof n === 'number' ? n.toLocaleString('en-US') : '');
 // pre-render step): the description under the title in a search result, with the real count, and the line that names
 // who is behind the site.
 export const HOME_META = {
-  description: (modules) => `Free curriculum for backend, system design, DSA, ML, neural networks, cloud and GenAI: ${modules ? `${fmt(modules.written)} modules` : 'hundreds of modules'} with code, practice problems, progress and notes.`,
+  description: (modules) => `Follow a free backend developer roadmap with ${modules ? fmt(modules.written) : 'hundreds of'} modules. Build APIs, design scalable systems and practise DSA and AI with interactive labs.`,
   credit: (name) => `Created and maintained by ${name}.`
 };
 
@@ -21,9 +21,9 @@ export const FALLBACK_START_FILE = 'backend/01-request-response-fundamentals/00-
 
 export const HERO = {
   eyebrow: 'Free · No sign-up to read',
-  headline: 'Build the engineering skills that matter.',
+  headline: 'Learn backend development and system design.',
   // Said once, in plain words, and only what is true of every module: the interview questions are in the newer ones (see INSIDE).
-  lead: 'Learn backend engineering, system design, DSA and AI. Follow a learning path, run code and test your ideas in interactive labs.',
+  lead: 'Start with an HTTP request, then build APIs, scale databases and explore AI. Run code, solve interview problems and test your ideas in interactive labs.',
   // The primary button starts this learning path (an id from paths.json). If it is missing, it opens
   // FALLBACK_START_FILE instead.
   startPath: 'production-core',
@@ -104,8 +104,8 @@ export const ACCOUNT = {
 // content/videos.json. `sub` and the cards are used when the videos have loaded, `body` when they have not.
 export const VIDEO = {
   heading: 'Prefer to watch first?',
-  body: 'Short video lectures are on YouTube, and each one plays at the top of the module that covers it. Subscribe to get new ones as they land.',
-  sub: (count, seconds) => `${count} short lectures, ${formatTotal(seconds)} in all, are on YouTube already. Each one plays at the top of the module that covers it, so the video and the text are in one place.`,
+  body: 'Watch full courses and short lectures on YouTube, then work through the matching lessons and PDF notes.',
+  sub: (count, seconds) => `${count} videos · ${formatTotal(seconds)}. Explore full courses and short lectures with matching lessons and PDF notes.`,
   all: (count) => `All ${count} videos`,
   label: 'Subscribe on YouTube',
   shown: 4 // how many of the newest videos the landing page shows

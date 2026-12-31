@@ -191,27 +191,99 @@
     "title": "Docker Track: Containers, Images, Compose and Deploy"
   },
   "backend/README.md": {
+    "title": "Backend Engineering Course from HTTP to Distributed Systems",
     "description": "A free backend engineering course: HTTP and APIs, authentication, databases, caching, queues, search, observability, security and distributed systems."
   },
   "system-design/README.md": {
+    "title": "System Design Course and Interview Preparation",
     "description": "A free system design course: networking, APIs, databases, caching, load balancing, messaging and reliability, plus AI systems and interview practice."
   },
   "ml/README.md": {
+    "title": "Machine Learning Roadmap with Python and Practical Labs",
     "description": "A free machine learning course for engineers: the Python data stack, evaluation, linear models, boosted trees, feature stores, time series, ranking and MLOps."
   },
   "neural-networks/README.md": {
+    "title": "Deep Learning with PyTorch from Neurons to Deployment",
     "description": "A free deep learning course in PyTorch: backpropagation, optimization, CNNs, sequence models, autoencoders, GANs, diffusion, graph networks and deployment."
   },
   "genai/README.md": {
+    "title": "Generative AI Engineering Course with RAG, Agents and MCP",
     "description": "A free GenAI engineering course: tokens, transformers, fine-tuning, prompting, embeddings, RAG, agents, MCP, serving, evaluation and safety."
   },
   "learn/README.md": {
+    "title": "Cloud Engineering Roadmap for Linux, Docker and Kubernetes",
     "description": "A free path from the Linux terminal to production platforms: Docker, Kubernetes, Azure, Terraform, CI/CD, security, observability and platform engineering."
   },
   "lld/README.md": {
+    "title": "Low-Level Design Interview Course with Python and C#",
     "description": "A free low-level design course: OOP, UML, SOLID, design patterns, concurrency and classic interview problems such as parking lot, chess and Splitwise."
   },
   "knowledge-graphs/README.md": {
+    "title": "Knowledge Graphs with Neo4j, Cypher, RDF and SPARQL",
     "description": "A free knowledge graph course: property graphs with Neo4j and Cypher, RDF and linked data, SPARQL, ontologies, reasoning, validation and hybrid systems."
+  },
+  "cs-core/00-how-a-program-runs/00-what-an-operating-system-does/README.md": {
+    "title": "Operating Systems for Backend Developers",
+    "description": "Follow a file read from application code to the kernel. Explore processes, scheduling, memory and I/O with a full operating systems course and PDF guide."
+  },
+  "genai/15-evaluation-observability-and-safety/00-why-genai-evaluation-is-hard/README.md": {
+    "title": "LLM Evaluation Guide for RAG, Agents and Model Quality",
+    "description": "Learn why LLM evaluation is difficult, how to build a test set and when to use a model as a judge. Review retrieval and agent metrics in two video lessons."
+  },
+  "genai/00-genai-foundations/06-the-transformer-moment/README.md": {
+    "title": "How Transformers Work and Why Attention Matters",
+    "description": "Trace a sentence through the Transformer encoder and decoder. Explore attention with an interactive example, the original paper and illustrated PDF notes."
+  },
+  "genai/14-inference-and-serving-vllm/03-the-kv-cache/README.md": {
+    "title": "KV Cache Explained with LLM Memory Calculations",
+    "description": "See which keys and values an LLM reuses during decoding. Calculate cache size and explore how context length and batch size affect GPU memory."
+  },
+  "genai/00-genai-foundations/08-how-llms-actually-generate-text/README.md": {
+    "title": "How LLMs Generate Text with Temperature, Top-k and Top-p",
+    "description": "Turn logits into token probabilities and compare decoding strategies. Experiment with temperature, top-k and nucleus sampling in an interactive lab."
+  },
+  "genai/01-tokens-and-language-modeling/00-what-is-a-token/README.md": {
+    "title": "LLM Tokenization and Embeddings with Worked Examples",
+    "description": "Learn how a tokenizer splits text and maps pieces to IDs. Explore the difference between tokens, embedding vectors and contextual representations."
+  },
+  "genai/05-gpus-and-genai-hardware/08-flashattention-and-memory-efficient-kernels/README.md": {
+    "title": "How FlashAttention Reduces GPU Memory Traffic",
+    "description": "Follow a tiled attention calculation and see how online softmax avoids storing a full attention matrix. Includes a paper walkthrough and Python example."
+  },
+  "genai/14-inference-and-serving-vllm/07-pagedattention/README.md": {
+    "title": "PagedAttention in vLLM and KV Cache Block Management",
+    "description": "Map logical tokens to physical memory blocks. Explore cache fragmentation, request batching and the trade-offs of serving multiple LLM requests."
+  },
+  "genai/09-retrieval-augmented-generation/00-why-rag-exists/README.md": {
+    "title": "Retrieval-Augmented Generation (RAG) from Scratch",
+    "description": "Follow a customer question through document retrieval and answer generation. Use a Python example and interactive labs to diagnose a wrong answer."
+  },
+  "genai/08-embeddings-and-vector-databases/14-hnsw-explained/README.md": {
+    "title": "How HNSW Vector Search Works with a Python Example",
+    "description": "Walk a graph of eight vectors, compare approximate search with an exact scan and experiment with recall and search effort in a vector database."
+  },
+  "genai/04-training-fine-tuning-and-alignment/12-lora-low-rank-adaptation/README.md": {
+    "title": "LoRA and QLoRA Fine-Tuning with Python Examples",
+    "description": "Learn how low-rank adapters change model behaviour while base weights stay frozen. Work through a gradient step and compare LoRA with quantized QLoRA."
+  },
+  "neural-networks/00-perceptrons-mlps-and-backpropagation/09-capstone-mlp-from-scratch-in-numpy/README.md": {
+    "title": "Build a Neural Network from Scratch in Python and NumPy",
+    "description": "Implement a neural network classifier and follow data through a forward pass, loss calculation and weight update. Try the labs and review the PDF notes."
+  },
+  "neural-networks/00-perceptrons-mlps-and-backpropagation/06-backpropagation-step-by-step-derivation/README.md": {
+    "title": "Backpropagation Step by Step with a Worked Example",
+    "description": "Use the chain rule to calculate gradients in a multilayer network. Trace two predictions to a shared weight and check your work with Python."
+  },
+  "system-design/20-ai-and-genai-system-design/01-llm-application-architecture/README.md": {
+    "title": "AI Chatbot System Design and LLM Application Architecture",
+    "description": "Design a production chatbot with retrieval, conversation state and response streaming. Estimate capacity and explore what happens when a connection drops."
+  },
+  "genai/10-ai-agents/18-build-an-ai-agent-from-scratch/README.md": {
+    "title": "Build an AI Agent in Python with Tools, Memory and ReAct",
+    "description": "Follow a Python travel agent from a budget request to a tested API. Explore tool calls and memory with source code, checkpoints, a lab and PDF guide."
+  },
+  "genai/13-model-context-protocol-mcp/18-build-your-own-mcp-server/README.md": {
+    "title": "Build an MCP Server in Python with Tools and Resources",
+    "description": "Implement a Model Context Protocol server for a library. Test tools, prompts and resources with a Python client, then practise safe retries in the lab."
   }
 }

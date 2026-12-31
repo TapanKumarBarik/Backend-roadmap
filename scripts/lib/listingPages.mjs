@@ -1,3 +1,4 @@
+import { watchPath } from '../../webapp/src/lib/curriculum/watch.js';
 // The pages for the learning paths and the videos, as a crawler, a link preview or a reader without JavaScript gets them:
 // /paths/, /paths/<id>/ and /videos/. The words come from the app's own wording (webapp/src/config/paths.js) and the facts from
 // the same files the app reads (content/paths.json, content/videos.json), so these pages cannot drift from the screens. The app
@@ -180,7 +181,7 @@ export function listingPages({ paths, videos, playlists, titles, urlOf, site, si
     const description = LISTING_COPY.videosDescription(count, total);
     const crumbs = [home, { title: LISTING_COPY.videosTitle, url }];
     const sorted = (list) => [...list].sort((a, b) => a.number - b.number);
-    const where = (v) => (v.file && urlOf(v.file)) || watchUrl(v.id);
+    const where = (v) => watchPath(v) || (v.file && urlOf(v.file)) || watchUrl(v.id);
     pages.push({
       url,
       title: LISTING_COPY.videosTitle,
@@ -195,7 +196,7 @@ export function listingPages({ paths, videos, playlists, titles, urlOf, site, si
         '@context': 'https://schema.org',
         '@graph': [
           { '@type': 'CollectionPage', name: LISTING_COPY.videosTitle, url: site + url, description, inLanguage: 'en', isPartOf: { '@type': 'WebSite', name: siteName, url: site + '/' } },
-          { '@type': 'ItemList', itemListElement: videos.filter((v) => v.file && urlOf(v.file)).map((v, i) => ({ '@type': 'ListItem', position: i + 1, url: site + urlOf(v.file), name: v.title })) },
+          { '@type': 'ItemList', itemListElement: videos.filter((v) => v.file && urlOf(v.file)).map((v, i) => ({ '@type': 'ListItem', position: i + 1, url: site + where(v), name: v.title })) },
           crumbList(site, crumbs)
         ]
       }

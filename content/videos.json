@@ -75,7 +75,7 @@
       "published": "2026-12-07T07:00:00Z",
       "seconds": 6414,
       "module": "knowledge-graphs/01-foundations-of-graphs-and-kr/01-relational-document-and-graph-models",
-      "summary": "Learn knowledge graphs from absolute zero in one sitting: why graph databases exist, graph theory basics, taxonomy vs ontology vs knowledge graph, the property graph model, Cypher for reading and writing, Neo4j internals and Graph Data Science, and a mini project that builds a movie recommender. Every term is defined and every chapter ends with a quiz.",
+      "summary": "Build a movie recommender with Neo4j and Cypher. Learn when a graph helps, how to model relationships and how to query connected data.",
       "chapters": [
         "0:00 The big idea: why graphs",
         "22:04 Taxonomy to knowledge graph",
@@ -95,7 +95,7 @@
       "published": "2026-12-07T07:15:00Z",
       "seconds": 4851,
       "module": "knowledge-graphs/04-rdf-and-linked-data/01-rdf-fundamentals-triples-iris-literals-blanks",
-      "summary": "Part 2 of the Knowledge Graph course adds meaning to graphs: RDF and Linked Data, SPARQL with real Wikidata queries, ontologies with RDFS and OWL, ontology design and SKOS, reasoning, SHACL validation, and real systems with entity resolution, embeddings and GraphRAG.",
+      "summary": "Connect facts with RDF, query Wikidata with SPARQL and use OWL and SHACL to reason about a knowledge graph and check its data.",
       "chapters": [
         "0:00 Why meaning matters",
         "4:07 RDF: facts as triples",
@@ -576,7 +576,8 @@
         "53:15 Outro: what's next"
       ],
       "module": "system-design/01-core-fundamentals/01-what-is-system-design",
-      "pdf": "/notes/system-design/Phase1_Core_Fundamentals_Notes.pdf"
+      "pdf": "/notes/system-design/Phase1_Core_Fundamentals_Notes.pdf",
+      "seconds": 3223
     },
     {
       "id": "dg9TLKQ2oa0",
@@ -3013,7 +3014,8 @@
         "1:27:08 Outro: what's next"
       ],
       "module": "backend/02-api-layer-and-request-handling/08-restful-architecture-and-best-practices",
-      "pdf": "/notes/system-design/Phase2_APIs_Notes.pdf"
+      "pdf": "/notes/system-design/Phase2_APIs_Notes.pdf",
+      "seconds": 5253
     },
     {
       "id": "W4iN2fepwPw",
@@ -3060,7 +3062,8 @@
         "1:56:56 Outro: what's next"
       ],
       "module": "backend/04-databases-and-data-layer/00-relational-vs-non-relational",
-      "pdf": "/notes/system-design/Phase2_Databases_Notes.pdf"
+      "pdf": "/notes/system-design/Phase2_Databases_Notes.pdf",
+      "seconds": 7040
     },
     {
       "id": "jYNpsiAFSKs",
@@ -3088,7 +3091,8 @@
         "48:55 Outro: what's next"
       ],
       "module": "backend/14-system-design-interview-practice/00-capacity-estimation-and-back-of-envelope-math",
-      "pdf": "/notes/system-design/Phase2_Estimation_Notes.pdf"
+      "pdf": "/notes/system-design/Phase2_Estimation_Notes.pdf",
+      "seconds": 2962
     },
     {
       "id": "i99yhBKgwCI",
@@ -4245,7 +4249,7 @@
       "playlist": "phase-3",
       "number": 49,
       "published": "2026-12-15T16:42:19Z",
-      "summary": "📘 Free PDF notes for all 48 Phase 3 lessons (diagrams, key terms, interview questions): https://backendroadmap.com/notes/system-design/Phase3_Caching_Scaling_Traffic_Notes.pdf ▶️ Phase 3 playlist: https://www.youtube.com/playlist?list=PLWDD-HPgiAnA",
+      "summary": "Trace requests through Layer 4 and Layer 7 load balancers, compare routing algorithms and plan how traffic moves when a region fails.",
       "chapters": [
         "0:00 Intro: what's in Load Balancing",
         "0:53 01 · Load Balancer Fundamentals",
@@ -4265,7 +4269,8 @@
         "50:17 Outro: what's next"
       ],
       "module": "system-design/06-load-balancing/01-load-balancer-fundamentals",
-      "pdf": "/notes/system-design/Phase3_Caching_Scaling_Traffic_Notes.pdf#page=2"
+      "pdf": "/notes/system-design/Phase3_Caching_Scaling_Traffic_Notes.pdf#page=2",
+      "seconds": 3040
     },
     {
       "id": "jaUvfGkycuc",
@@ -4273,7 +4278,7 @@
       "playlist": "phase-3",
       "number": 50,
       "published": "2026-12-15T16:42:25Z",
-      "summary": "📘 Free PDF notes for all 48 Phase 3 lessons (diagrams, key terms, interview questions): https://backendroadmap.com/notes/system-design/Phase3_Caching_Scaling_Traffic_Notes.pdf ▶️ Phase 3 playlist: https://www.youtube.com/playlist?list=PLWDD-HPgiAnA",
+      "summary": "Follow a service under load. Compare stateless and stateful scaling, find the source of tail latency and see how backpressure protects a busy API.",
       "chapters": [
         "0:00 Intro: what's in Performance",
         "0:53 01 · Stateless Service Design",
@@ -4294,7 +4299,8 @@
         "55:12 Outro: what's next"
       ],
       "module": "system-design/08-performance-and-traffic/01-stateless-service-design",
-      "pdf": "/notes/system-design/Phase3_Caching_Scaling_Traffic_Notes.pdf#page=146"
+      "pdf": "/notes/system-design/Phase3_Caching_Scaling_Traffic_Notes.pdf#page=146",
+      "seconds": 3339
     },
     {
       "id": "7CKKs052pYk",
@@ -4302,7 +4308,7 @@
       "playlist": "phase-3",
       "number": 51,
       "published": "2026-12-15T16:42:20Z",
-      "summary": "📘 Free PDF notes for all 48 Phase 3 lessons (diagrams, key terms, interview questions): https://backendroadmap.com/notes/system-design/Phase3_Caching_Scaling_Traffic_Notes.pdf ▶️ Phase 3 playlist: https://www.youtube.com/playlist?list=PLWDD-HPgiAnA",
+      "summary": "Choose a cache layer for a busy application. Walk through cache-aside reads, Redis eviction policies, CDN behaviour and the cost of stale data.",
       "chapters": [
         "0:00 Intro: what's in Caching",
         "0:57 01 · Why Cache and Where",
@@ -4327,7 +4333,8 @@
         "1:09:53 Outro: what's next"
       ],
       "module": "system-design/07-caching/01-why-cache-and-where",
-      "pdf": "/notes/system-design/Phase3_Caching_Scaling_Traffic_Notes.pdf#page=61"
+      "pdf": "/notes/system-design/Phase3_Caching_Scaling_Traffic_Notes.pdf#page=61",
+      "seconds": 4216
     },
     {
       "id": "issfo1pNPaI",
@@ -5301,7 +5308,7 @@
       "playlist": "phase-4",
       "number": 43,
       "published": "2026-12-15T16:42:24Z",
-      "summary": "📘 Free PDF notes for all 42 Phase 4 lessons (diagrams, key terms, interview questions): https://backendroadmap.com/notes/system-design/Phase4_Distributed_Systems_Messaging_Notes.pdf ▶️ Phase 4 playlist: https://www.youtube.com/playlist?list=PLTQZUTpyfa_k",
+      "summary": "Learn how clocks, replication and partial failures affect distributed systems. Use concrete examples to reason about consistency and availability.",
       "chapters": [
         "0:00 Intro: what's in Distributed Systems",
         "1:05 01 · Distributed System Fundamentals",
@@ -5329,7 +5336,8 @@
         "1:22:55 Outro: what's next"
       ],
       "module": "system-design/09-distributed-systems/01-distributed-systems-101",
-      "pdf": "/notes/system-design/Phase4_Distributed_Systems_Messaging_Notes.pdf#page=2"
+      "pdf": "/notes/system-design/Phase4_Distributed_Systems_Messaging_Notes.pdf#page=2",
+      "seconds": 5000
     },
     {
       "id": "8DIOFBn-jU4",
@@ -5337,7 +5345,7 @@
       "playlist": "phase-4",
       "number": 44,
       "published": "2026-12-15T16:42:20Z",
-      "summary": "📘 Free PDF notes for all 42 Phase 4 lessons (diagrams, key terms, interview questions): https://backendroadmap.com/notes/system-design/Phase4_Distributed_Systems_Messaging_Notes.pdf ▶️ Phase 4 playlist: https://www.youtube.com/playlist?list=PLTQZUTpyfa_k",
+      "summary": "Compare queues and event streams, follow a message through Kafka and reason about delivery guarantees, retries and duplicate processing.",
       "chapters": [
         "0:00 Intro: what's in Messaging",
         "1:03 01 · Why Messaging",
@@ -5363,7 +5371,8 @@
         "1:16:26 Outro: what's next"
       ],
       "module": "system-design/10-messaging/01-why-use-a-message-broker-decoupling-load-levelling-the-costs",
-      "pdf": "/notes/system-design/Phase4_Distributed_Systems_Messaging_Notes.pdf#page=91"
+      "pdf": "/notes/system-design/Phase4_Distributed_Systems_Messaging_Notes.pdf#page=91",
+      "seconds": 4614
     },
     {
       "id": "9o-5CODGFQE",
@@ -7143,7 +7152,8 @@
         "1:05:51 Outro: what's next"
       ],
       "module": "system-design/11-reliability-and-sre/01-availability-math",
-      "pdf": "/notes/system-design/Phase5_Architecture_Reliability_Security_Observability_Notes.pdf#page=2"
+      "pdf": "/notes/system-design/Phase5_Architecture_Reliability_Security_Observability_Notes.pdf#page=2",
+      "seconds": 3976
     },
     {
       "id": "dV7cAhItcCk",
@@ -7175,7 +7185,8 @@
         "1:06:03 Outro: what's next"
       ],
       "module": "system-design/14-observability-and-delivery/01-observability-vs-monitoring",
-      "pdf": "/notes/system-design/Phase5_Architecture_Reliability_Security_Observability_Notes.pdf#page=367"
+      "pdf": "/notes/system-design/Phase5_Architecture_Reliability_Security_Observability_Notes.pdf#page=367",
+      "seconds": 3990
     },
     {
       "id": "V4Ah5htv8qM",
@@ -7209,7 +7220,8 @@
         "1:14:56 Outro: what's next"
       ],
       "module": "system-design/13-security/01-authentication-vs-authorization",
-      "pdf": "/notes/system-design/Phase5_Architecture_Reliability_Security_Observability_Notes.pdf#page=238"
+      "pdf": "/notes/system-design/Phase5_Architecture_Reliability_Security_Observability_Notes.pdf#page=238",
+      "seconds": 4520
     },
     {
       "id": "f2bw1RGMESU",
@@ -7243,7 +7255,8 @@
         "1:12:32 Outro: what's next"
       ],
       "module": "system-design/12-architecture-patterns/01-monolith-vs-microservices",
-      "pdf": "/notes/system-design/Phase5_Architecture_Reliability_Security_Observability_Notes.pdf#page=117"
+      "pdf": "/notes/system-design/Phase5_Architecture_Reliability_Security_Observability_Notes.pdf#page=117",
+      "seconds": 4375
     },
     {
       "id": "JG_V-8BTQD8",
@@ -8949,7 +8962,8 @@
         "46:55 Outro: what's next"
       ],
       "module": "system-design/15-storage/01-object-storage-fundamentals",
-      "pdf": "/notes/system-design/Phase6_Advanced_Specialized_Systems_Notes.pdf#page=2"
+      "pdf": "/notes/system-design/Phase6_Advanced_Specialized_Systems_Notes.pdf#page=2",
+      "seconds": 2838
     },
     {
       "id": "e1hkj5Q_bm4",
@@ -8986,7 +9000,8 @@
         "1:24:10 Outro: what's next"
       ],
       "module": "system-design/19-cloud-and-platform/01-cloud-service-models",
-      "pdf": "/notes/system-design/Phase6_Advanced_Specialized_Systems_Notes.pdf#page=326"
+      "pdf": "/notes/system-design/Phase6_Advanced_Specialized_Systems_Notes.pdf#page=326",
+      "seconds": 5078
     },
     {
       "id": "WtMARx7vJcM",
@@ -9010,7 +9025,8 @@
         "36:34 Outro: what's next"
       ],
       "module": "system-design/18-multi-tenant-saas/01-tenant-isolation-strategies",
-      "pdf": "/notes/system-design/Phase6_Advanced_Specialized_Systems_Notes.pdf#page=255"
+      "pdf": "/notes/system-design/Phase6_Advanced_Specialized_Systems_Notes.pdf#page=255",
+      "seconds": 2220
     },
     {
       "id": "0HxX0uGD77s",
@@ -9039,7 +9055,8 @@
         "56:01 Outro: what's next"
       ],
       "module": "system-design/17-realtime-and-data/01-real-time-messaging",
-      "pdf": "/notes/system-design/Phase6_Advanced_Specialized_Systems_Notes.pdf#page=150"
+      "pdf": "/notes/system-design/Phase6_Advanced_Specialized_Systems_Notes.pdf#page=150",
+      "seconds": 3386
     },
     {
       "id": "xb-m8ndF2Fg",
@@ -9065,7 +9082,8 @@
         "43:27 Outro: what's next"
       ],
       "module": "system-design/16-search/01-full-text-search-basics",
-      "pdf": "/notes/system-design/Phase6_Advanced_Specialized_Systems_Notes.pdf#page=82"
+      "pdf": "/notes/system-design/Phase6_Advanced_Specialized_Systems_Notes.pdf#page=82",
+      "seconds": 2631
     },
     {
       "id": "EsNLOrR1Vsc",
@@ -9991,7 +10009,8 @@
         "55:15 Outro: what's next"
       ],
       "module": "system-design/20-ai-and-genai-system-design/01-llm-application-architecture",
-      "pdf": "/notes/system-design/Phase7_AI_GenAI_System_Design_Notes.pdf#page=2"
+      "pdf": "/notes/system-design/Phase7_AI_GenAI_System_Design_Notes.pdf#page=2",
+      "seconds": 3342
     },
     {
       "id": "aEbSvR5zh5c",
@@ -10017,7 +10036,8 @@
         "43:15 Outro: what's next"
       ],
       "module": "system-design/20-ai-and-genai-system-design/28-agentic-workflows",
-      "pdf": "/notes/system-design/Phase7_AI_GenAI_System_Design_Notes.pdf#page=178"
+      "pdf": "/notes/system-design/Phase7_AI_GenAI_System_Design_Notes.pdf#page=178",
+      "seconds": 2624
     },
     {
       "id": "KoCDRr67_vk",
@@ -10043,7 +10063,8 @@
         "44:17 Outro: what's next"
       ],
       "module": "system-design/20-ai-and-genai-system-design/16-llm-token-usage-cost-estimation",
-      "pdf": "/notes/system-design/Phase7_AI_GenAI_System_Design_Notes.pdf#page=98"
+      "pdf": "/notes/system-design/Phase7_AI_GenAI_System_Design_Notes.pdf#page=98",
+      "seconds": 2684
     },
     {
       "id": "1lOyXV6P9Es",
@@ -11987,7 +12008,8 @@
         "50:40 Outro: what's next"
       ],
       "module": "system-design/21-interview-framework/01-system-design-interview-framework",
-      "pdf": "/notes/system-design/Phase8_Interview_Design_Problems_Notes.pdf#page=2"
+      "pdf": "/notes/system-design/Phase8_Interview_Design_Problems_Notes.pdf#page=2",
+      "seconds": 3067
     },
     {
       "id": "qww4IfBnhYU",
@@ -12295,7 +12317,7 @@
       "number": 1,
       "published": "2026-12-15T08:58:25Z",
       "seconds": 4867,
-      "summary": "Two customers buy the last seat. Both get a ticket. The server reports two successful requests and zero seats left. Where did the second ticket come from?",
+      "summary": "Follow a program from launch to disk access. Learn how processes, threads, scheduling, memory and files affect a backend service.",
       "chapters": [
         "0:00 How did seat 12 sell twice?",
         "0:44 Part 1 · How a program runs",
@@ -12374,7 +12396,7 @@
       "number": 2,
       "published": "2026-12-16T06:07:33Z",
       "seconds": 5101,
-      "summary": "Learn how to evaluate LLM applications from zero. Part 1 covers the foundations and methods: why evals exist, error analysis, LLM judges and how to validate them, offline vs online evaluation, benchmarks, leaderboards and choosing a model. Every term is defined the first time it appears, every chapter ends with a…",
+      "summary": "Build an evaluation plan for an LLM application. Analyse failures, define scoring criteria and compare model benchmarks with product-level tests.",
       "chapters": [
         "0:00 Why LLM apps need evals",
         "13:19 The evaluation workflow + error analysis",
@@ -12395,7 +12417,7 @@
       "number": 3,
       "published": "2026-12-16T06:07:22Z",
       "seconds": 5052,
-      "summary": "Part 2 of the LLM Evaluation Full Course. We evaluate RAG systems end to end (RAG triad, retrieval metrics, faithfulness, G-Eval), test safety and security (OWASP LLM Top 10, prompt injection, poisoned documents, fairness), build a CI release gate, monitor production with tracing and canaries, evaluate agents with…",
+      "summary": "Evaluate a RAG application one stage at a time. Measure retrieval, check answer quality and decide whether an AI agent is ready to ship.",
       "chapters": [
         "0:00 Welcome to Part 2",
         "0:35 The RAG Map and Retriever Evals",
@@ -12418,7 +12440,7 @@
       "published": "2026-12-26T04:34:08Z",
       "seconds": 3719,
       "module": "genai/00-genai-foundations/06-the-transformer-moment",
-      "summary": "Why does “bank” mean something different beside a river? Follow one English phrase into French, calculate attention by hand and see how the encoder and decoder work together.",
+      "summary": "Read Attention Is All You Need with a translation example. Trace a token through self-attention, positional encoding and the Transformer decoder.",
       "chapters": [
         "0:00 Two meanings, one word",
         "1:32 What problem were they solving?",
@@ -12473,7 +12495,7 @@
       "published": "2026-12-26T13:30:32Z",
       "seconds": 2678,
       "module": "genai/14-inference-and-serving-vllm/03-the-kv-cache",
-      "summary": "Follow one sentence through a decoder, calculate attention by hand and find out how many conversations fit in a GPU memory budget.",
+      "summary": "Calculate how a KV cache speeds up LLM decoding. Follow a token through attention, then estimate the memory required for a longer conversation.",
       "chapters": [
         "0:00 The thousandth token",
         "1:41 One token behind",
@@ -12510,7 +12532,7 @@
       "published": "2026-12-27T03:36:34Z",
       "seconds": 2230,
       "module": "genai/00-genai-foundations/08-how-llms-actually-generate-text",
-      "summary": "Follow a robot story from token IDs to streaming text. Calculate probabilities with sixteen tickets and test how changing the order of top-k and top-p changes the next word.",
+      "summary": "Follow a prompt through softmax and next-token sampling. Compare greedy decoding, temperature, top-k and top-p with a small worked example.",
       "chapters": [
         "0:00 One prompt, three stories",
         "1:38 From a message to token IDs",
@@ -12543,7 +12565,7 @@
       "published": "2026-12-27T03:40:54Z",
       "seconds": 2246,
       "module": "genai/01-tokens-and-language-modeling/00-what-is-a-token",
-      "summary": "Follow a missing card from a text message to a search result. Train a tokenizer, look up embeddings and discover why a similarity score can send you to the wrong bank.",
+      "summary": "Train a small tokenizer, encode an unfamiliar word and follow token IDs into embeddings. See how context changes the meaning of the word bank.",
       "chapters": [
         "0:00 Two banks and one missing card",
         "1:40 What counts as a character?",
@@ -12576,7 +12598,7 @@
       "published": "2026-12-27T03:43:16Z",
       "seconds": 2384,
       "module": "genai/05-gpus-and-genai-hardware/08-flashattention-and-memory-efficient-kernels",
-      "summary": "Follow four checkout incidents through a tiled attention calculation. Fix the 5.6 shortcut, trace a backward pass and explain why moving fewer bytes can beat doing fewer operations.",
+      "summary": "Explore the FlashAttention paper with a worked example. See how tiling and online softmax reduce GPU memory traffic without approximating attention.",
       "chapters": [
         "0:00 The faster algorithm does more math",
         "1:54 What attention has to deliver",
@@ -12609,7 +12631,7 @@
       "published": "2026-12-27T03:46:14Z",
       "seconds": 2463,
       "module": "genai/14-inference-and-serving-vllm/07-pagedattention",
-      "summary": "Eight free slots and one waiting passenger. Follow the block table, catch a stale read and see how sharing and scheduling change what fits in a GPU cache.",
+      "summary": "Trace an LLM request through vLLM. Map token positions to physical KV cache blocks and see how PagedAttention changes memory use and batching.",
       "chapters": [
         "0:00 Eight free slots and a waiting customer",
         "2:08 What the server remembers",
@@ -12642,7 +12664,7 @@
       "published": "2026-12-27T03:47:22Z",
       "seconds": 4619,
       "module": "genai/09-retrieval-augmented-generation/00-why-rag-exists",
-      "summary": "Maya gets a confident answer backed by the wrong policy. Build a Python retriever, inspect the evidence, fix the citation and measure where the system failed.",
+      "summary": "Build a retrieval-augmented generation pipeline in Python, trace a wrong answer to its source and test whether better retrieval fixes it.",
       "chapters": [
         "0:00 A confident answer that costs us a customer",
         "2:03 From memory to an open book",
@@ -12691,7 +12713,7 @@
       "published": "2026-12-27T03:50:32Z",
       "seconds": 4758,
       "module": "genai/08-embeddings-and-vector-databases/14-hnsw-explained",
-      "summary": "Find a missing return policy on an eight-point map, implement HNSW in Python and measure how search width changes recall and latency.",
+      "summary": "Build a vector search engine in Python. Trace HNSW on eight points and measure how search width trades query latency for better recall.",
       "chapters": [
         "0:00 The answer the search engine missed",
         "2:06 What a vector actually represents",
@@ -12741,7 +12763,7 @@
       "seconds": 4710,
       "module": "genai/04-training-fine-tuning-and-alignment/12-lora-low-rank-adaptation",
       "pdf": "/notes/genai/lora.pdf",
-      "summary": "One order. Two charges. A chatbot tells Maya to mail her headphones back. Can we fix the decision while keeping the original model frozen?",
+      "summary": "Fine-tune a model on a support ticket. Calculate a LoRA gradient by hand, train a small adapter in Python and see how QLoRA uses quantization.",
       "chapters": [
         "0:00 The ticket that keeps coming back",
         "2:00 Should we fine-tune at all?",
@@ -12790,7 +12812,7 @@
       "seconds": 5400,
       "module": "neural-networks/00-perceptrons-mlps-and-backpropagation/09-capstone-mlp-from-scratch-in-numpy",
       "pdf": "/notes/genai/neural.pdf",
-      "summary": "Two networks get every training example right. One says inspect the next box with a score of 98%. The other says 2%. How can both be right on the training data?",
+      "summary": "Build a neural network from scratch in Python. Start with a single neuron, check a gradient and train a model to recognise handwritten digits.",
       "chapters": [
         "0:00 Two lights and a handwritten number",
         "2:24 What goes into a neuron?",
@@ -12839,7 +12861,7 @@
       "seconds": 4499,
       "module": "neural-networks/00-perceptrons-mlps-and-backpropagation/06-backpropagation-step-by-step-derivation",
       "pdf": "/notes/genai/backprop.pdf",
-      "summary": "Your coffee arrived a minute early. Your sandwich arrived two minutes late. Both estimates depend on a single shared setting. Should it go up or down?",
+      "summary": "Calculate backpropagation by hand for a network with two predictions. Follow each gradient and see how a shared weight gets its update.",
       "chapters": [
         "0:00 One order, two wrong predictions",
         "2:18 Write down the job",
@@ -12882,7 +12904,7 @@
       "seconds": 4649,
       "module": "system-design/20-ai-and-genai-system-design/01-llm-application-architecture",
       "pdf": "/notes/genai/chatbot.pdf",
-      "summary": "Maya gets two different answers to the same question after her train goes through a tunnel. Can you design a chatbot that remembers the right order, finds the correct policy and resumes the answer without starting over?",
+      "summary": "Design an AI chatbot that keeps messages in order, retrieves the right policy and resumes a streamed answer after a dropped connection.",
       "chapters": [
         "0:00 One book, two answers",
         "2:24 What should this assistant promise?",
@@ -12925,7 +12947,7 @@
       "seconds": 6305,
       "module": "genai/10-ai-agents/18-build-an-ai-agent-from-scratch",
       "pdf": "/downloads/genai/agent13/Guide.pdf",
-      "summary": "A hotel costs ₹2,200 a night. Maya has ₹5,000 for two nights in Goa, including a pickup. Can your AI agent tell when one rupee changes the answer?",
+      "summary": "Build a travel planning AI agent in Python. Add tools, memory and a ReAct loop, test the budget rules and serve the agent with FastAPI and Docker.",
       "chapters": [
         "0:00 Can an agent plan a weekend in Goa?",
         "4:33 When a chatbot becomes an agent",
@@ -12956,7 +12978,7 @@
       "seconds": 6546,
       "module": "genai/13-model-context-protocol-mcp/18-build-your-own-mcp-server",
       "pdf": "/downloads/genai/mcp14/Guide.pdf",
-      "summary": "Two readers. One last copy. What happens if the first reservation succeeds but the reply gets lost?",
+      "summary": "Build an MCP server in Python for a lending library. Implement tools, resources and prompts, handle duplicate reservations and run it with Docker.",
       "chapters": [
         "0:00 One book, two readers",
         "5:29 Who speaks MCP?",
