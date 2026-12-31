@@ -23,6 +23,8 @@
 
 ## Roadmap
 
+**Your assignment:** Train a denoising autoencoder and a β-VAE from the [starter script](/downloads/neural-networks/capstone-04-denoising-vae-starter.py). Fix the data split and corruption settings, report reconstruction SNR against the noisy-input baseline, inspect active latent units, and compare LERP with SLERP. The [deliverables and rubric](#deliverables-baseline-7-part-evaluation-rubric) are below; try the project before reading the worked implementation.
+
 Theory and isolated equations only become production-ready when assembled into memory-efficient, numerically hardened PyTorch pipelines with automated verification harnesses.
 
 After this lecture you will be able to:
@@ -819,7 +821,7 @@ assert active_count >= min_required_dims, f"Posterior collapse! Active units: {a
 ## Interview practice
 
 ### Question 1: Architectural Selection Matrix for Generative Paradigms
-**Interviewer:** *"Construct an architectural comparison matrix across Autoencoders, VAEs, GANs, and Diffusion Models evaluating Inference Latency, Training Stability, Sample Diversity, and High-Frequency Fidelity. Recommend which model to deploy for a real-time (\$50\text{ms}$ SLA) edge video call background generator versus an offline medical dataset synthesis pipeline."*
+**Interviewer:** *"Construct an architectural comparison matrix across Autoencoders, VAEs, GANs, and Diffusion Models evaluating Inference Latency, Training Stability, Sample Diversity, and High-Frequency Fidelity. Recommend what to test for a real-time ($50\text{ ms}$ target) edge video call background generator versus an offline medical dataset synthesis pipeline."*
 
 <details>
 <summary>Show Model Answer</summary>
@@ -829,17 +831,17 @@ assert active_count >= min_required_dims, f"Posterior collapse! Active units: {a
 
 | Generative Paradigm | Inference Latency | Training Stability | Sample Diversity | High-Frequency Fidelity | Mode Collapse Risk |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| **Vanilla / DAE** | Ultra-Fast ($< 5\text{ms}$) | High (Convex MSE) | None (Deterministic) | Moderate (Blurry) | N/A |
-| **VAE / $\beta$-VAE** | Ultra-Fast ($5 - 15\text{ms}$) | High (ELBO Bound) | High (Covers Prior) | Low/Moderate (Blurry) | High (Posterior Collapse)|
-| **GAN (StyleGAN)** | Fast ($15 - 40\text{ms}$) | Low (Minimax Game) | Moderate | Ultra-High (Sharp) | High (Mode Collapse) |
-| **Diffusion (DDPM/LDM)**| Slow ($500\text{ms} - 5\text{s}$) | Ultra-High (L2 Loss) | Ultra-High (Full Prior)| Ultra-High (Sharp) | Zero |
+| **Vanilla / DAE** | Usually one forward pass; benchmark on target device | Requires tuning despite an MSE term | Deterministic unless paired with a sampling mechanism | Depends on loss and decoder | No adversarial mode collapse |
+| **VAE / $\beta$-VAE** | Usually one decoder pass | KL weight and posterior collapse need monitoring | Can sample from the prior; coverage must be checked | Depends on likelihood and decoder | Posterior collapse is a separate risk |
+| **GAN (StyleGAN)** | Usually one generator pass | Adversarial training can be unstable | Measure coverage and rare cases | Often produces sharp samples | Mode collapse is possible |
+| **Diffusion (DDPM/LDM)** | Depends strongly on sampling steps and distillation | Denoising objective avoids adversarial training, but still needs tuning | Evaluate coverage empirically | Depends on sampler and decoder | Can still miss modes or rare cases |
 
 2. **Scenario A: Real-Time Edge Video Background Generation ($< 50\text{ms}$ SLA):**
-   - **Recommendation:** Deploy a **StyleGAN / MobileStyleGAN** or a heavily distilled **Consistency Model (1-step diffusion)**.
-   - **Rationale:** Diffusion models (even with 15-step DDIM) exceed the $50\text{ms}$ budget on edge hardware ($> 200\text{ms}$). A convolutional GAN generator requires only a single feedforward pass ($\approx 12\text{ms}$ on an iPad/iPhone Neural Engine) while delivering the crisp edge boundaries required for green-screen segmentation.
+   - **Recommendation:** Benchmark a compact one-pass generator and a distilled few-step diffusion model on the target device, including preprocessing and compositing.
+   - **Rationale:** Sampling steps and device kernels determine latency. No architecture can be declared to meet the target without a measured P99 and a visual-quality check on representative scenes.
 3. **Scenario B: Offline Medical Dataset Synthesis:**
-   - **Recommendation:** Deploy a **Latent Diffusion Model (LDM)** with Cosine Variance Scheduling.
-   - **Rationale:** In clinical oncology augmentation, mode coverage and statistical diversity are paramount. A GAN suffering even mild mode collapse will discard rare tumor morphologies. Latent Diffusion guarantees coverage of the entire distribution support with zero mode collapse risk, and offline generation is unconstrained by real-time latency budgets.
+   - **Recommendation:** Compare a latent diffusion model with a GAN or VAE baseline using held-out clinical data and expert review.
+   - **Rationale:** Rare morphology coverage, fidelity, privacy, and downstream utility need measurement. Latent diffusion does not guarantee full support coverage or eliminate failure modes; offline generation permits a larger latency budget.
 
 </details>
 
@@ -890,7 +892,7 @@ assert active_count >= min_required_dims, f"Posterior collapse! Active units: {a
    Under LERP, the midpoint is $z_{\text{mid}} = 0.5 z_1 + 0.5 z_2$.
    Assuming $z_1 \perp z_2$ (almost always true in high dimensions):
    $$\|z_{\text{mid}}\|_2 = \sqrt{\|0.5 z_1\|^2 + \|0.5 z_2\|^2} = \sqrt{\frac{d}{4} + \frac{d}{4}} = \sqrt{\frac{d}{2}} = \frac{\sqrt{d}}{\sqrt{2}} \approx 0.707 \sqrt{d}$$
-   The midpoint $z_{\text{mid}}$ plunges into the interior void of the hypersphere, leaving the high-density shell. The decoder receives an out-of-distribution latent code whose norm is 30% smaller than any training sample, producing blurry, distorted images.
+   For approximately equal-radius, orthogonal endpoints, the midpoint has about 29.29% less norm than either endpoint and leaves the typical high-dimensional Gaussian shell. Whether this affects decoded image quality depends on the trained decoder and the chosen endpoints.
 3. **The SLERP Solution:**
    Spherical Linear Interpolation interpolates along the great-circle arc on the surface of the hypersphere:
    $$\text{SLERP}(z_1, z_2; t) = \frac{\sin((1 - t)\omega)}{\sin(\omega)} z_1 + \frac{\sin(t\omega)}{\sin(\omega)} z_2$$
@@ -945,7 +947,7 @@ For latent dimensions $d = 16, 64, 256$:
    - For $d = 256$: $\|z_{\text{mid}}\| = 16.0 / \sqrt{2} \approx 11.314$
 3. Percentage lost:
    $$\text{Deficit} = 1.0 - \frac{1}{\sqrt{2}} = 1.0 - 0.7071 = 29.29\%$$
-   *Conclusion:* In any dimension, standard linear interpolation drops the norm by nearly $30\%$ at the midpoint, plunging into empty latent space.
+   *Conclusion:* For equal-radius, orthogonal endpoints in any dimension, linear interpolation reduces the midpoint norm by about $29.29\%$. Other endpoint angles and lengths give different deficits.
 
 </details>
 
@@ -995,15 +997,15 @@ verify_slerp_norm()
 3. `capstone_report.md` — SNR restoration table (noisy vs. restored), active latent unit count, and side-by-side SLERP vs. LERP norm/visual comparison.
 
 **Reference Baseline:**
-- CDAE improves input SNR by $\ge +8\text{ dB}$ under composite corruption; $\beta$-VAE maintains $> 75\%$ active latent units (`Var(mu) > 0.01`) with `0` `NaN`/`Inf` steps under AMP and SLERP norm deviation $< 10^{-5}$.
+- On the same held-out examples and fixed corruption settings, report the CDAE's SNR gain over its noisy input and compare with a simple restoration baseline. Report active latent units using one stated definition (for example, `Var(mu) > 0.01`) and compare with an unannealed VAE run. Require zero `NaN`/`Inf` training steps. For equal-norm endpoints, verify SLERP's norm deviation against a stated numerical tolerance appropriate to the dtype.
 
 | Criterion | Weight | What Passing Looks Like |
 |---|---|---|
 | **1. Problem Framing & Data Pipeline** | **15%** | Clean dataset transforms, composite noise injector, and deterministic train/val split |
 | **2. Core Model Architecture** | **25%** | Correct CDAE + $\beta$-VAE encoder/decoder shapes and `torch.channels_last` layout |
 | **3. Training Loop & Stability** | **20%** | Cyclical KL annealing, `log_var` clamping, and AMP-safe loss computation |
-| **4. Inference & Geometry Logic** | **15%** | Exact SLERP hypersphere interpolation preserving $\|\mathbf{z}_t\|_2 = R$ within $10^{-5}$ |
-| **5. Quantitative Evaluation & Baselines** | **10%** | SNR gain $\ge +8\text{ dB}$ and active latent units $> 75\%$ vs. unannealed baseline |
+| **4. Inference & Geometry Logic** | **15%** | SLERP for equal-norm endpoints, with measured norm error and a justified dtype-specific tolerance |
+| **5. Quantitative Evaluation & Baselines** | **10%** | Held-out SNR gain over noisy inputs and a restoration baseline; active-unit count compared with an unannealed VAE using the same definition |
 | **6. Ablation & Error Analysis** | **10%** | Measured $\beta$ sweep and LERP vs. SLERP norm-drop comparison |
 | **7. Code Quality & Reproducibility** | **5%** | Fixed seeds, clean assertions/smoke tests, and reproducible scripts |
 

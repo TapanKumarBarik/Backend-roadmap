@@ -20,6 +20,8 @@ This module is the capstone of [Track 03: Recurrent Networks & Sequence Models](
 
 ## Roadmap
 
+**Your assignment:** Build a character language model and a constrained BIO named-entity tagger using the [starter script](/downloads/neural-networks/capstone-03-sequence-lm-ner-starter.py). Keep one fixed train/validation/test split, compare the language model with a character-frequency baseline on the same held-out corpus, and report span-level F1 and illegal BIO transitions for the tagger. The [deliverables and rubric](#deliverables-baseline-7-part-evaluation-rubric) are below; attempt the project before reading the worked implementation.
+
 This capstone brings together every sequence modeling concept in Track 03—autoregressive generation, temperature/nucleus sampling, perplexity, bidirectional encoders, and structured Viterbi decoding—into two production-grade systems.
 
 After this lecture you will be able to:
@@ -827,7 +829,7 @@ Character-level models are preferred in domains with noisy inputs, spelling erro
 
 ## Check your understanding
 
-1. **Perplexity Benchmark:** Train `CharAutoregressiveLM` on a sample of English prose (e.g., Shakespeare or Wikipedia). Evaluate perplexity after epoch 1 versus epoch 10. Verify that test perplexity drops below $4.0$.
+1. **Perplexity Benchmark:** Train `CharAutoregressiveLM` on a fixed, documented corpus and split. Compare validation perplexity after epoch 1 versus epoch 10, then evaluate the chosen checkpoint once on the held-out test set. Report test perplexity against a character-frequency baseline evaluated on that same split.
 2. **CRF Loss Backward Pass:** Implement the forward algorithm to compute the log partition function $\log Z(\mathbf{X}) = \log \sum_{\mathbf{y}'} \exp(\text{Score}(\mathbf{X}, \mathbf{y}'))$ in PyTorch. Train the BiLSTM-CRF using exact negative log-likelihood loss $\mathcal{L} = \log Z(\mathbf{X}) - \text{Score}(\mathbf{X}, \mathbf{y}^*)$.
 3. **Nucleus vs Temperature Ablation:** Generate 100 text samples with `temperature=1.2, top_p=1.0` (high temp, no nucleus) versus `temperature=1.2, top_p=0.85` (high temp with nucleus). Measure the percentage of out-of-vocabulary or unparseable words generated under each regime.
 
@@ -841,7 +843,7 @@ Character-level models are preferred in domains with noisy inputs, spelling erro
 3. `eval_report.md` — Perplexity curves, decoding ablation table (greedy vs. beam vs. Top-$p$), and NER span-level F1 + illegal-BIO-transition count (`0` required for CRF).
 
 **Reference Baseline:**
-- Char-LM test Perplexity `< 4.0` on held-out prose; BiLSTM-CRF illegal BIO transitions `0%` (vs. `> 0%` on unconstrained Softmax baseline).
+- Char-LM test perplexity improves over a character-frequency baseline on the same held-out corpus. Document the corpus, split, vocabulary, and seed. The constrained CRF decoder produces zero illegal BIO transitions; measure and report the unconstrained Softmax baseline's count, which may also be zero on a given sample.
 
 | Criterion | Weight | What Passing Looks Like |
 |---|---|---|
@@ -849,7 +851,7 @@ Character-level models are preferred in domains with noisy inputs, spelling erro
 | **2. Core Model Architecture** | **25%** | Correct `CharAutoregressiveLM` + `BiLSTMCRF` tensor shapes and emission/transition separation |
 | **3. Training Loop & Stability** | **20%** | `.detach()` in Truncated BPTT, `clip_grad_norm_`, and numerically stable `logsumexp` CRF loss |
 | **4. Decoding & Inference Logic** | **15%** | Working greedy, beam/Top-$p$ sampling, and $\mathcal{O}(T \cdot K^2)$ Viterbi backtracking |
-| **5. Quantitative Evaluation & Baselines** | **10%** | Perplexity $< 4.0$ and CRF F1 + `0` illegal BIO transitions vs. unconstrained Softmax |
+| **5. Quantitative Evaluation & Baselines** | **10%** | Held-out perplexity compared with the same-corpus character-frequency baseline; span-level CRF F1 and `0` illegal BIO transitions, with the Softmax count reported |
 | **6. Ablation & Error Analysis** | **10%** | Measured temperature/Top-$p$ diversity vs. coherence trade-off and exposure-bias examples |
 | **7. Code Quality & Reproducibility** | **5%** | Fixed random seeds, deterministic eval mode, and runnable smoke tests |
 

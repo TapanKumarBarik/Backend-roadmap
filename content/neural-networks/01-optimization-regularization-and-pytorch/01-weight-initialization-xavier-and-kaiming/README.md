@@ -253,7 +253,7 @@ $$\frac{1}{2} n_{\text{in}} \operatorname{Var}(W_l) = 1 \iff \operatorname{Var}(
 
 If one uses Xavier initialization ($\operatorname{Var}(W) = 1/n_{\text{in}}$) on a ReLU network:
 $$\operatorname{Var}(z_l) = \frac{1}{2} \operatorname{Var}(z_{l-1}) \implies \operatorname{Var}(z_L) = \left(\frac{1}{2}\right)^L \operatorname{Var}(z_0)$$
-For a 50-layer network, $(0.5)^{50} \approx 8.88 \times 10^{-16}$. The activation variance completely vanishes to machine precision!
+For a 50-layer network, $(0.5)^{50} \approx 8.88 \times 10^{-16}$. This is a severe reduction under the simplified independent-layer assumptions, but it is still representable in `float32`.
 
 #### Generalization to Leaky ReLU:
 For $\operatorname{LeakyReLU}(z) = \max(\alpha z, z)$:
@@ -521,8 +521,8 @@ def run_experiment():
     print("\nTheoretical Validation Takeaways:")
     print("1. All Zeros: Immediate variance annihilation to 0 at Layer 1.")
     print("2. Large Normal: Exponential explosion to INF within 5 layers (Var grows by ~128x per layer).")
-    print("3. Xavier on ReLU: Decays by exactly (0.5)^L; at L=50, Var = 8.88e-16 (complete collapse).")
-    print("4. Kaiming Normal: Stable dynamical isometry across all 50 layers (Var remains ~0.35 - 0.45).")
+    print("3. Xavier on ReLU: In the idealized variance recurrence, the factor is (0.5)^L; at L=50 it is 8.88e-16.")
+    print("4. Kaiming Normal: Designed to preserve forward variance on average; inspect the measured values above.")
     print("5. Orthogonal (Gain=sqrt(2)): Excellent isometric variance retention matching He init.")
 
 
@@ -714,7 +714,7 @@ $$\frac{1}{2} n_{\text{in}} \operatorname{Var}(W_l) = 1 \implies \operatorname{V
 **Consequence on a 100-layer ReLU network with Xavier Init:**  
 If Xavier is used, $\operatorname{Var}(W_l) = \frac{1}{n_{\text{in}}}$. The recurrence becomes:
 $$\operatorname{Var}(z_l) = \frac{1}{2} \operatorname{Var}(z_{l-1}) \implies \operatorname{Var}(z_{100}) = \left(\frac{1}{2}\right)^{100} \operatorname{Var}(z_0) \approx 7.89 \times 10^{-31} \operatorname{Var}(z_0)$$
-The signal energy decays by a factor of $10^{30}$. In IEEE 754 float32, gradients and activations vanish completely into denormalized underflow, causing training to permanently stall on step 0.
+Under these assumptions, the signal energy decays by a factor of about $10^{30}$. The resulting $7.89 \times 10^{-31}$ factor is small but still a normal `float32` value; training behavior also depends on the network, loss, and skip connections.
 
 </details>
 

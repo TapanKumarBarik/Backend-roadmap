@@ -1,25 +1,25 @@
 # Capstone: Profiled, Distilled, and Quantized ONNX Service
 
 <!-- hero: hld -->
-> **Estimated Time:** ~25 min reading · 30–45 min hands-on · **Compute:** CPU-compatible (GPU optional for larger runs)
+> **Estimated Time:** 55–65 min reading · 60+ min hands-on · **Compute:** CPU-compatible (GPU optional for larger runs)
 
 > [!sixty]
-> 1. **Production optimization is a multiplicative stack.** Knowledge distillation ($8\times$–$10\times$ fewer FLOPs) $\times$ INT8 quantization ($4\times$ smaller memory) $\times$ ONNX Runtime graph fusion compounds into $>10\times$ end-to-end speedup.
-> 2. **Never run blocking C++/ONNX inference inside the AsyncIO event loop.** Offload `session.run()` via `await asyncio.to_thread(...)` so health checks and concurrent HTTP requests never stall.
-> 3. **Pre-warm the runtime before marking `/ready`.** Cold-start ONNX/TensorRT allocations and thread-pool initialization cause $100\text{ ms}+$ first-request spikes if not warmed during startup.
-> 4. **Verify numerical parity across every compression stage.** Run differential fuzzing between the FP32 teacher, distilled student, and quantized ONNX engine (`>98%` top-1 agreement, zero `NaN`s).
+> 1. **Measure each optimization stage.** Distillation changes the architecture, INT8 reduces weight bytes for supported operators, and ONNX Runtime may fuse graph operations. Their latency gains depend on hardware, shapes, and workload; benchmark the complete service.
+> 2. **Keep blocking inference off an `async def` event loop.** Use a synchronous FastAPI route or offload `session.run()` with `await asyncio.to_thread(...)`; control worker count under load.
+> 3. **Warm the runtime before marking `/ready`.** Measure first-request latency and initialize the inference session before accepting traffic.
+> 4. **Check accuracy at each stage.** Compare the teacher and student on held-out labels, then compare FP32 and INT8 ONNX outputs for finite values, agreement, and logit drift.
 > 5. **Benchmark P99 under real concurrent load, not single-threaded loops.** Only concurrent load testing exposes event-loop blocking, dynamic-batching timeouts, and memory fragmentation.
 
 > **Prerequisites:** [Track 06 Overview](../README.md), Modules 00 through 07 in this track, and production web systems engineering (AsyncIO, ASGI, FastAPI, HTTP connection pooling).  
 > **Estimated Reading Time:** 55-65 minutes  
-> **Target Audience:** Principal Systems Engineers, ML Infrastructure Directors, and Production Serving Architects delivering mission-critical deep learning services with sub-5ms P99 latency SLAs.
+> **Target Audience:** Engineers learning to profile and serve compressed neural networks.
 >
 > [!TIP]
-> **The Capstone Architecture Invariant:** High-performance model deployment is a multiplicative pipeline: architectural compaction (knowledge distillation) $\times$ numerical representation (INT8 quantization) $\times$ runtime graph compilation (ONNX Runtime fusion) $\times$ non-blocking asynchronous serving (FastAPI with pre-allocated zero-copy buffers). Each stage addresses a distinct physical bottleneck.
+> **The Capstone Architecture Invariant:** Measure architectural compaction, quantization, runtime optimization, and serving separately, then measure the complete HTTP path. This worked example does not use zero-copy IO Binding.
 
 ## Roadmap
 
-Individual optimizations only take you so far—meeting a sub-5ms P99 SLA at tens of thousands of QPS requires composing distillation, INT8 quantization, ONNX graph fusion, and non-blocking AsyncIO serving into one verified pipeline.
+This capstone combines distillation, INT8 quantization, ONNX graph optimization, and asynchronous serving into one measured pipeline. Set a latency target for your own hardware and traffic, then test whether the complete service meets it.
 
 After this lecture you will be able to:
 - Compose a multi-stage compression pipeline: Teacher $\to$ Distilled Student $\to$ INT8 Quantized $\to$ ONNX Runtime.
@@ -28,7 +28,7 @@ After this lecture you will be able to:
 - Audit end-to-end compression ratios, throughput, and empirical P50/P99 latency under concurrent load.
 
 > [!key]
-> True production readiness requires both multiplicative model compression (distillation + INT8 + ONNX fusion) and non-blocking AsyncIO serving with startup warmup and differential parity gates.
+> A local demonstration can establish basic correctness. Production readiness also requires representative data, networked load tests, capacity limits, monitoring, and an application-specific latency target.
 
 <!-- play: nn-quant-amp-lab -->
 
@@ -46,14 +46,14 @@ Throughout this track, we have mastered individual optimization disciplines:
 - Serializing framework-agnostic execution graphs via **ONNX and TensorRT**.
 - Analyzing memory vs compute regimes via the **Hardware Roofline Model and M/M/c Queueing**.
 
-In real-world enterprise infrastructure, an engineer is never tasked with simply "running quantization" or "exporting an ONNX file." Instead, the engineering challenge is to take a massive, un-optimized, high-latency model trained by research scientists and engineer an **end-to-end optimization and serving pipeline** that transforms it into a production service capable of handling tens of thousands of requests per second under strict sub-5ms latency SLAs on cost-effective hardware.
+In a serving system, exporting or quantizing a model is one step. The engineering task is to measure model quality, memory use, and latency across a complete request path under the traffic that matters to the application.
 
 This capstone module synthesizes all preceding disciplines into a single unified production system:
 1. **Teacher Training:** A wide, multi-layer neural architecture that achieves peak accuracy but is too slow for real-time serving.
 2. **Knowledge Distillation:** Compressing the teacher into a compact student architecture using softened logit matching with $T^2$ gradient normalization.
-3. **INT8 Quantization:** Applying calibrated dynamic and static quantization to compress model parameters and activations by $4\times$.
-4. **ONNX Graph Compilation:** Exporting the quantized student to ONNX with dynamic axes and executing graph optimization passes (constant folding, redundant cast elimination, layer fusion).
-5. **High-Concurrency Serving:** Deploying the optimized ONNX engine inside an asynchronous FastAPI inference service with non-blocking thread-pool offloading, memory buffer reuse, and health/readiness telemetry.
+3. **INT8 Quantization:** Applying dynamic post-training quantization to supported ONNX weights. Serialized model size and runtime memory reduction depend on which operators are quantized.
+4. **ONNX Graph Optimization:** Exporting the FP32 student to ONNX with a dynamic batch axis, then quantizing supported operators and enabling ONNX Runtime graph optimizations.
+5. **Concurrent Serving:** Running the ONNX engine inside a FastAPI inference service with thread-pool offloading and a readiness endpoint.
 
 ---
 
@@ -78,7 +78,7 @@ sequenceDiagram
     Note over Exchange,Pod: Traffic rises from 10,000 to 65,000 QPS
     Exchange->>Pod: POST /v1/predict
     Pod->>Worker: Run raw PyTorch in the event loop
-    Note over Pod,Worker: GIL contention stalls request handling
+    Note over Pod,Worker: Synchronous work stalls event-loop request handling
     Worker->>Worker: Allocate tensors under burst traffic
 ```
 
@@ -123,8 +123,8 @@ sequenceDiagram
        return {"score": output.item()}
    ```
    Executing synchronous CPU/GPU operations directly within the async event loop froze the web server's event loop. Incoming network sockets could not be serviced, connection backlogs saturated, and clients timed out before connections were even accepted.
-2. **CPython GIL Contention and Memory Allocations:**  
-   Under 65,000 QPS, Python's memory allocator was overwhelmed creating and garbage-collecting millions of intermediate `torch.Tensor` wrappers per second. The CPython GIL locked out worker threads while managing memory reclamation.
+2. **Allocation Pressure (scenario assumption):**
+   Repeated tensor allocation and conversion can add CPU overhead under burst traffic. The exact allocation rate and impact would need profiling in a real service.
 3. **Un-fused PyTorch Execution Overhead:**  
    The un-compiled FP32 model dispatched 42 individual CUDA kernels per inference pass. The CPU host thread fell far behind the GPU, starving the GPU and stretching single-sample inference time from $3.2\text{ ms}$ to $14.8\text{ ms}$.
 
@@ -134,10 +134,10 @@ sequenceDiagram
 - Total Financial Loss: **\$3,190,000**.
 
 **Architectural Remediation:**
-- Replaced raw PyTorch with an **ONNX Runtime C++ engine** executing fused INT8 kernels with IO-Binding buffer pre-allocation.
-- Distilled the heavy research model into a 4-layer student, slashing parameter count by $82\%$.
+- Replaced raw PyTorch with an **ONNX Runtime engine**. IO Binding would be a separate optimization to implement and measure; the worked CPU example below uses ordinary `session.run()`.
+- Distilled the heavy research model into a smaller student architecture.
 - Moved inference execution out of the AsyncIO event loop into a dedicated **Thread-Pool Executor** (`asyncio.to_thread`), preventing event loop starvation.
-- Achieved **P99 latency of $2.8\text{ ms}$** under $80,000$ concurrent QPS, completely eliminating auction timeouts.
+- In this hypothetical scenario, the optimized service was assumed to achieve **P99 latency of $2.8\text{ ms}$** at the stated traffic. This figure is an illustration, not a result produced by the capstone benchmark.
 
 ---
 
@@ -148,7 +148,7 @@ sequenceDiagram
 
 ### 1. Cumulative Optimization Multiplier Formulation
 
-The end-to-end performance improvement achieved by the capstone pipeline is multiplicative across four distinct architectural axes:
+The capstone has four stages to measure independently:
 
 **Step 1: Distill the teacher and quantize the compact student**
 
@@ -171,33 +171,27 @@ flowchart TD
 Let $N_{\text{Teacher}}$ and $N_{\text{Student}}$ be the parameter counts of the teacher and student models, respectively.  
 Let $B_{\text{Teacher}} = 4 \text{ bytes}$ (FP32) and $B_{\text{Student}} = 1 \text{ byte}$ (INT8).
 
-The total compression factor is:
+For raw weights alone, assuming every student weight occupies one INT8 byte and ignoring scales, metadata, and unquantized operators, the idealized compression factor is:
 
 $$C_{\text{total}} = \frac{\text{Memory Footprint}_{\text{Teacher}}}{\text{Memory Footprint}_{\text{Quantized\_Student}}} = \frac{N_{\text{Teacher}} \times B_{\text{Teacher}}}{N_{\text{Student}} \times B_{\text{Student}}} = 4 \times \left( \frac{N_{\text{Teacher}}}{N_{\text{Student}}} \right)$$
 
-*Example in our Capstone:*
-- Teacher parameters: $N_{\text{Teacher}} = 1,184,256$ parameters ($\approx 4.74\text{ MB}$ in FP32).
-- Student parameters: $N_{\text{Student}} = 74,496$ parameters ($\approx 74.5\text{ KB}$ in INT8).
-- Architectural compression: $\frac{1,184,256}{74,496} \approx 15.9\times$.
-- Bitwidth compression: $4\times$.
-- Total Cumulative Footprint Reduction:
-  $$C_{\text{total}} = 4 \times 15.9 \approx \mathbf{63.6\times \ Smaller!}$$
+*Example from the model definitions below:*
+- Teacher parameters: $N_{\text{Teacher}} = 596,484$ ($2,385,936$ FP32 weight bytes, or about $2.39\text{ MB}$).
+- Student parameters: $N_{\text{Student}} = 33,540$ (about $33.54\text{ KB}$ at one byte per weight).
+- Architectural parameter ratio: $596,484 / 33,540 \approx 17.78\times$.
+- Idealized raw-weight ratio: $4 \times 17.78 \approx 71.14\times$.
+
+The actual ONNX file-size ratio and process memory must be measured; dynamic quantization does not turn every value in the model into an INT8 byte.
 
 ---
 
 #### B. Cumulative Latency Speedup ($S_{\text{total}}$)
 
-The overall latency speedup is the product of improvements across compute, memory bandwidth, and runtime dispatch:
+The end-to-end latency speedup is the measured ratio:
 
-$$S_{\text{total}} = \frac{T_{\text{Teacher, Eager, FP32}}}{T_{\text{Student, ORT, INT8}}} = S_{\text{architecture}} \times S_{\text{quantization}} \times S_{\text{runtime\_fusion}}$$
+$$S_{\text{total}} = \frac{T_{\text{Teacher, Eager, FP32}}}{T_{\text{Student, ORT, INT8}}}$$
 
-Where:
-1. **$S_{\text{architecture}} \approx \frac{\text{FLOPs}_{\text{Teacher}}}{\text{FLOPs}_{\text{Student}}}$:**  
-   Distillation reduces raw floating-point operations from hundreds of millions of operations to a lightweight forward pass.
-2. **$S_{\text{quantization}} \approx 2.0\text{ to } 3.5\times$:**  
-   Transitioning from FP32 to INT8 reduces DRAM memory traffic by $4\times$ (critical for memory-bandwidth-bound layers) and executes on specialized INT8 hardware vector instructions (VNNI / DP4A).
-3. **$S_{\text{runtime\_fusion}} \approx 1.5\text{ to } 2.5\times$:**  
-   ONNX Runtime constant-folds static bias additions, fuses layer normalizations and activations into unified memory sweeps, and executes directly in compiled C++ without Python GIL overhead.
+Parameter count, FLOPs, and weight bytes describe different costs. They cannot be multiplied into a reliable latency prediction: kernel coverage, quantization overhead, concurrency, input shape, and serialization can change the result. Measure FP32 teacher, FP32 student, FP32 ONNX, and INT8 ONNX under the same conditions to attribute gains.
 
 ---
 
@@ -211,24 +205,24 @@ AsyncIO Event Loop vs Worker Thread Pool:
 [ Client HTTP Socket ]
           | (Non-blocking I/O)
           v
-[ FastAPI Async Event Loop (Handles 10,000+ Concurrent TCP Connections) ]
+[ FastAPI Async Event Loop (Handles network I/O) ]
           |
           | asyncio.to_thread(ort_session.run, ...)  <-- Offload heavy compute!
           v
-[ Dedicated ThreadPoolExecutor (C++ ONNX Runtime Engine) ]
-    Worker Thread 1: [ Pre-allocated Buffer ] -> Execute Fused INT8 Engine -> Output
-    Worker Thread 2: [ Pre-allocated Buffer ] -> Execute Fused INT8 Engine -> Output
-    Worker Thread 3: [ Pre-allocated Buffer ] -> Execute Fused INT8 Engine -> Output
+[ Python default thread pool (ONNX Runtime session) ]
+    Worker Thread 1: [ Request array ] -> Run ONNX model -> Output
+    Worker Thread 2: [ Request array ] -> Run ONNX model -> Output
+    Worker Thread 3: [ Request array ] -> Run ONNX model -> Output
           |
           v (Non-blocking return)
-[ FastAPI Serializes JSON Response ] ---> [ Client Receives Sub-5ms Result ]
+[ FastAPI Serializes JSON Response ] ---> [ Client Receives Measured Result ]
 ```
 
-#### Why `asyncio.to_thread` is Mandatory:
+#### Why the example uses `asyncio.to_thread`:
 - Python's `async def` functions run cooperatively on a **single CPU thread** (the event loop thread).
 - While waiting for network sockets (`await request.json()`), the event loop yields control to service other clients.
 - However, invoking `ort_session.run()` is a **synchronous, blocking CPU/GPU computation**. If executed directly in the async function, it blocks the entire event loop thread for the duration of inference ($3\text{ ms}$). All other concurrent clients are completely starved.
-- Using `await asyncio.to_thread(session.run, ...)` offloads the blocking ONNX C++ execution to a separate worker thread from Python's internal thread pool. The event loop remains 100% responsive, achieving high concurrency and sub-5ms latency.
+- Using `await asyncio.to_thread(session.run, ...)` offloads the blocking call to a worker thread so the event loop can serve other requests. It does not guarantee a latency target; thread-pool limits and ONNX Runtime's own threading still need load testing. A synchronous FastAPI route is another valid option because FastAPI runs it in a thread pool.
 
 ---
 
@@ -240,10 +234,10 @@ AsyncIO Event Loop vs Worker Thread Pool:
 ### Required Deliverables
 
 **Starter Code:** [Download starter script](/downloads/neural-networks/capstone-06-onnx-service-starter.py)
-1. **Distilled & Quantized Artifacts:** Trained `HeavyTeacherModel` and `LightweightStudentModel` checkpoints plus validated `fp32` and `int8` ONNX graphs (`onnx.checker.check_model`).
-2. **Baseline Comparison Table:** Held-out test accuracy, parameter count, disk size (KB), peak Python memory, and P50/P95/P99 latency across FP32 Teacher, FP32 Student, FP32 ONNX, and INT8 ONNX.
-3. **Parity & Safety Gate Report:** Zero `NaN`s, top-1 prediction agreement $\ge 98\%$, and cosine similarity $\ge 0.99$ between FP32 ONNX and INT8 ONNX outputs.
-4. **Async Serving & Load Test:** FastAPI `/healthz/ready` + `/v1/predict` using `asyncio.to_thread(...)` with startup warmup and concurrent HTTP benchmark results (direct P99 $< 5\text{ ms}$).
+1. **Distilled & Quantized Artifacts:** Trained `HeavyTeacherModel` and `LightweightStudentModel` checkpoints plus validated `fp32` and `int8` ONNX graphs (`onnx.checker.check_model`). Save the checkpoints and validate both exported graphs as part of your submission; the worked script currently trains in memory and checks only the FP32 export.
+2. **Baseline Comparison Table:** Held-out test accuracy, parameter count, serialized file size, process memory, and P50/P95/P99 latency across FP32 Teacher, FP32 Student, FP32 ONNX, and INT8 ONNX. Extend the worked script to benchmark the PyTorch teacher and student as well as the two ONNX models.
+3. **Parity & Safety Gate Report:** Zero `NaN`s, top-1 prediction agreement and cosine similarity between FP32 ONNX and INT8 ONNX outputs. The worked script uses illustrative gates of $\ge 98\%$ and $\ge 0.99$ on its synthetic data; choose task-specific gates before deployment.
+4. **Async Serving & Load Test:** FastAPI `/healthz/ready` + `/v1/predict` with startup warmup and concurrent HTTP benchmark results. State the test machine, batch size, concurrency, and latency target; evaluate the HTTP P99 against that target.
 
 ### Evaluation Rubric
 
@@ -262,15 +256,15 @@ AsyncIO Event Loop vs Worker Thread Pool:
 ## End-to-End Implementation
 
 > [!pitfall]
-> **Calling synchronous `ort_session.run()` directly inside an `async def` FastAPI endpoint blocks the entire AsyncIO event loop, serializing all concurrent requests and causing P99 latency cascades.** Always offload inference to a worker thread (`await asyncio.to_thread`) and execute synthetic warmup passes before Kubernetes readiness probes pass.
+> **Calling synchronous `ort_session.run()` directly inside an `async def` FastAPI endpoint blocks that event loop while inference runs.** This example offloads inference with `await asyncio.to_thread(...)` and warms the session before readiness. A regular `def` FastAPI route also runs in a thread pool.
 
 Below is the complete, self-contained capstone implementation. It executes the entire production lifecycle in a single script:
-1. Defines and trains a heavy **Teacher Transformer/MLP** model.
+1. Defines and trains a wider **Teacher MLP** model.
 2. Distills knowledge into a lightweight **Student Model** using temperature scaling and $T^2$ loss normalization.
-3. Applies **Post-Training Quantization (INT8)** to the student model.
-4. Exports the model to **ONNX with dynamic axes** and validates protobuf graph integrity.
+3. Exports the student model to **ONNX with a dynamic batch axis** and validates graph integrity.
+4. Applies **dynamic post-training INT8 quantization** to supported ONNX operators; it does not implement static calibration.
 5. Loads the model into **ONNX Runtime** and benchmarks throughput and numerical parity.
-6. Deploys an in-memory **Async FastAPI Test Client** simulating concurrent production traffic and measuring empirical P50 and P99 latency percentiles.
+6. Runs an in-process **Async FastAPI Test Client** with concurrent requests and measures local P50 and P99 latency. This omits network, proxy, and multi-process costs and is not a production load test.
 
 ```python
 """
@@ -302,7 +296,7 @@ import httpx
 class HeavyTeacherModel(nn.Module):
     """
     Wide, deep neural network representing a compute-intensive teacher model.
-    Contains ~1.18M parameters.
+    Contains 596,484 parameters with the default dimensions.
     """
 
     def __init__(self, in_features: int = 128, hidden_dim: int = 512, num_classes: int = 4) -> None:
@@ -326,7 +320,7 @@ class HeavyTeacherModel(nn.Module):
 class LightweightStudentModel(nn.Module):
     """
     Compact, thin neural network designed for sub-millisecond INT8 inference.
-    Contains ~74K parameters (16x parameter reduction!).
+    Contains 33,540 parameters with the default dimensions.
     """
 
     def __init__(self, in_features: int = 128, hidden_dim: int = 128, num_classes: int = 4) -> None:
@@ -395,12 +389,12 @@ class KnowledgeDistillationTrainer:
 
 
 # =====================================================================
-# Stage 3: ONNX Dynamic Export & Static INT8 Quantization
+# Stage 3: ONNX Dynamic Export & Dynamic INT8 Quantization
 # =====================================================================
 
 class ModelOptimizationPipeline:
     """
-    Executes ONNX export, dynamic axes registration, and INT8 static quantization.
+    Executes ONNX export, dynamic batch-axis registration, and dynamic INT8 quantization.
     """
 
     @staticmethod
@@ -653,9 +647,7 @@ async def run_capstone_pipeline() -> None:
         s_test_acc = (torch.argmax(student(X_test), dim=-1) == Y_test).float().mean().item()
     print(f"  Distilled Student Held-Out Val Accuracy:  {s_val_acc * 100:.1f}%")
     print(f"  Distilled Student Held-Out Test Accuracy: {s_test_acc * 100:.1f}% (Teacher Test: {t_test_acc * 100:.1f}%)")
-    assert s_test_acc >= 0.72 and s_test_acc >= t_test_acc - 0.06, (
-        f"Distilled student held-out test accuracy too low: {s_test_acc:.3f} (Teacher: {t_test_acc:.3f})"
-    )
+    # Select hyperparameters on validation data, then compare the final models on test data.
 
     # 4. Export to ONNX & Quantize
     fp32_onnx_path = "capstone_student_fp32.onnx"
@@ -676,6 +668,7 @@ async def run_capstone_pipeline() -> None:
     x_test_np = X_test.numpy().astype(np.float32)
     y_test_np = Y_test.numpy()
 
+    # tracemalloc tracks Python allocations during inference, not native ORT model memory.
     tracemalloc.start()
     fp32_logits = fp32_service._sync_predict(x_test_np)
     _, fp32_peak_mem = tracemalloc.get_traced_memory()
@@ -708,11 +701,13 @@ async def run_capstone_pipeline() -> None:
 
     print("\n  --- FP32 vs INT8 Comparison Summary ---")
     print(f"  Disk Size:        FP32={fp32_size_bytes / 1024:.2f} KB | INT8={int8_size_bytes / 1024:.2f} KB ({fp32_size_bytes / int8_size_bytes:.2f}x smaller)")
-    print(f"  Py Peak Mem:      FP32={fp32_peak_mem / 1024:.2f} KB | INT8={int8_peak_mem / 1024:.2f} KB")
+    print(f"  Python allocation peak during run (excludes native ORT memory): FP32={fp32_peak_mem / 1024:.2f} KB | INT8={int8_peak_mem / 1024:.2f} KB")
     print(f"  Held-Out Acc:     FP32={fp32_test_acc * 100:.2f}% | INT8={int8_test_acc * 100:.2f}%")
     print(f"  Numerical Parity: MaxAbsDiff={max_abs_diff:.5f} | MeanAbsDiff={mean_abs_diff:.5f} | CosineSim={cosine_sim:.6f} | Top1Agree={top1_agreement * 100:.2f}%")
     print(f"  Direct Async P50/P99: FP32=({fp32_p50:.3f}/{fp32_p99:.3f} ms, {fp32_rps:.1f} req/s) | INT8=({int8_p50:.3f}/{int8_p99:.3f} ms, {int8_rps:.1f} req/s)")
 
+    # These example gates are illustrative for this synthetic task. Set task-specific
+    # agreement and drift limits using validation data before a real deployment.
     assert top1_agreement >= 0.98, f"FP32 vs INT8 top-1 agreement {top1_agreement:.3f} < 0.98!"
     assert cosine_sim >= 0.99, f"FP32 vs INT8 cosine similarity {cosine_sim:.4f} < 0.99!"
 
@@ -726,7 +721,7 @@ async def run_capstone_pipeline() -> None:
     print(f"  Direct predict_async(): P50={int8_p50:.3f} ms | P95={int8_p95:.3f} ms | P99={int8_p99:.3f} ms | Throughput={int8_rps:.1f} req/s")
     print(f"  HTTP POST /v1/predict:  P50={http_p50:.3f} ms | P95={http_p95:.3f} ms | P99={http_p99:.3f} ms | Throughput={http_rps:.1f} req/s")
     print(f"  HTTP/JSON Overhead:     +{max(0.0, http_p50 - int8_p50):.3f} ms median serialization + ASGI routing")
-    assert int8_p99 < 25.0, f"Direct inference SLA violation! P99={int8_p99:.2f} ms >= 25.0 ms"
+    # Set and verify an HTTP P99 target for your own hardware and deployment.
 
     # Cleanup artifacts
     for p in [fp32_onnx_path, int8_onnx_path]:
@@ -734,7 +729,7 @@ async def run_capstone_pipeline() -> None:
             os.remove(p)
 
     print("\n" + "=" * 75)
-    print("CAPSTONE PIPELINE FULLY VALIDATED AND READY FOR PRODUCTION!")
+    print("CAPSTONE LOCAL DEMONSTRATION COMPLETE; RUN PRODUCTION LOAD TESTS SEPARATELY")
     print("=" * 75)
 
 
@@ -896,8 +891,8 @@ if __name__ == "__main__":
 - [ ] **Multi-Stage Compression Audit:** Track and document parameter reduction ($N_{\text{teacher}} / N_{\text{student}}$), storage reduction (bytes), and throughput speedup across every pipeline phase.
 - [ ] **Non-Blocking Async Serving:** Ensure the web framework never executes synchronous forward passes inside the main AsyncIO event loop; use `asyncio.to_thread`.
 - [ ] **Readiness Probe Pre-Warming:** Execute synthetic warmup inference cycles on service startup before accepting ingress network traffic.
-- [ ] **Differential Parity Assertion:** Validate that the distilled, quantized ONNX engine maintains top-1 prediction agreement $> 98\%$ against the original teacher model across adversarial test distributions.
-- [ ] **Empirical SLA Verification:** Benchmark P99 latency under concurrent multi-client load testing, confirming compliance with contractual latency thresholds ($< 5\text{ ms}$).
+- [ ] **Differential Parity Assertion:** Compare teacher/student accuracy on held-out labels; compare FP32 and INT8 ONNX outputs on normal and edge-case inputs against task-specific tolerance gates.
+- [ ] **Empirical SLA Verification:** Benchmark HTTP P99 latency with realistic network and deployment conditions against your documented service target.
 
 ---
 
@@ -910,7 +905,7 @@ if __name__ == "__main__":
 > ### 2. AsyncIO Serving & Reliability
 > - **Non-Blocking Inference:** `await asyncio.to_thread(session.run, ...)` keeps the ASGI event loop responsive.
 > - **Cold-Start Mitigation:** Run dummy warmup batches during FastAPI `lifespan` startup before `/ready` returns `200 OK`.
-> - **Parity Gate:** Assert $>98\%$ top-1 agreement and zero `NaN`s between teacher and quantized ONNX engine.
+> - **Parity Gate:** Check finite outputs and task-specific agreement between FP32 and INT8 ONNX, then compare both to labeled test accuracy.
 >
 > ### 3. Capstone Launch Checklist
 > - [ ] Log parameter, disk-size, and latency multipliers across every pipeline stage
@@ -956,7 +951,7 @@ print(f"End-to-End Speedup:   {total_speedup:5.1f}x (SLA <= 5.0 ms: {student_int
 
 > [!interview]
 > **What is differential parity fuzzing, and why is it essential after combining distillation, INT8 quantization, and ONNX export?**  
-> Each transformation introduces numerical approximation. Differential fuzzing feeds thousands of normal and edge-case inputs (zeros, extreme magnitudes, boundary shapes) through both the original FP32 teacher and the final quantized ONNX engine, asserting top-1 agreement ($>98\%$), bounded logit drift, and zero `NaN`s before production rollout.
+> Distillation changes model behavior, and quantization can introduce additional numerical differences. Test the teacher and student against held-out labels, then compare FP32 and INT8 ONNX outputs on normal and edge-case inputs. Set agreement and drift tolerances for the task using validation data.
 
 ---
 
@@ -1002,10 +997,16 @@ False: single-threaded loops miss queueing delays ($\rho$), AsyncIO event-loop c
 
 ## Summary
 
-- **Multiplicative Pipeline:** Combining distillation, INT8 quantization, and ONNX Runtime fusion compounds architectural, numerical, and compiler speedups into $>10\times$ latency reduction.
-- **Non-Blocking Serving:** Always offload `session.run()` with `await asyncio.to_thread(...)` and tune `intra_op_num_threads` to avoid CPU oversubscription.
-- **Warmup & Parity Gates:** Pre-warm runtimes before `/ready` passes and run differential fuzzing against the teacher to catch `NaN`s or outlier clipping.
+- **Measured Pipeline:** Distillation, INT8 quantization, and ONNX Runtime graph optimization can reduce model cost; the size and latency gains depend on the model, operators, hardware, and request path.
+- **Serving:** This async route offloads `session.run()` with `await asyncio.to_thread(...)`. A synchronous FastAPI route is another option; tune worker count and ONNX Runtime threads under load.
+- **Warmup & Parity Gates:** Warm the runtime before `/ready` passes. Check teacher and student accuracy on labels, then compare FP32 and INT8 ONNX outputs for numerical drift and non-finite values.
 - **Concurrency-First Verification:** Validate P99 latency under realistic concurrent load, not just isolated single-request microbenchmarks.
+
+## References
+
+- [ONNX Runtime: quantize ONNX models](https://onnxruntime.ai/docs/performance/model-optimizations/quantization.html) — dynamic versus static quantization, preprocessing, and accuracy debugging.
+- [ONNX Runtime: graph optimizations](https://onnxruntime.ai/docs/performance/graph-optimizations.html) — supported graph rewrites and execution-provider limits.
+- [FastAPI: concurrency and `async`/`await`](https://fastapi.tiangolo.com/async/) — synchronous path operations run in a thread pool.
 
 ---
 

@@ -4,7 +4,7 @@
 > **Estimated Time:** ~25 min reading · 30–45 min hands-on · **Compute:** CPU-compatible (GPU optional for larger runs)
 
 > [!sixty]
-> 1. **INT8 cuts weight/activation memory $4\times$ vs. FP32 and $2\times$ vs. FP16.** It unlocks $2\times$–$4\times$ faster INT8 Tensor Core and AVX-512 VNNI/AMX instructions while slashing DRAM energy.
+> 1. **INT8 uses one byte per quantized value versus four for FP32 or two for FP16.** Actual model size, activation memory, and speed depend on operator coverage, scale metadata, hardware, and workload.
 > 2. **Affine quantization maps $[\alpha, \beta]$ to $[-128, 127]$ via scale $S$ and zero-point $Z$.** Symmetric quantization sets $Z = 0$; asymmetric uses $Z \neq 0$ to fit skewed activations like ReLU.
 > 3. **Symmetric weights ($Z_W = 0$) are the hardware standard.** Setting $Z_W = 0$ eliminates costly runtime cross-term correction in INT8 GEMMs ($W \cdot X$).
 > 4. **Min-Max calibration is fragile to outliers.** A single extreme activation stretches $S$, crushing normal values to zero; Percentile or KL-divergence (Entropy) calibration prevents collapse.
@@ -19,7 +19,7 @@
 
 ## Roadmap
 
-Compressing 4.29 billion FP32 values into just 256 INT8 levels delivers $2\times$–$4\times$ hardware speedups—unless a single outlier activation stretches your quantization scale and wipes out model accuracy.
+Mapping FP32 values into 256 INT8 levels can save storage and enable faster integer kernels on supported hardware. Accuracy and latency must be measured: outliers can stretch the quantization scale, and conversion overhead can erase a speed gain.
 
 After this lecture you will be able to:
 - Derive affine symmetric and asymmetric quantization ($S$, $Z$) and integer-only GEMM accumulation.
@@ -32,7 +32,7 @@ After this lecture you will be able to:
 
 ## Why this matters
 
-While 16-bit floating point formats (FP16/BF16) halve memory consumption compared to FP32, **8-bit Integer (INT8) quantization** reduces memory footprint by an additional $2\times$ (a total $4\times$ reduction over FP32) and unlocks specialized hardware integer vector instructions. Modern server GPUs (NVIDIA Hopper/Blackwell INT8 Tensor Cores) and enterprise CPUs (Intel Xeon with AVX-512 VNNI / AMX) execute INT8 arithmetic at $2\times$ to $4\times$ the throughput of FP16 matrix engines while cutting memory bus energy consumption by up to $80\%$.
+At the value level, FP16/BF16 uses two bytes and INT8 uses one, compared with four for FP32. Quantized model files and process memory also include unquantized values, scales, zero points, and runtime buffers. Supported GPUs and CPUs can accelerate INT8 arithmetic, but a model's end-to-end speed and energy use depend on operator coverage, input shapes, and the execution provider.
 
 However, compressing real numbers from a 32-bit floating-point space of $4.29 \times 10^9$ discrete values into a signed 8-bit integer space of merely **256 discrete levels** ($[-128, 127]$) introduces profound mathematical and numerical challenges:
 

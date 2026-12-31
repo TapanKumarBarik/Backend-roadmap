@@ -22,6 +22,7 @@ Start with [ARCHITECTURE.md](ARCHITECTURE.md): what the repository is made of, h
 | [CS_CORE.md](CS_CORE.md) | Writing CS Core chapters: the chapter standard and PDFs |
 | [ML_LESSON_STANDARD.md](ML_LESSON_STANDARD.md) | The Machine Learning lesson format, evidence rules and readability checklist |
 | [ML_UPGRADE_TRACKER.md](ML_UPGRADE_TRACKER.md) | Machine Learning curriculum progress and remaining editorial work |
+| [NN_REVIEW_TRACKER.md](NN_REVIEW_TRACKER.md) | Neural Networks coverage checks, corrected findings, and remaining validation |
 | [SDE_PROGRAM.md](SDE_PROGRAM.md) | Writing a lecture of the SDE Program: its shape, the hero strip and "In 60 seconds", code examples, interactive pieces, study guides and PDFs, the checks |
 | [SYSTEM_DESIGN_UPGRADE.md](SYSTEM_DESIGN_UPGRADE.md) | Upgrading `content/system-design/` lessons: learnings, per-lesson checklist, `> [!cheatsheet]` notebook engine, interactive pieces, quizzes, and progress tracker |
 | [ADMIN_CONTENT.md](ADMIN_CONTENT.md) | What an admin can edit in the browser (paths, videos, SEO) and how it is saved |

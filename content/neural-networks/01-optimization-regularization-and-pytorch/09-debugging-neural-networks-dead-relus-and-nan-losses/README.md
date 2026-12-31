@@ -4,9 +4,9 @@
 > **Estimated Time:** ~25 min reading · 30–45 min hands-on · **Compute:** CPU-compatible (GPU optional for larger runs)
 
 > [!sixty]
-> 1. **Dead ReLUs lock neurons at zero permanently.** Once a large LR step pushes $w^T x + b \le 0$ for all data, both forward output and backward gradient equal $0$, making recovery impossible without LeakyReLU/GELU or lower LR.
+> 1. **Inactive ReLUs can stop learning.** If a unit's pre-activation stays nonpositive for every training input, its local gradient is zero. In a deeper network, changes to earlier layers can still reactivate it.
 > 2. **Naive `softmax` and `sqrt` are top `NaN` triggers.** Use fused `F.cross_entropy` (Log-Sum-Exp) instead of `-torch.log(softmax(x))`, and guard $\sqrt{u + \epsilon}$ so $\frac{d}{du}\sqrt{u}$ never divides by zero at $u = 0$.
-> 3. **Monitor the update-to-weight ratio $R_l = \|\Delta W_l\|_2 / \|W_l\|_2$.** Healthy training sits near $10^{-3}$; $> 10^{-2}$ signals destructive updates (dead ReLUs, divergence), while $< 10^{-5}$ signals frozen/vanishing layers.
+> 3. **Monitor the update-to-weight ratio $R_l = \|\Delta W_l\|_2 / (\|W_l\|_2 + \epsilon)$.** Compare it across steps and layers alongside loss and gradient norms; no single range guarantees healthy training.
 > 4. **Never leave `set_detect_anomaly(True)` enabled in production.** Anomaly detection captures C++ stack traces on every forward op, adding ~300% CPU overhead—enable it only for targeted local reproduction.
 > 5. **Extreme clipping masks real bugs.** Setting `max_norm=1e-4` hides broken initialization or learning rates rather than fixing them.
 
@@ -20,12 +20,12 @@ Unlike backend services that throw stack traces when something breaks, buggy neu
 
 After this lecture you will be able to:
 - Triage non-finite losses (`NaN`/`Inf`), flatlined losses, and oscillating losses systematically from first principles.
-- Prove why ReLU neurons die permanently when $w^T x + b \le 0$ across the dataset and prevent it with GELU/LeakyReLU and calibrated updates.
+- Explain when a ReLU unit receives zero local gradient and how to diagnose inactive units across the training data.
 - Replace numerically unstable `log(softmax)` and unguarded `sqrt` calls with Log-Sum-Exp and epsilon-safe formulations.
-- Instrument training with forward/backward hooks and the update-to-weight ratio $R_l \approx 10^{-3}$ without production `detect_anomaly` overhead.
+- Instrument training with forward/backward hooks and the update-to-weight ratio without leaving anomaly detection enabled in a performance run.
 
 > [!key]
-> Systematic neural network debugging pairs numerical hygiene (Log-Sum-Exp, $\epsilon$-guarded norms, FP16-safe LayerNorm $\epsilon$) with activation-sparsity and update-ratio ($R_l \approx 10^{-3}$) telemetry.
+> Systematic neural network debugging pairs numerical hygiene (Log-Sum-Exp, $\epsilon$-guarded norms, and appropriate normalization precision) with activation and update-ratio telemetry.
 
 ---
 
@@ -50,8 +50,8 @@ Trace a single ReLU neuron (`shape (1, 2) -> (1,)`) experiencing a destructive l
 1. **Setup (CPU-first & deterministic):** Run on `device = "cpu"` with `torch.manual_seed(0)` so any `NaN` or dead-neuron event reproduces identically on every run.
 2. **Healthy step vs. dead-ReLU step (`x = [1.0, 2.0]`):**
    - Suppose `w = [0.5, 0.5]`, `b = 0.0`. Pre-activation `z = 1.5 > 0`, ReLU output `a = 1.5`, gradient flows (`da/dz = 1.0`).
-   - If an oversized LR step pushes `w = [-2.0, -2.0]`, `b = -5.0`, then `z = -11.0 <= 0` for all positive inputs -> `a = 0.0` and `da/dz = 0.0` forever (**dead ReLU**).
-   - **Update-to-weight ratio check:** $\|\Delta W\|_2 / \|W\|_2 \approx 10^{-3}$ is healthy; $> 10^{-2}$ warns of dead ReLUs or imminent `NaN` divergence.
+   - If an oversized LR step pushes `w = [-2.0, -2.0]`, `b = -5.0`, then `z = -11.0` for this input. Check all training inputs before calling the unit inactive across the dataset.
+   - **Update-to-weight ratio check:** Record $\|\Delta W\|_2 / (\|W\|_2 + \epsilon)$ across steps and compare it with the loss and activation measurements.
 3. **Checkpoints & learning curves:** Save the last healthy checkpoint (`last_good.pt`) before an anomaly, and inspect the plotted loss curve: a sudden vertical spike to `NaN` points to LR/numerical overflow, while a flatline at $\ln K$ points to dead ReLUs or disconnected gradients.
 
 **Predict before you slide:** Predict how increasing initialization scale or depth triggers activation explosion vs. dead-zone saturation. Test your prediction in the interactive lab:
@@ -127,10 +127,10 @@ Because $\nabla_w \mathcal{L} = \mathbf{0}$ and $\nabla_b \mathcal{L} = 0$, stan
 
 $$w_{t+1} = w_t - \eta \cdot \mathbf{0} = w_t, \quad b_{t+1} = b_t - \eta \cdot 0 = b_t$$
 
-The neuron can **never recover**. It is permanently dead, outputting zero for all future inputs and contributing zero gradient to upstream layers.
+For a first-layer unit with fixed inputs and only gradient-based updates, this condition can persist because its own weights receive no loss gradient. In deeper layers, changing upstream activations or other mechanisms can move its inputs back into the positive region.
 
 > [!model]
-> Think of debugging a neural network like **triaging an airplane cockpit**: `NaN`/`Inf` is an engine fire (overflow/divide-by-zero in softmax, `sqrt`, or norm $\epsilon$), flatlined loss with $>50\%$ exact zeros is a stalled fuel line (dead ReLUs), and the update-to-weight ratio $R_l \approx 10^{-3}$ is your airspeed indicator keeping you between stall ($<10^{-5}$) and structural breakup ($>10^{-2}$).
+> Think of debugging a neural network like **triaging an airplane cockpit**: inspect the first non-finite tensor, then activation sparsity and parameter updates. Compare these signals with a successful run of the same model rather than treating one threshold as universal.
 
 ### 2. Numerical Instability in Softmax and Cross-Entropy
 
@@ -204,12 +204,9 @@ PyTorch provides a dynamic anomaly detection engine that intercepts operations d
 
 A powerful heuristic introduced by Andrej Karpathy is monitoring the ratio of the parameter update magnitude to the weight magnitude:
 
-$$\text{Ratio}_l = \frac{\|\eta \cdot \Delta w_l\|_2}{\|w_l\|_2}$$
+$$\text{Ratio}_l = \frac{\|w_{l,t+1} - w_{l,t}\|_2}{\|w_{l,t}\|_2 + \epsilon}$$
 
-Where $\Delta w_l$ is the step proposed by the optimizer (for SGD, $\Delta w_l = \nabla_{w_l} \mathcal{L}$; for AdamW, $\Delta w_l = \frac{m_t}{\sqrt{v_t} + \epsilon}$).
-- **Target Regime:** The ratio should hover around $\approx 10^{-3}$ ($0.001$).
-- **If $\text{Ratio}_l > 10^{-2}$:** Updates are excessively violent; weights are changing by more than 1% per step, risking loss divergence and dying ReLUs. Lower the learning rate.
-- **If $\text{Ratio}_l < 10^{-4}$:** The network is learning too slowly. Increase the learning rate or check for vanishing gradients.
+This uses the **actual parameter change**, including optimizer scaling and weight decay. Track it against a baseline run for the same architecture. A sudden jump can prompt inspection of the learning rate and loss; a sustained near-zero ratio can prompt a check for frozen parameters or disconnected gradients. Neither observation alone diagnoses failure.
 
 ---
 
@@ -625,7 +622,7 @@ When `set_detect_anomaly(True)` is invoked:
 
 ---
 
-### Question 4: In mixed-precision FP16 training, why does a standard LayerNorm $\epsilon = 10^{-12}$ cause catastrophic NaN explosions, while $\epsilon = 10^{-5}$ remains stable?
+### Question 4: In a custom pure-FP16 LayerNorm, how can a very small $\epsilon$ contribute to numerical failure?
 
 <details>
 <summary>Show Model Answer</summary>
@@ -646,7 +643,7 @@ In IEEE 754 half-precision float16:
   
   $$2^{-14} \times 2^{-10} = 2^{-24} \approx 5.96 \times 10^{-8}$$
 
-Any positive number smaller than $5.96 \times 10^{-8}$ rounds down to **exact zero ($0.0$)** in FP16 hardware registers.
+A value far below $5.96 \times 10^{-8}$ rounds to zero when converted to FP16; rounding and flush-to-zero behavior near the subnormal boundary depend on the operation and hardware.
 
 If an engineer sets $\epsilon = 10^{-12}$:
 - Since $10^{-12} \ll 5.96 \times 10^{-8}$, $\epsilon$ immediately underflows to $0.0$ when cast to FP16.
@@ -658,9 +655,9 @@ If an engineer sets $\epsilon = 10^{-12}$:
 - The division $\frac{x_i - \mu}{0.0}$ produces `+Inf` (or `NaN` if $x_i - \mu = 0$).
 - When downstream matrix multiplications multiply other tensors by `Inf`, the entire layer's activations turn into `NaN`.
 
-When $\epsilon = 10^{-5}$:
-- $10^{-5} > 6.10 \times 10^{-5}$ is near the normal range and easily representable as a distinct non-zero float16 number.
-- Even if $\sigma^2 = 0.0$, the denominator is $\sqrt{10^{-5}} \approx 3.16 \times 10^{-3} \gg 0$, guaranteeing that division by zero is physically impossible.
+When $\epsilon = 10^{-5}$ in an arithmetic path that preserves subnormals:
+- $10^{-5}$ is **below** $6.10 \times 10^{-5}$, so it is subnormal in FP16. Whether a kernel preserves it depends on its arithmetic path. PyTorch autocast normally computes LayerNorm in FP32; a custom pure-FP16 implementation must be checked separately.
+- If $\epsilon$ remains nonzero, then even at $\sigma^2 = 0.0$ the denominator $\sqrt{10^{-5}} \approx 3.16 \times 10^{-3}$ is nonzero. This does not guarantee the full computation is free of overflow or other invalid values.
 
 </details>
 
@@ -693,15 +690,7 @@ with torch.no_grad():
             ratio = step_norm / (w_norm + 1e-8)
 ```
 
-**Interpretation and Target Regimes:**
-1. **$R_l \approx 10^{-3}$ ($0.001$): The Goldilocks Zone.**
-   Weights change by approximately $0.1\%$ per optimization step. Over hundreds of steps, the network traverses the loss landscape smoothly without destabilizing established feature representations.
-2. **$R_l > 10^{-2}$ ($> 0.01$): Destructive Updates.**
-   Weights change by more than $1\%$ in a single step. The updates are too coarse, jumping over local minima, blowing up layer normalizations, and frequently pushing pre-activations into negative dying ReLU regimes.
-   *Remediation:* Lower the learning rate or apply tighter gradient clipping.
-3. **$R_l < 10^{-5}$ ($< 0.00001$): Stagnant Updates.**
-   The parameter updates are microscopic. The layer is essentially frozen, requiring tens of millions of steps to make meaningful progress.
-   *Remediation:* Increase learning rate, verify learning rate warmups, or inspect upstream layers for vanishing gradients.
+**Interpretation:** This code estimates an SGD update from the gradient. For AdamW or other optimizers, compare parameter snapshots before and after `optimizer.step()` to measure the actual change. Investigate sustained jumps or near-zero values against a baseline for the same model; avoid universal cutoffs.
 
 </details>
 
@@ -755,12 +744,12 @@ print(f"z={z:.1f} -> ReLU dL/dw={relu_grad * x:.3f} (DEAD), LeakyReLU dL/dw={lea
 ### Quick Interview Checks
 
 > [!interview]
-> **Why can a ReLU neuron die permanently during training, and how do you diagnose and fix it?**  
-> If a large gradient update pushes $w^T x + b \le 0$ for every sample in the dataset, ReLU outputs $0$ and its local derivative is $0$, making $\nabla_w \mathcal{L} = 0$ and $\nabla_b \mathcal{L} = 0$ forever. Diagnose it by logging the fraction of exact-zero activations per layer ($>50\%$ indicates collapse); fix it by lowering the learning rate, adding warmup, using Kaiming init, or switching to LeakyReLU/GELU.
+> **When can a ReLU unit stop receiving local gradients, and how do you diagnose it?**
+> If $w^T x + b \le 0$ for every training sample, its local ReLU derivative is zero on that batch. Log per-unit activation rates across the dataset and inspect the update history. For deeper units, changing upstream layers can reactivate them; possible interventions include a smaller learning rate or a nonzero negative-slope activation.
 
 > [!interview]
 > **What is the update-to-weight ratio $R_l$, and what values indicate healthy vs. pathological training?**  
-> $R_l = \|\Delta W_l\|_2 / (\|W_l\|_2 + \epsilon)$ measures the relative step size per parameter matrix. Healthy training sits around $10^{-3}$ (~0.1% change per step); $R_l > 10^{-2}$ indicates destructive updates likely to cause dead ReLUs or `NaN`s, while $R_l < 10^{-5}$ indicates stagnant or vanishing layers.
+> $R_l = \|W_{l,t+1} - W_{l,t}\|_2 / (\|W_{l,t}\|_2 + \epsilon)$ measures the relative parameter change per step. Compare it with the same model's prior steps and with loss, gradient, and validation trends; there is no universal healthy range.
 
 > [!interview]
 > **Why do `torch.sqrt(sum(diff**2))` and `-torch.log(torch.softmax(logits))` produce `NaN`s in backward passes?**  
@@ -773,15 +762,15 @@ print(f"z={z:.1f} -> ReLU dL/dw={relu_grad * x:.3f} (DEAD), LeakyReLU dL/dw={lea
 Test your understanding with these 6 quick questions, or take the full [16-question Debugging Neural Networks Quiz](/practice/quiz/nn01-09-debugging-dead-relus-nan/).
 
 <details>
-<summary><strong>1. Under what condition does a ReLU neuron become permanently dead?</strong></summary>
+<summary><strong>1. Under what condition does a ReLU unit receive zero local gradient on the training data?</strong></summary>
 
-When $w^T x + b \le 0$ for all inputs $x$ in the training distribution, causing both the forward output and backward derivative to be $0$ forever.
+When $w^T x + b \le 0$ for every training input, its output and local derivative are zero on those inputs. Whether it can reactivate later depends on changes to upstream inputs or parameters.
 </details>
 
 <details>
 <summary><strong>2. What is the "Goldilocks Zone" for the per-layer update-to-weight ratio $R_l$?</strong></summary>
 
-Approximately $10^{-3}$ (0.1% weight change per step). Values $> 10^{-2}$ are destructive; values $< 10^{-5}$ indicate stagnation.
+There is no universal target. Record a baseline for the architecture and optimizer, then investigate sustained changes alongside loss, gradient norms, and validation quality.
 </details>
 
 <details>
@@ -810,15 +799,15 @@ False: extreme clipping masks the underlying initialization or learning-rate bug
 
 ## References
 
-- [PyTorch Automatic Differentiation (	orch.autograd)](https://pytorch.org/docs/stable/autograd.html)
+- [PyTorch Automatic Differentiation (torch.autograd)](https://pytorch.org/docs/stable/autograd.html)
 - [He et al. (2015), *Delving Deep into Rectifiers*](https://arxiv.org/abs/1502.01852)
 - [Loshchilov & Hutter (2019), *Decoupled Weight Decay Regularization (AdamW)*](https://arxiv.org/abs/1711.05101)
 
 ## Summary
 
-- **Dying ReLU Mechanics:** Large negative updates trap ReLU units at zero gradient permanently; monitor per-layer zero-activation ratios and use LeakyReLU/GELU or lower LR.
-- **Numerical Hygiene:** Always use fused `F.cross_entropy`, $\epsilon$-guarded `sqrt(u + eps)`, and FP16-safe normalization $\epsilon \ge 10^{-5}$.
-- **Update-Ratio Telemetry:** Keep $R_l = \|\Delta W_l\|_2 / \|W_l\|_2$ near $10^{-3}$ to catch exploding ($>10^{-2}$) or frozen ($<10^{-5}$) layers early.
+- **Dying ReLU Mechanics:** Check which units stay inactive across the training data; inspect updates, initialization, and upstream activations.
+- **Numerical Hygiene:** Use stable loss functions such as `F.cross_entropy`, guard valid square-root inputs when needed, and compute sensitive normalization statistics at suitable precision.
+- **Update-Ratio Telemetry:** Compare $R_l = \|\Delta W_l\|_2 / (\|W_l\|_2 + \epsilon)$ across layers and steps; interpret it with loss and gradient trends.
 - **Production Diagnostics:** Reserve `set_detect_anomaly(True)` for local reproduction and validate architectures with a fast 1-batch overfit check before cluster runs.
 
 ---

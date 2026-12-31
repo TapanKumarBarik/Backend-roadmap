@@ -52,7 +52,7 @@ x_fp16: (8, 4) ──[ Tensor Core GEMM (W_fp16: 4, 4) ]──▶ y_fp16: (8, 4)
 W_fp32: (4, 4) ◀──[ AdamW step if finite ]── g_fp32: (4, 4) ◀──[ unscale (÷ S) ]── g_fp16: (4, 4)
 ```
 
-1. **Precision & range check:** A small gradient $g = 10^{-5}$ is below FP16's minimum normal ($6.10 \times 10^{-5}$) and flushes to $0.0$, whereas in BF16 (8-bit exponent) it stays $10^{-5}$.
+1. **Precision & range check:** A gradient $g = 10^{-5}$ is below FP16's minimum normal ($6.10 \times 10^{-5}$) but above its minimum subnormal. It can be represented with reduced precision on paths that support subnormals; paths that flush subnormals may turn it into zero. BF16's wider exponent range keeps it normal.
 2. **Dynamic scaling:** Multiplying loss by $S = 65{,}536$ lifts $g$ to $0.655$ in FP16; after `backward()`, `scaler.unscale_(opt)` divides by $S$ back to $10^{-5}$ in FP32.
 3. **Overflow recovery:** If a spike hits $1.5 \times 65{,}536 = 98{,}304 > 65{,}504$, FP16 overflows to `+Inf`, so `scaler.step(opt)` skips the update and halves $S \leftarrow 32{,}768$.
 
@@ -821,9 +821,9 @@ $$\mu = \frac{1}{D} \sum_{i=1}^{D} x_i, \qquad \sigma^2 = \frac{1}{D} \sum_{i=1}
 
 1. **Catastrophic Cancellation & Underflow:**
    When activations have large mean offsets relative to their standard deviation (e.g., $x_i \approx 50.0$, variance $\sigma^2 \approx 0.001$), the difference $(x_i - \mu)$ is small. In FP16, squaring $(x_i - \mu)$ requires representing numbers around $(10^{-3})^2 = 10^{-6}$.
-   The smallest normalized positive number in FP16 is $6.10 \times 10^{-5}$. Therefore, $(x_i - \mu)^2$ drops directly into the subnormal range or flushes to $0.0$ via FTZ (Flush-To-Zero).
+   The smallest normal positive FP16 number is $6.10 \times 10^{-5}$. A value near $10^{-6}$ is subnormal, not automatically zero; a path that flushes subnormals can lose it. Rounding the original values near $50$ can also erase small differences before squaring.
 2. **Division by Zero:**
-   With all $(x_i - \mu)^2$ flushed to zero, $\sigma^2 = 0.0$. If $\epsilon \le 10^{-5}$ (PyTorch default is $10^{-5}$), $\sigma^2 + \epsilon$ approaches or equals zero. Computing $\frac{1}{\sqrt{\epsilon}}$ or dividing by zero generates `+Inf`. In the subsequent affine step, $\text{Inf} \cdot \gamma$ yields `NaN`.
+   If rounding or flush-to-zero destroys the variance estimate, normalization becomes inaccurate. PyTorch's default $\epsilon = 10^{-5}$ is positive and representable in FP16, so a zero variance alone does not imply division by zero. Non-finite outputs require a separate overflow, invalid operation, or an epsilon that itself rounds to zero.
 3. **Remediation:**
    PyTorch's `autocast` automatically overrides LayerNorm to run in FP32. If written custom, the normalization layer must explicitly cast input tensors to FP32 prior to computing moments, perform the normalization in FP32, and cast the normalized tensor back to FP16/BF16:
    ```python

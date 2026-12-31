@@ -3,7 +3,7 @@
 Welcome to the **Deep Learning & Neural Networks Practice Arena**. Developing intuition for deep learning requires moving beyond high-level framework wrappers to derive gradient updates by hand and diagnose failing neural network training runs under time constraints.
 
 > [!TIP]
-> **The First-Principles Rule:** If you cannot write a scalar autograd engine or perform a manual backpropagation step on paper with pencil, you will struggle to debug silent numerical collapse, vanishing gradients, or shape broadcasting bugs in large distributed architectures.
+> **First-principles practice:** Deriving one small backpropagation step by hand helps you trace gradients and spot shape errors before debugging a larger training run.
 
 ---
 
@@ -110,8 +110,8 @@ scores = torch.bmm(Q, K.transpose(1, 2))  # (16, 8, 64) x (16, 64, 12) = (16, 8,
 
 ### 3. Proper Gradient Zeroing
 ```python
-# Always zero gradients before backward pass, otherwise gradients ACCUMULATE across batches
-optimizer.zero_grad(set_to_none=True)  # set_to_none=True is faster than zeroing memory
+# Clear gradients at the start of each optimizer step unless intentionally accumulating microbatches.
+optimizer.zero_grad(set_to_none=True)
 loss.backward()
 optimizer.step()
 ```
@@ -127,18 +127,18 @@ When a neural network training loop misbehaves, run through this 5-step triage p
    - If training loss does not plunge to near $0.0$, the bug is in the forward pass, loss formulation, or backward step—not your hyperparameters.
 2. **NaN Loss Detection:**
    - Enable PyTorch anomaly detection: `torch.autograd.set_detect_anomaly(True)`.
-   - Inspect operations that divide or take logarithms. Add an epsilon: `torch.sqrt(x + 1e-8)`.
+   - Identify the first non-finite tensor and inspect its operation and input domain. Use an epsilon only when the mathematical quantity is expected to be nonnegative or nonzero; it cannot repair an invalid negative square-root input.
 3. **Exploding Gradients:**
    - Print total gradient norm before the optimizer step:
      ```python
      norm = torch.nn.utils.clip_grad_norm_(model.parameters(), max_norm=1.0)
      ```
-   - If `norm > 1000`, learning rate is too high, initialization is scaled incorrectly, or skip connections are missing.
+   - Compare norms across steps and layers, then inspect the loss, activation scale, initialization, and update size. A large raw norm has no universal failure threshold, and the current learning rate does not directly set the current gradient.
 4. **Dead Neurons (Zero Gradient):**
-   - If ReLU neurons receive large negative bias shifts, their activations and derivatives become $0.0$ permanently.
+   - If a ReLU unit is negative for every training sample, its local gradient can remain zero. Check activation and gradient rates across a batch; a negative value for one sample does not mean the unit is permanently inactive.
    - Switch hidden layers to `LeakyReLU(negative_slope=0.01)` or `GELU()` and verify gradients resume flowing.
 5. **Loss Plateauing:**
-   - Verify input normalization: raw inputs with magnitudes in $[0, 255]$ or unnormalized tabular columns will stall gradient updates. Scale inputs to mean 0 and variance 1.
+   - Check feature scales and use normalization appropriate to the data and model. Unscaled features can make optimization harder, but do not always stall training.
 
 ---
 
@@ -311,13 +311,13 @@ Symmetric normalization prevents high-degree hub nodes from blowing up feature m
 
 ### Drill 10: Deployment Latency Percentiles, Throughput & Quantization Sizing
 1. A model has $80\text{M}$ parameters in FP32 ($4\text{ bytes/param}$). After $2\times$ distillation ($40\text{M}$ params) and INT8 quantization ($1\text{ byte/param}$), what is the new weight footprint and total compression ratio?
-2. An inference endpoint has mean latency $W = 4\text{ ms}$ per request and runs $c = 8$ concurrent worker threads. By Little's Law ($L = \lambda W$), what is the maximum sustainable throughput $\lambda$ before queueing begins, and why can P99 latency be $3\times$ higher than P50 even when mean CPU utilization is $50\%$?
+2. An inference endpoint has a mean service time of $4\text{ ms}$ per request and runs $c = 8$ independent workers. Assuming no other bottleneck, what is the ideal service-capacity upper bound? Why can P99 latency exceed P50 even when mean CPU utilization is $50\%$?
 
 <details>
 <summary>Show Solution</summary>
 
 1. Original FP32 size: $80\text{M} \times 4\text{ B} = 320\text{ MB}$. Distilled INT8 size: $40\text{M} \times 1\text{ B} = \mathbf{40\text{ MB}}$, an **$8\times$ compression ratio**.
-2. Max sustainable throughput: $\lambda = \frac{c}{W} = \frac{8}{0.004\text{ s}} = \mathbf{2,000\text{ req/s}}$.
+2. Ideal service-capacity upper bound: $\lambda = \frac{c}{W} = \frac{8}{0.004\text{ s}} = \mathbf{2,000\text{ req/s}}$ if all workers stay busy. Real sustainable throughput is lower once queueing, CPU contention, and request overhead are included; Little's Law alone does not establish capacity.
    P99 spikes far above P50 due to **Poisson burst arrivals** (micro-bursts queueing behind busy workers), **GC pauses**, **cold-start allocations**, or **event-loop blocking**.
 
 </details>

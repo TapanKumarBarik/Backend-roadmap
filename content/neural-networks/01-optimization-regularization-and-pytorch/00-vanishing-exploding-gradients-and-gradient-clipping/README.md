@@ -5,7 +5,7 @@
 
 > [!sixty]
 > 1. **Backpropagation is an exponential Jacobian product.** Chaining $L$ layer Jacobians multiplies their transition matrices; operator norms $\|J\|_2 < 1$ force every direction to vanish, whereas $\|J\|_2 > 1$ is only an upper bound—explosion occurs along expanding singular directions (directions with singular values $< 1$ still decay).
-> 2. **Sigmoid and Tanh saturate; ReLU preserves unit slope.** Sigmoid's maximum derivative is $0.25$ (causing $\le 0.25^L$ decay), whereas ReLU has derivative $1$ on positive pre-activations.
+> 2. **Sigmoid and Tanh saturate; ReLU preserves unit slope.** Sigmoid's maximum derivative is $0.25$; a chain of sigmoid derivatives alone is bounded by $0.25^L$. Weight matrices also affect the full gradient. ReLU has derivative $1$ on positive pre-activations.
 > 3. **Global L2 norm clipping preserves descent direction.** `clip_grad_norm_` scales the concatenated gradient vector uniformly by $\min(1, c / \|g\|_2)$, whereas element-wise `clip_grad_value_` rotates the gradient (by $\approx 45^\circ$ in 2D, and even further in higher dimensions—e.g., $\approx 54.65^\circ$ in 3D).
 > 4. **Clipping cannot fix vanishing gradients.** The contraction $\mathcal{T}_c(g) = g \cdot \min(1, c/\|g\|_2)$ equals the identity whenever $\|g\|_2 \le c$; vanishing requires structural fixes like residual skips, proper init, and normalization.
 > 5. **Clip after accumulation and AMP unscaling.** In DDP/gradient accumulation, clipping per microbatch loosens the bound to $K \cdot c$ and biases slices; always `scaler.unscale_` and clip the reduced global gradient once per optimizer step.
@@ -52,7 +52,7 @@ Imagine a correction signal starts at the output of a neural network with a valu
 | `3` | `0.1250` | `3.3750` |
 | `4` | `0.0625` | `5.0625` |
 
-After just 4 layers, the `× 0.5` signal has lost nearly 94% of its strength, while the `× 1.5` signal has grown more than 5× larger. Across 30 or 50 layers, `0.5^50` flushes to `0.0` in `float32`, and `1.5^50` explodes past `6.37 × 10^8`.
+After just 4 layers, the `× 0.5` signal has lost nearly 94% of its strength, while the `× 1.5` signal has grown more than 5× larger. At 50 layers, `0.5^50 ≈ 8.88 × 10^-16` is still representable in `float32`, but is tiny relative to the starting signal; `1.5^50 ≈ 6.38 × 10^8` is much larger.
 
 ### Step 3 — Visual & Formula
 
@@ -195,10 +195,10 @@ $$\|\delta_k\|_2 \ge \|\delta_L\|_2 \prod_{l=k}^{L-1} \sigma_{\min}\left( \opera
 This reveals the two catastrophic asymptotic regimes:
 1. **Vanishing Gradient Regime:** If $\gamma_\sigma \gamma_W < 1$, then as the depth $L - k$ grows large:
    $$\lim_{(L-k) \to \infty} (\gamma_\sigma \gamma_W)^{L-k} = 0 \implies \|\delta_k\|_2 \to 0$$
-   In 32-bit single-precision IEEE 754 floating-point arithmetic, numbers smaller than $\approx 1.18 \times 10^{-38}$ (denormalized limit $\approx 1.4 \times 10^{-45}$) flush directly to zero (`underflow`), permanently arresting backpropagation.
+   In IEEE 754 `float32`, about $1.18 \times 10^{-38}$ is the smallest positive normal value; subnormal values extend to about $1.4 \times 10^{-45}$. Values below the supported range round to zero, and some hardware paths flush subnormals earlier. A tiny gradient can also be ineffective long before it underflows.
 2. **Exploding Gradient Regime:** If $\sigma_{\min}(W) > 1$ and $\sigma'(z) \approx 1$, such that the effective transition singular value exceeds $1 + \epsilon$ (where $\epsilon > 0$):
    $$\lim_{(L-k) \to \infty} (1 + \epsilon)^{L-k} = \infty \implies \|\delta_k\|_2 \to \infty$$
-   In IEEE 754 float32, any number exceeding $3.4028 \times 10^{38}$ overflows to `+Inf` or `-Inf`. Subsequent operations produce `NaN` (Not a Number), permanently corrupting weights upon addition.
+   In IEEE 754 `float32`, finite values above about $3.4028 \times 10^{38}$ overflow to infinity. Later operations can yield `NaN`; check for non-finite gradients before applying an optimizer step.
 
 ```
 +----------------------------------------------------------------------------------------------------+
@@ -258,7 +258,7 @@ The maximum derivative is $\tanh'(0) = 1.0$. However, whenever $|z| > 2$, $\tanh
 #### C. Rectified Linear Unit (ReLU) & Leaky ReLU
 $$\operatorname{ReLU}(z) = \max(0, z), \quad \operatorname{ReLU}'(z) = \begin{cases} 1 & \text{if } z > 0 \\ 0 & \text{if } z < 0 \end{cases}$$
 $$\operatorname{LeakyReLU}(z) = \max(\alpha z, z), \quad \operatorname{LeakyReLU}'(z) = \begin{cases} 1 & \text{if } z > 0 \\ \alpha & \text{if } z < 0 \end{cases}$$
-For $\operatorname{ReLU}$, the derivative in the positive regime is identically $1.0$, completely eliminating decay caused by fractional activation derivatives. However, if $z \le 0$, the derivative is $0$, leading to the "Dying ReLU" failure mode where neurons become permanently deactivated.
+For $\operatorname{ReLU}$, the derivative in the positive regime is $1.0$, so it adds no fractional activation factor there. Weight matrices can still shrink gradients. On the negative side the local derivative is zero; a unit that stays inactive for all training inputs can stop receiving useful updates.
 
 ---
 
