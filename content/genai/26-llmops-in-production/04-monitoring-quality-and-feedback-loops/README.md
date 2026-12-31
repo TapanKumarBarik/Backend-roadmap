@@ -35,73 +35,187 @@ flowchart LR
     CLU --> REG["Promote Top Clusters to CI Regression Set"]
 ```
 
+### The Production-to-CI Feedback Flywheel
+
+Promoting raw production logs straight into Git leaks customer PII and bloats your test suite with duplicates. A disciplined flywheel scrubs, clusters, and labels failures before appending them to the immutable regression dataset:
+
+```mermaid
+flowchart TD
+    FAIL["Failing / Thumbs-Down Traces (trace_id, fp)"] --> SCRUB["1. Automated PII & Secret Scrubber"]
+    SCRUB --> CLUST["2. Cluster by (slice, error_type, semantic_signature)"]
+    CLUST --> REV["3. Weekly Human Triage (top 5 clusters)"]
+    REV -->|"Valid failure"| GOLD["4. Append Sanitized Case + Expected Rubric to Golden Set"]
+    GOLD --> CI["5. CI Release Gate Prevents Recurrence"]
+```
+
 ### Concrete numerical example: Why global averages hide slice drift
 
 Suppose your assistant serves `1,000` requests/hour evenly across `4` slices (`~250` requests each):
-- `billing`, `auth`, `search`: healthy at `~3%` negative feedback (`~22` bad responses across `750` requests)
-- `exports`: degrades to `23%` negative feedback (`~51` bad responses out of `222` requests)
+- `billing`, `auth`, `search`: healthy at `~2.3%` negative feedback (`~18` bad responses across `778` requests)
+- `exports`: degrades to `23.0%` negative feedback (`51` bad responses out of `222` requests)
 
-Across the whole app, negative feedback is $(22 + 51) / 1000 = 7.3\%$, which might stay below a naive `10%` global alert threshold. Breaking telemetry down by slice immediately surfaces `exports` at `23.0%` (`DRIFT_ALERT`) and `7.21%` schema errors.
+Across the whole app, negative feedback is $(18 + 51) / 1000 = 6.9\%$, which stays comfortably below a naive `10%` global alert threshold. Breaking telemetry down by slice immediately surfaces `exports` at `23.0%` (`DRIFT_ALERT`) and `7.21%` schema errors—while also applying a `min_samples >= 30` guard so a tiny `5`-request VIP slice doesn't page on-call on `1` bad response.
 
-### Signal taxonomy
+---
 
-| Signal Type | Examples | Volume | Latency to Signal |
-|---|---|---|---|
-| **Automated deterministic** | JSON schema failure, empty output, refusal regex, latency SLO | `100%` of requests | Real-time (`< 1s`) |
-| **Implicit user behavior** | Immediate regenerate/retry, heavy user edit before send, session abandon | High (`10–30%`) | Seconds to minutes |
-| **Explicit user feedback** | Thumbs up/down, 1-click reason tag ("hallucinated", "too slow") | Low (`1–3%`) | Minutes |
-| **Async sampled judge** | LLM-as-judge groundedness/relevance on `5%` stratified sample | Configurable (`1–10%`) | Minutes to hours |
+## Structured Comparison Matrix: Quality Signals & Alerting Thresholds
+
+| Signal Category | Concrete Metrics | Coverage & Latency | Best Alerting Threshold | Common Blind Spot |
+|---|---|---|---|---|
+| **Deterministic Contracts** | JSON schema errors, empty responses, refusal regex, `p95` latency | `100%` of requests, `< 1s` | `SchemaErr > 2.0%` (min `N=30`) | Cannot tell if valid JSON contains a fluent hallucination |
+| **Implicit User Behavior** | Immediate regenerate (`< 30s`), heavy user edit before accept, session abandon | `100%` of sessions, seconds–minutes | `Retry% > 12%` or `2x` baseline | Power users may regenerate to explore alternatives, not due to errors |
+| **Explicit User Feedback** | Thumbs up/down, 1-click reason tags ("hallucinated", "outdated") | `1–3%` of requests, minutes | `NegFB% > 10.0%` (min `N=30`) | Selection bias: frustrated users click thumbs-down far more than happy users |
+| **Async Sampled LLM-Judge** | Groundedness (faithfulness to RAG chunks), answer relevance | `1–10%` stratified sample + `100%` of NegFB | `Groundedness < 0.85` over 1h | Judge shares blind spots with generator if from same model family |
+| **Downstream Business KPI** | Support ticket deflection, SQL query execution success, code compile rate | `100%` of workflows, minutes–hours | `Deflection < baseline - 5%` | Lagging indicator; other product changes can confound attribution |
+
+---
+
+## Constructed Engineering Scenario (Hypothetical Failure)
+
+> [!NOTE]
+> **Hypothetical Incident: Silent Quality Collapse in the `exports` Slice**
+>
+> **Context:** A SaaS analytics assistant handles `24,000` requests/day (`1,000` req/hr) across four equal slices: `billing`, `auth`, `search`, and `exports`. The team monitors global HTTP `5xx` (`0.1%`), global `p95` latency (`1,100 ms`), and global thumbs-down rate (`alert > 10%`).
+>
+> **What went wrong:** A backend team changes the CSV export API's date parameter from `start_date` to `from_date` without updating the LLM tool schema. Every `exports` query now triggers a malformed tool call or a hallucinated workaround, pushing `exports` negative feedback to `23.0%` and schema errors to `7.21%`.
+>
+> **Why alerts stayed silent:** Because `billing`, `auth`, and `search` remain healthy (`0.4%–3.6%` negative feedback), the global negative feedback rate is only `6.9%`—below the `10%` global threshold. The outage goes undetected for `14` hours (`3,500` `exports` requests $\times 23\% = 805$ failed user workflows) until an enterprise customer emails their account manager.
+>
+> **Remediation:**
+> 1. Replace global-only quality alerts with per-slice alerts (`NegFB% > 10%` or `SchemaErr% > 2%` with `min_samples >= 30`).
+> 2. Log `trace_id` + `release_fingerprint` + `slice_name` on every OpenTelemetry GenAI span.
+> 3. Scrub PII (`EMAIL_RE`, `KEY_RE`) from the top `exports` failure clusters and promote them into the CI Tier 1 schema regression suite.
 
 ---
 
 ## Build it step by step
 
-This pure-Python standard-library script simulates `1,000` production trace events across four slices, detects slice-level drift in `exports`, and deduplicates failing traces into prioritized clusters ready for promotion to the CI regression set.
+This pure-Python standard-library monitoring pipeline implements:
+- `scrub_pii`: regex redaction of emails and API keys (`sk-...`) before any trace enters a shared eval backlog.
+- `analyze_slices`: per-slice aggregation of `NegFB%`, `Retry%`, and `SchemaErr%` with a `min_samples=30` (`LOW_N`) guard to prevent noisy alerts on tiny slices.
+- Failure clustering by `(slice_name, error_type, cluster_id)` returning sanitized top clusters for CI promotion.
+- Unit tests verifying PII redaction, `LOW_N` guarding, `exports` drift detection, and `billing` health.
 
 ```python
 import random
+import re
 from collections import defaultdict
+from dataclasses import dataclass
 
 
-def simulate_monitoring(n_events: int = 1000):
+EMAIL_RE = re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}")
+KEY_RE = re.compile(r"sk-[A-Za-z0-9]{12,}")
+
+
+def scrub_pii(text: str) -> str:
+    text = EMAIL_RE.sub("[REDACTED_EMAIL]", text)
+    text = KEY_RE.sub("[REDACTED_KEY]", text)
+    return text
+
+
+@dataclass(frozen=True)
+class TraceEvent:
+    trace_id: str
+    slice_name: str
+    release_fp: str
+    neg_fb: bool
+    retry: bool
+    schema_err: bool
+    prompt_text: str
+    cluster_id: str
+
+
+def analyze_slices(events: list[TraceEvent], min_samples: int = 30) -> tuple[dict, list[tuple[str, int, str]]]:
+    stats = defaultdict(lambda: {"n": 0, "neg_fb": 0, "retries": 0, "schema_err": 0})
+    backlog: dict[str, int] = defaultdict(int)
+    sample_prompt: dict[str, str] = {}
+
+    for ev in events:
+        st = stats[ev.slice_name]
+        st["n"] += 1
+        st["neg_fb"] += int(ev.neg_fb)
+        st["retries"] += int(ev.retry)
+        st["schema_err"] += int(ev.schema_err)
+        if ev.neg_fb or ev.schema_err:
+            sig = f"{ev.slice_name}:{'schema' if ev.schema_err else 'neg_fb'}:{ev.cluster_id}"
+            backlog[sig] += 1
+            if sig not in sample_prompt:
+                sample_prompt[sig] = scrub_pii(ev.prompt_text)
+
+    report = {}
+    for s, st in sorted(stats.items()):
+        n = st["n"]
+        neg_r = st["neg_fb"] / n
+        ret_r = st["retries"] / n
+        sch_r = st["schema_err"] / n
+        if n < min_samples:
+            alert = "LOW_N"
+        elif neg_r > 0.10 or sch_r > 0.02:
+            alert = "DRIFT_ALERT"
+        else:
+            alert = "OK"
+        report[s] = {"n": n, "neg_r": neg_r, "ret_r": ret_r, "sch_r": sch_r, "alert": alert}
+
+    top_clusters = [
+        (sig, cnt, sample_prompt[sig])
+        for sig, cnt in sorted(backlog.items(), key=lambda x: -x[1])[:3]
+    ]
+    return report, top_clusters
+
+
+def run_tests() -> None:
+    # 1. PII scrubber strips emails and API keys before eval promotion
+    raw = "Export failed for alice@acme.com using key sk-1234567890abcdef"
+    scrubbed = scrub_pii(raw)
+    assert "alice@acme.com" not in scrubbed and "sk-1234567890abcdef" not in scrubbed
+    assert "[REDACTED_EMAIL]" in scrubbed and "[REDACTED_KEY]" in scrubbed
+
+    # 2. Low sample guard prevents noisy alerts on tiny slices
+    tiny = [TraceEvent(f"t{i}", "vip", "fp1", True, False, False, "hi", "c0") for i in range(5)]
+    rep_tiny, _ = analyze_slices(tiny, min_samples=30)
+    assert rep_tiny["vip"]["alert"] == "LOW_N"
+
+    # 3. 1,000-event simulation with drift in 'exports'
     rng = random.Random(11)
     slices = ["billing", "auth", "search", "exports"]
-    stats = defaultdict(lambda: {"n": 0, "neg_fb": 0, "retries": 0, "schema_err": 0})
-    eval_backlog = defaultdict(int)
-
-    for i in range(n_events):
+    events: list[TraceEvent] = []
+    for i in range(1000):
         s = rng.choice(slices)
-        # Simulate drift in 'exports' slice
         p_fail = 0.18 if s == "exports" else 0.04
         neg = rng.random() < p_fail
         retry = rng.random() < (p_fail * 0.8)
         schema_err = rng.random() < (0.05 if s == "exports" else 0.005)
+        events.append(
+            TraceEvent(
+                trace_id=f"tr_{i:04d}",
+                slice_name=s,
+                release_fp="caa9df2d038d",
+                neg_fb=neg,
+                retry=retry,
+                schema_err=schema_err,
+                prompt_text=f"Run {s} for user{i}@example.com with sk-abcdef1234567890",
+                cluster_id=f"cluster-{i % 4}",
+            )
+        )
 
-        st = stats[s]
-        st["n"] += 1
-        st["neg_fb"] += int(neg)
-        st["retries"] += int(retry)
-        st["schema_err"] += int(schema_err)
-
-        if neg or schema_err:
-            sig = f"{s}:{'schema' if schema_err else 'neg_fb'}:cluster-{i % 4}"
-            eval_backlog[sig] += 1
+    report, top_clusters = analyze_slices(events, min_samples=30)
+    assert report["exports"]["alert"] == "DRIFT_ALERT"
+    assert report["billing"]["alert"] == "OK"
+    assert all("@" not in p and "sk-" not in p for _, _, p in top_clusters)
 
     print(f"{'Slice':<10} {'N':>5} {'NegFB%':>8} {'Retry%':>8} {'SchemaErr%':>11} {'Alert'}")
     for s in slices:
-        st = stats[s]
-        neg_r = st["neg_fb"] / st["n"]
-        ret_r = st["retries"] / st["n"]
-        sch_r = st["schema_err"] / st["n"]
-        alert = "DRIFT_ALERT" if neg_r > 0.10 or sch_r > 0.02 else "OK"
-        print(f"{s:<10} {st['n']:>5} {neg_r:>7.1%} {ret_r:>7.1%} {sch_r:>10.2%}  {alert}")
+        r = report[s]
+        print(f"{s:<10} {r['n']:>5} {r['neg_r']:>7.1%} {r['ret_r']:>7.1%} {r['sch_r']:>10.2%}  {r['alert']}")
 
-    print("\nTop 3 failure clusters promoted to regression set:")
-    for sig, count in sorted(eval_backlog.items(), key=lambda x: -x[1])[:3]:
-        print(f"  - {sig}: {count} occurrences")
+    print("\nTop 3 sanitized failure clusters for CI regression set:")
+    for sig, cnt, sample in top_clusters:
+        print(f"  - {sig}: {cnt} occurrences | sample={sample!r}")
+    print("All assertions passed!")
 
 
-simulate_monitoring()
+if __name__ == "__main__":
+    run_tests()
 ```
 
 **Observed output:**
@@ -113,13 +227,39 @@ auth         255    0.4%    2.0%      0.00%  OK
 search       246    2.8%    3.3%      0.00%  OK
 exports      222   23.0%   14.9%      7.21%  DRIFT_ALERT
 
-Top 3 failure clusters promoted to regression set:
-  - exports:neg_fb:cluster-1: 16 occurrences
-  - exports:neg_fb:cluster-3: 13 occurrences
-  - exports:neg_fb:cluster-0: 11 occurrences
+Top 3 sanitized failure clusters for CI regression set:
+  - exports:neg_fb:cluster-1: 16 occurrences | sample='Run exports for [REDACTED_EMAIL] with [REDACTED_KEY]'
+  - exports:neg_fb:cluster-3: 13 occurrences | sample='Run exports for [REDACTED_EMAIL] with [REDACTED_KEY]'
+  - exports:neg_fb:cluster-0: 11 occurrences | sample='Run exports for [REDACTED_EMAIL] with [REDACTED_KEY]'
+All assertions passed!
 ```
 
-By grouping failures by `(slice, failure_type, cluster)` before human review, engineers fix the root cause of `40` recurring failures at once instead of triaging `40` raw logs.
+By grouping failures by `(slice, failure_type, cluster)` and scrubbing PII before human review, engineers fix the root cause of `40` recurring failures at once instead of triaging `40` raw logs—without risking customer data leaks in Git.
+
+### Walkthrough of the Slice Monitor & PII-Safe Promotion Pipeline
+
+Every step in `analyze_slices` addresses a real-world observability failure mode:
+- **Regex PII & secret scrubbing (`scrub_pii`)**: Replaces email addresses (`[REDACTED_EMAIL]`) and API keys (`[REDACTED_KEY]`) *before* storing sample prompts in `eval_backlog`, ensuring no customer credentials ever enter a CI dataset PR.
+- **Slice-level aggregation**: Computes `NegFB%`, `Retry%`, and `SchemaErr%` independently for each `slice_name` (`billing`, `auth`, `search`, `exports`), preventing healthy slices from diluting a localized failure.
+- **`min_samples=30` (`LOW_N`) guard**: Returns `"LOW_N"` instead of `"DRIFT_ALERT"` when a slice has fewer than `30` events, eliminating false pages on low-volume features or overnight traffic dips.
+- **Deduplicated backlog clustering**: Groups failures by `(slice, error_type, cluster_id)` and ranks by frequency (`-x[1]`), so reviewers triage the highest-impact systemic bug first rather than reading duplicate logs.
+- **Unit-test coverage**: Assertions verify that PII/secrets are stripped, `vip` with `5` events returns `LOW_N`, `exports` triggers `DRIFT_ALERT`, `billing` stays `OK`, and zero raw `@` or `sk-` strings appear in promoted clusters.
+
+### Designing Low-Friction User Feedback Signals
+
+Explicit thumbs-up/down buttons suffer from severe selection bias (`1–3%` click rate). To get high-signal feedback without annoying users:
+1. **Capture implicit behavioral proxies automatically:** Log `regenerated_within_30s`, `edited_before_send`, `copied_code_block`, and `session_abandoned_after_turn` on the same `trace_id`. A user who copies a generated SQL query or accepts a code diff is giving a strong positive signal; a user who hits Regenerate twice is giving a strong negative signal.
+2. **Ask for 1-click structured reason tags on thumbs-down:** When a user *does* click thumbs-down, show 3–4 compact chips (`Incorrect fact`, `Wrong format`, `Too slow`, `Refused valid request`). Those tags automatically route failures into the right cluster (`hallucination` vs. `latency` vs. `over-refusal`) for weekly triage.
+3. **Stratify async LLM-as-judge sampling:** Instead of a flat `5%` random sample, evaluate `100%` of negative-feedback traces, `25%` of high-latency outliers, and `3%` of normal traffic—ensuring every judge dollar targets the highest-information traces.
+
+### Weekly Error-Analysis & Promotion Cadence
+
+A monitoring dashboard only improves quality if a human closes the loop every week:
+1. **Automated nightly clustering:** Group all negative-feedback, retry, and schema-error traces by `(slice_name, error_type, semantic_cluster)` and run the PII/secret scrubber.
+2. **30-minute weekly triage:** Each slice owner reviews the top `3–5` new failure clusters from the past 7 days, inspecting `5–10` scrubbed traces per cluster.
+3. **Root-cause tagging:** Classify each cluster as *retrieval miss* (chunk not found), *prompt ambiguity* (wrong instruction followed), *schema/tool bug*, or *model limitation*.
+4. **Promote to golden set:** For every confirmed bug, write a clear expected output or grading rubric and append the sanitized case to the versioned CI regression dataset.
+5. **Track regression-set growth:** Measure how many production incidents were caught by tests promoted from prior incidents—proving the flywheel is compounding reliability over time.
 
 ---
 
@@ -128,7 +268,8 @@ By grouping failures by `(slice, failure_type, cluster)` before human review, en
 - **Relying solely on thumbs-up/down:** Only `1–3%` of users click feedback buttons, and angry users over-index on thumbs-down. Always combine explicit feedback with implicit signals (immediate regenerate, copy rate, task completion).
 - **Promoting raw production logs into Git without PII redaction:** User prompts often contain emails, API keys, or health/payment data. Run automated PII scrubbing and human review before adding any trace to a shared eval dataset.
 - **Running an LLM-as-judge synchronously on 100% of production traffic:** This doubles latency and inference cost. Run LLM judges asynchronously on a `1–10%` stratified sample (plus `100%` of negative-feedback traces).
-- **Alerting on raw counts instead of rates per slice:** Traffic drops overnight can make raw error counts look normal during a severe outage, while daytime spikes trigger false alarms. Alert on error/feedback *rates* with a minimum sample window.
+- **Alerting on raw counts instead of rates per slice:** Traffic drops overnight can make raw error counts look normal during a severe outage, while daytime spikes trigger false alarms. Alert on error/feedback *rates* with a minimum sample window (`min_samples >= 30`).
+- **Sampling uniformly instead of stratifying by slice and outcome:** Uniform `5%` sampling misses rare high-risk slices (`0.5%` of traffic). Over-sample negative-feedback traces, high-latency outliers, and critical business slices.
 
 ---
 
@@ -146,6 +287,41 @@ By grouping failures by `(slice, failure_type, cluster)` before human review, en
    <summary>Model Answer</summary>
 
    Export the failing `trace_id` (input, retrieved context, tool outputs, and expected behavior), run a PII/secret scrubber to redact or synthesize sensitive entities, cluster similar failures so you don't bloat the suite with duplicates, have a domain reviewer write the expected assertion, and append the sanitized case to the versioned regression dataset.
+   </details>
+
+3. **How do you monitor RAG groundedness in production without ground-truth labels?**
+   <details>
+   <summary>Model Answer</summary>
+
+   Run an asynchronous LLM-as-judge (or NLI faithfulness classifier) on a stratified sample of traces, giving it *only* the retrieved chunks and the model's answer, and asking it to verify whether every claim in the answer is supported by the chunks. Track citation coverage (`%` of answers with valid doc IDs) and unsupported-claim rate over time by slice.
+   </details>
+
+4. **Why is a `min_samples` guard necessary for slice-level quality alerts?**
+   <details>
+   <summary>Model Answer</summary>
+
+   Small slices (like a new feature or VIP tier receiving 5 requests/hour) have huge variance: 1 user clicking thumbs-down produces a `20%` negative feedback rate. Requiring `N >= 30` (or using a Wilson score lower bound) prevents false-positive pages while still catching sustained drift.
+   </details>
+
+5. **What OpenTelemetry attributes should every production LLM span carry?**
+   <details>
+   <summary>Model Answer</summary>
+
+   Follow OpenTelemetry GenAI semantic conventions (`gen_ai.system`, `gen_ai.request.model`, `gen_ai.usage.input_tokens`, `gen_ai.usage.output_tokens`, `gen_ai.response.finish_reasons`) plus your custom `release_fingerprint`, `slice_name`, `tenant_id` (hashed if needed), and `cache_hit` boolean so every quality or cost anomaly can be sliced immediately.
+   </details>
+
+6. **How do you handle a case where LLM-as-judge scores stay flat at 0.90, yet user thumbs-down rate doubles?**
+   <details>
+   <summary>Model Answer</summary>
+
+   Trust user behavior over the automated judge: inspect the thumbs-down traces manually (error analysis). Common causes are latency/verbosity frustration, stale knowledge-base docs that look "grounded" to the judge, or a rubric blind spot—which you fix by updating the judge rubric and adding those traces to your golden set.
+   </details>
+
+7. **How do you prevent feedback-loop poisoning if a malicious user spams thumbs-down on valid answers?**
+   <details>
+   <summary>Model Answer</summary>
+
+   Deduplicate feedback per `(user_id, trace_id)`, weight explicit feedback alongside implicit signals and async judge scores, and require human review before any clustered failure is promoted into the CI golden regression set.
    </details>
 
 ---

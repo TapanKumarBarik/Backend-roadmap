@@ -16,55 +16,121 @@
 
 ## Why this matters
 
-Building a small service end-to-end with a coding assistant tests whether you can keep architectural control across multiple moving parts. When you combine Pydantic schemas, `asyncio.Semaphore`, retries, FastAPI routes, and SSE streaming, an unreviewed assistant will often mix sync and async calls or drop error handling. Following a tests-first, step-by-step workflow lets you ship fast without surrendering correctness.
+Building a small service end-to-end with a coding assistant tests whether you can keep architectural control across multiple moving parts. When you combine typed request/response schemas, `asyncio.Semaphore`, timeouts and retries, dependency-injected backends, and SSE streaming, an unreviewed assistant will often mix sync and async calls, omit concurrency bounds, or drop terminal stream markers.
+
+Following a **plan -> tests-first -> vertical slice -> audit** workflow lets you move fast with an assistant without surrendering reliability. Every lesson in Track 27—context bundles, AST/diff review, typed boundaries, `asyncio` guardrails, FastAPI `Depends`, SSE streaming, and contract testing—comes together in this capstone.
 
 In this lesson, you will cover:
-- Plan it and write the tests first
-- Build it with an assistant, reviewing each step
-- Report what the assistant got wrong
+- Plan it and write the tests first (architecture + contract spec)
+- Build it with an assistant, reviewing each step (vertical slices)
+- Report what the assistant got wrong (post-mortem & team checklist)
 
 ## How it works
+
+### Vertical-Slice Build Loop
+
+Rather than prompting *"build the whole summarization service,"* you drive the assistant through four small, test-gated slices:
 
 ```mermaid
 flowchart TD
     A["1. Plan: Schemas, Limits, Routes, SSE"] --> B["2. Write Failing Contract Tests"]
-    B --> C["3. Prompt Assistant: Step 1 (Models & Client)"]
-    C --> D["4. Review & Test Step 1"]
-    D --> E["5. Prompt Assistant: Step 2 (FastAPI + SSE)"]
-    E --> F["6. Review, Fix Assistant Bugs & Report"]
+    B --> C["3. Slice 1: Typed Schemas & Validation"]
+    C --> D["4. Slice 2: Async Client (Semaphore + wait_for + Retry)"]
+    D --> E["5. Slice 3: REST + SSE Endpoints & Cleanup"]
+    E --> F["6. Audit Assistant Diffs & Log Mistakes"]
 ```
 
-### Worked example: what the assistant got wrong on the capstone
+### Capstone Request & Streaming Architecture
 
-When asked to build `POST /v1/summarize` and `GET /v1/summarize/stream`, a typical first assistant draft makes three mistakes you catch during review:
-1. **Blocking sleep in retry:** It wrote `time.sleep(0.02)` instead of `await asyncio.sleep(0.02)` inside `async def summarize`, freezing the event loop during retries.
-2. **Unbounded concurrency:** It omitted `asyncio.Semaphore`, allowing unlimited concurrent calls to the backend.
-3. **Missing terminal SSE marker:** It forgot `data: [DONE]\n\n` at the end of `/v1/summarize/stream`, leaving clients unsure whether the stream completed or dropped.
+The finished service exposes two endpoints backed by a single `BackendClient` `Protocol` and bounded by `asyncio.Semaphore`:
 
-Catching and fixing these three issues in review—and logging them in a short "what the assistant got wrong" note—completes the engineering loop.
+```mermaid
+flowchart LR
+    Req1["POST /v1/summarize"] --> Val["Validate SummarizeRequest (10..1000 chars, tone)"]
+    Val -->|Invalid| E422["422 Unprocessable Entity"]
+    Val -->|Valid| Retry["Retry Loop: Semaphore + wait_for(timeout)"]
+    Retry -->|Timeout Exhausted| E504["504 Model timed out"]
+    Retry -->|Success| E200["200 SummarizeResponse (summary, attempts)"]
+    Req2["GET /v1/summarize/stream"] --> SSE["SSE Generator -> data: {...}\n\n -> data: [DONE]\n\n"]
+```
+
+### Structured Comparison: One-Shot Generation vs. Tests-First Vertical Slices
+
+| Dimension | One-Shot Assistant Prompt | Tests-First Vertical Slices (Capstone Method) |
+| :--- | :--- | :--- |
+| **Prompt size** | 1 huge prompt listing all routes, retries, and SSE rules | 3–4 focused prompts (~350–500 chars each) with pinned types & tests |
+| **Common failure mode** | `time.sleep` in `async def`, missing `Semaphore`, no `[DONE]` | Caught immediately at the slice's unit/contract test gate |
+| **Diff review effort** | Hard: 200+ lines of interacting code to untangle at once | Easy: 25–45 lines per slice with clear pass/fail signal |
+| **Ownership** | Low: assistant picks error codes and abstractions | High: you own the schemas, status codes (`422`/`502`/`504`), and limits |
+
+### Constructed Engineering Scenario: What the Assistant Got Wrong on the Capstone
+
+> [!NOTE]
+> **Constructed Engineering Scenario (Hypothetical):** Suppose you prompt an assistant to build `POST /v1/summarize` and `GET /v1/summarize/stream` in one pass without pre-written contract tests. The code compiles and passes a manual `curl` happy-path check, so it looks ready.
+>
+> **What went wrong:** A careful review and load test uncover three classic assistant mistakes:
+> 1. **Blocking sleep in retry:** It wrote `time.sleep(0.02)` instead of `await asyncio.sleep(0.02)` inside `async def post_summarize`, freezing the entire event loop for all concurrent users during every retry.
+> 2. **Unbounded concurrency:** It omitted `asyncio.Semaphore`, allowing 500 concurrent requests to hit the upstream backend at once and trigger `429` rate limits.
+> 3. **Missing terminal SSE marker:** It yielded `data: {"token": word}\n\n` but forgot `data: [DONE]\n\n` at the end of `/v1/summarize/stream`, leaving frontend clients unable to tell normal completion from a dropped TCP socket.
+>
+> **Root cause:** Asking for multiple cooperating components without pre-written contract tests for concurrency, timeout (`504`), and SSE terminal framing.
+>
+> **Fix:** Write the 5 contract assertions first (flaky retry, `422` validation, `504` timeout exhaustion, `max_in_flight <= Semaphore`, and `[DONE]` SSE framing), then build and review one slice at a time.
+
+### Worked example: the capstone contract checklist
+
+Before accepting the capstone implementation, verify all five invariants automatically:
+1. **Validation (`422`):** `text` shorter than 10 chars or invalid `tone` fails before touching the backend.
+2. **Bounded Retry (`200`):** `FlakyFakeBackend(fail_attempts=1)` fails attempt 1 with `TimeoutError`, sleeps asynchronously *outside* `Semaphore`, and succeeds on attempt 2 (`attempts == 2`).
+3. **Timeout Exhaustion (`504`):** `FlakyFakeBackend(hang=True)` times out on both attempts and returns `504 {"detail": "Model timed out"}`.
+4. **Concurrency Cap:** A burst of 6 concurrent requests never exceeds `Semaphore(2)` (`max_in_flight <= 2`).
+5. **SSE Framing:** `stream_summarize` yields valid `data: {...}\n\n` frames ending with `data: [DONE]\n\n`.
+
+### Assistant Mistake Audit Log (Sample Report)
+
+When you finish a capstone build with an assistant, writing a 4-row audit log turns one-off bug fixes into permanent team guardrails:
+
+| Slice | What the Assistant Generated | How It Failed | Fix & Prevention Rule |
+| :--- | :--- | :--- | :--- |
+| **Schemas** | Used `dict[str, Any]` for `SummarizeRequest` | Accepted `text="hi"` and unknown `tone="sarcastic"` | Enforced `10..1000` length & `Literal["concise", "bullet"]` |
+| **Retry loop** | `time.sleep(0.02)` inside `async def` | Froze the entire event loop during backoff | Replaced with `await asyncio.sleep(0.02)` outside `Semaphore` |
+| **Concurrency** | Unbounded `backend.summarize(...)` calls | Burst test had `max_in_flight == 6` | Added `asyncio.Semaphore(2)` around `wait_for` only |
+| **SSE stream** | Omitted `data: [DONE]\n\n` terminal frame | Client could not distinguish completion from drop | Added `else: yield "data: [DONE]\n\n"` and `CancelledError` cleanup |
 
 ## Build it step by step
 
-Save this complete capstone service and test runner as `demo_07.py` and run it (requires `fastapi` and `httpx`).
+Save this complete capstone service and contract test runner as `demo_07.py` and run it with Python 3.10+ (stdlib only).
 
 ```python
-"""Lesson 07 capstone demo: small AI service with async semaphore, retry, SSE, and tests."""
+"""Lesson 07 capstone demo: stdlib AI service with Semaphore, retry, SSE, and contract tests."""
 import asyncio
-import json
 from collections.abc import AsyncIterator
-from typing import Annotated, Literal, Protocol
-from fastapi import Depends, FastAPI, HTTPException
-from fastapi.responses import StreamingResponse
-import httpx
-from pydantic import BaseModel, Field
+from dataclasses import dataclass
+import json
+from typing import Any, Literal, Protocol
 
 
-class SummarizeRequest(BaseModel):
-    text: str = Field(min_length=10, max_length=1000)
-    tone: Literal["concise", "bullet"] = "concise"
+Tone = Literal["concise", "bullet"]
 
 
-class SummarizeResponse(BaseModel):
+@dataclass(frozen=True)
+class SummarizeRequest:
+    text: str
+    tone: Tone = "concise"
+
+    @classmethod
+    def parse(cls, payload: dict[str, Any]) -> "SummarizeRequest":
+        text = payload.get("text")
+        tone = payload.get("tone", "concise")
+        if not isinstance(text, str) or not (10 <= len(text.strip()) <= 1000):
+            raise ValueError("text must be 10..1000 chars")
+        if tone not in ("concise", "bullet"):
+            raise ValueError("tone must be 'concise' or 'bullet'")
+        return cls(text=text.strip(), tone=tone)
+
+
+@dataclass(frozen=True)
+class SummarizeResponse:
     summary: str
     attempts: int
 
@@ -74,88 +140,135 @@ class BackendClient(Protocol):
 
 
 class FlakyFakeBackend:
-    def __init__(self, fail_first: bool = True) -> None:
-        self.fail_first = fail_first
+    def __init__(self, fail_attempts: int = 1, hang: bool = False) -> None:
+        self.fail_attempts = fail_attempts
+        self.hang = hang
+        self.in_flight = 0
+        self.max_in_flight = 0
 
     async def summarize(self, prompt: str, attempt: int) -> str:
-        await asyncio.sleep(0.01)
-        if self.fail_first and attempt == 1:
-            raise TimeoutError("transient timeout")
-        return f"[{attempt}] Summary of: {prompt[:28]}..."
-
-
-def get_backend() -> BackendClient:
-    return FlakyFakeBackend(fail_first=True)
-
-
-app = FastAPI(title="Capstone AI Service")
-SEM = asyncio.Semaphore(4)
-
-
-@app.post("/v1/summarize", response_model=SummarizeResponse)
-async def summarize(
-    req: SummarizeRequest,
-    backend: Annotated[BackendClient, Depends(get_backend)],
-) -> SummarizeResponse:
-    prompt = f"tone={req.tone}: {req.text}"
-    for attempt in range(1, 3):
+        self.in_flight += 1
+        self.max_in_flight = max(self.max_in_flight, self.in_flight)
         try:
-            async with SEM:
-                text = await asyncio.wait_for(backend.summarize(prompt, attempt), timeout=0.2)
-            return SummarizeResponse(summary=text, attempts=attempt)
-        except TimeoutError:
-            if attempt == 2:
-                raise HTTPException(status_code=504, detail="Model timed out")
-            await asyncio.sleep(0.02)
-    raise HTTPException(status_code=504, detail="Model timed out")
-
-
-@app.get("/v1/summarize/stream")
-async def summarize_stream(text: str) -> StreamingResponse:
-    async def events() -> AsyncIterator[str]:
-        for word in text.split()[:4]:
-            yield f"data: {json.dumps({'token': word})}\n\n"
             await asyncio.sleep(0.01)
-        yield "data: [DONE]\n\n"
+            if self.hang:
+                await asyncio.sleep(0.5)
+            if attempt <= self.fail_attempts:
+                raise TimeoutError("transient timeout")
+            return f"[{attempt}] Summary of: {prompt[:28]}..."
+        finally:
+            self.in_flight -= 1
 
-    return StreamingResponse(events(), media_type="text/event-stream")
+
+class CapstoneService:
+    def __init__(self, max_concurrency: int = 2, timeout_s: float = 0.1) -> None:
+        self.sem = asyncio.Semaphore(max_concurrency)
+        self.timeout_s = timeout_s
+
+    async def post_summarize(
+        self, payload: dict[str, Any], backend: BackendClient
+    ) -> tuple[int, dict[str, Any]]:
+        try:
+            req = SummarizeRequest.parse(payload)
+        except ValueError as exc:
+            return 422, {"detail": str(exc)}
+
+        prompt = f"tone={req.tone}: {req.text}"
+        for attempt in range(1, 3):
+            try:
+                async with self.sem:
+                    text = await asyncio.wait_for(
+                        backend.summarize(prompt, attempt), timeout=self.timeout_s
+                    )
+                res = SummarizeResponse(summary=text, attempts=attempt)
+                return 200, {"summary": res.summary, "attempts": res.attempts}
+            except TimeoutError:
+                if attempt == 2:
+                    return 504, {"detail": "Model timed out"}
+                # Backoff outside Semaphore so other requests aren't starved
+                await asyncio.sleep(0.02)
+        return 504, {"detail": "Model timed out"}
+
+    async def stream_summarize(self, text: str, stop_after: int | None = None) -> AsyncIterator[str]:
+        sent = 0
+        try:
+            for word in text.split()[:4]:
+                if stop_after is not None and sent >= stop_after:
+                    break
+                yield f"data: {json.dumps({'token': word})}\n\n"
+                sent += 1
+                await asyncio.sleep(0.005)
+            else:
+                yield "data: [DONE]\n\n"
+        except asyncio.CancelledError:
+            raise
 
 
-async def main() -> None:
-    transport = httpx.ASGITransport(app=app)
-    async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
-        r_sum = await client.post(
-            "/v1/summarize",
-            json={"text": "Async FastAPI services use Semaphore and timeouts."},
+async def run_capstone_tests() -> None:
+    svc = CapstoneService(max_concurrency=2, timeout_s=0.1)
+
+    # 1. Flaky backend fails attempt 1, succeeds on attempt 2
+    flaky = FlakyFakeBackend(fail_attempts=1)
+    code1, body1 = await svc.post_summarize(
+        {"text": "Async FastAPI services use Semaphore and timeouts."}, flaky
+    )
+    assert code1 == 200 and body1["attempts"] == 2
+
+    # 2. Invalid request -> 422
+    code_bad, body_bad = await svc.post_summarize({"text": "too short"}, flaky)
+    assert code_bad == 422
+
+    # 3. Exhausted timeouts -> 504
+    hung = FlakyFakeBackend(hang=True)
+    code_504, body_504 = await svc.post_summarize(
+        {"text": "This request will time out on both attempts."}, hung
+    )
+    assert code_504 == 504 and body_504 == {"detail": "Model timed out"}
+
+    # 4. Burst concurrency stays <= Semaphore(2)
+    burst_backend = FlakyFakeBackend(fail_attempts=0)
+    burst = await asyncio.gather(
+        *(
+            svc.post_summarize({"text": f"Burst request number {i} for cap test."}, burst_backend)
+            for i in range(6)
         )
-        print("POST /v1/summarize:", r_sum.status_code, r_sum.json())
+    )
+    assert all(code == 200 for code, _ in burst)
+    assert burst_backend.max_in_flight <= 2
 
-        streamed: list[str] = []
-        async with client.stream(
-            "GET", "/v1/summarize/stream", params={"text": "Plan tests first always"}
-        ) as resp:
-            async for line in resp.aiter_lines():
-                if line:
-                    streamed.append(line)
-        print("GET /v1/summarize/stream:", streamed)
+    # 5. SSE stream ends with [DONE]
+    streamed = [frame async for frame in svc.stream_summarize("Plan tests first always")]
+    assert len(streamed) == 5 and streamed[-1] == "data: [DONE]\n\n"
+
+    print("POST /v1/summarize (retry):", code1, body1)
+    print("POST /v1/summarize (422):", code_bad, body_bad)
+    print("POST /v1/summarize (504):", code_504, body_504)
+    print("Burst max_in_flight:", burst_backend.max_in_flight, "(cap=2)")
+    print("GET /v1/summarize/stream:", [line.strip() for line in streamed])
+    print("All Lesson 07 assertions passed.")
 
 
 if __name__ == "__main__":
-    asyncio.run(main())
+    asyncio.run(run_capstone_tests())
 ```
 
 Observed output:
 
 ```text
-POST /v1/summarize: 200 {'summary': '[2] Summary of: tone=concise: Async FastAPI ...', 'attempts': 2}
+POST /v1/summarize (retry): 200 {'summary': '[2] Summary of: tone=concise: Async FastAPI ...', 'attempts': 2}
+POST /v1/summarize (422): 422 {'detail': 'text must be 10..1000 chars'}
+POST /v1/summarize (504): 504 {'detail': 'Model timed out'}
+Burst max_in_flight: 2 (cap=2)
 GET /v1/summarize/stream: ['data: {"token": "Plan"}', 'data: {"token": "tests"}', 'data: {"token": "first"}', 'data: {"token": "always"}', 'data: [DONE]']
+All Lesson 07 assertions passed.
 ```
 
 ## Common mistakes and debugging
 
 - **Prompting the whole capstone in one message:** Break it into schemas, async client, REST endpoint, and SSE endpoint, testing each piece before moving on.
 - **Forgetting `504` vs `502` distinction:** Map upstream timeouts to `504 Gateway Timeout` and invalid responses/upstream `503`s to `502 Bad Gateway`.
-- **Skipping the "what the assistant got wrong" post-mortem:** If you don't note recurring mistakes (like `time.sleep` in `async def`), you'll miss them in the next PR.
+- **Skipping the "what the assistant got wrong" post-mortem:** If you don't note recurring mistakes (like `time.sleep` in `async def` or missing `Semaphore`), you'll miss them in the next PR.
+- **Testing only with in-memory transports and never checking real Uvicorn + proxy headers:** In-memory tests verify contracts fast, but always run one manual smoke check over Uvicorn to confirm SSE chunks flush without buffering.
 
 ## Interview practice
 
@@ -165,6 +278,12 @@ GET /v1/summarize/stream: ['data: {"token": "Plan"}', 'data: {"token": "tests"}'
    - **Answer:** `FlakyFakeBackend` raises `TimeoutError` on `attempt == 1`; the retry loop catches `TimeoutError`, sleeps asynchronously outside the `Semaphore`, and succeeds on `attempt == 2`.
 3. **Question:** What are the most common bugs to report when reviewing an assistant-built FastAPI AI service?
    - **Answer:** Blocking calls (`time.sleep`, `requests`) inside `async def`, missing concurrency/timeout bounds, unmasked secrets, and missing SSE `\n\n` or `[DONE]` framing.
+4. **Question:** How do you prove in a unit test that your `asyncio.Semaphore` actually caps concurrency?
+   - **Answer:** Instrument the `FakeModelClient` with `in_flight` and `max_in_flight` counters around `await asyncio.sleep(...)`, fire a burst with `asyncio.gather`, and assert `fake.max_in_flight <= semaphore_limit`.
+5. **Question:** Why should `Semaphore` be initialized inside FastAPI `lifespan` (or per event loop) rather than at module import time in Python 3.10+?
+   - **Answer:** Creating loop-bound primitives at module import time can bind to the wrong loop or fail across multiple test event loops in `pytest-asyncio`; creating them inside `lifespan` or injecting them via `Depends` keeps each test and worker isolated.
+6. **Question:** What belongs in a "what the assistant got wrong" section of a capstone PR?
+   - **Answer:** Each bug caught during review (e.g., `time.sleep` in `async def`, missing `extra="forbid"`, omitted `[DONE]` frame), how it was caught (spec test vs diff audit), and the constraint added to future prompts or CI linters.
 
 > [!cheatsheet]
 > - **Step 1 (Plan):** Schemas + `Protocol` + error mapping (`422` / `502` / `504`).

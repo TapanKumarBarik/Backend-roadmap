@@ -38,6 +38,18 @@ flowchart LR
     RTR -->|"Complex"| LG["Frontier Model (with Prefix Cache)"]
 ```
 
+### Prompt Layout for Prefix KV Caching
+
+Provider prompt caches match from token `0` up to the first differing token. Putting any dynamic value (`current_timestamp`, `user_id`, or `retrieved_docs`) at the top of the prompt destroys the prefix cache hit rate:
+
+```mermaid
+flowchart LR
+    P1["1. Static System Prompt (cached)"] --> P2["2. Tool Definitions (cached)"]
+    P2 --> P3["3. Few-Shot Examples (cached)"]
+    P3 --> D1["4. Dynamic RAG Chunks (uncached)"]
+    D1 --> D2["5. User Query + Timestamp (uncached)"]
+```
+
 ### Concrete numerical example: Per-request cost & cache break-even
 
 Suppose:
@@ -50,80 +62,221 @@ Suppose:
 
 ---
 
+## Structured Comparison Matrix: Cost-Control Levers
+
+| Lever | Typical Savings | Latency Impact | Primary Risk | Required Guardrail |
+|---|---|---|---|---|
+| **Exact Response Cache** | `100%` on hits (often `20–40%` of FAQ traffic) | `-95%` (`< 10 ms` Redis lookup) | Serving stale or wrong-tenant data | Include `release_fingerprint` + `tenant_id` (for private RAG) in key |
+| **Semantic Cache** | `15–35%` on paraphrased queries | `-85%` on hits; `+15 ms` on misses | False positives ("enable" vs. "disable") | High cosine threshold (`>= 0.95`) + exclude action/mutation intents |
+| **Prefix / KV Prompt Cache** | `50–90%` on repeated system/tool tokens | Faster Time-To-First-Token (TTFT) | Prefix invalidation by dynamic headers | Put static instructions/tools first; dynamic context/timestamps last |
+| **Complexity Model Router** | `60–85%` on routed simple queries | `-50%` to `-70%` faster generation | Under-routing hard queries to weak model | Validate router accuracy on Tier 2 slices + fallback on low confidence |
+| **Tiered Spend Budgets** | Caps worst-case runaway spend | None until `90%` / `100%` tier | Abrupt `429` outages if only hard cap exists | `75%` warn -> `90%` soft downgrade to small model -> `100%` hard cap |
+
+---
+
+## Constructed Engineering Scenario (Hypothetical Failure)
+
+> [!NOTE]
+> **Hypothetical Incident: The Uncapped Agent Loop & Broken Prefix Cache**
+>
+> **Context:** An internal engineering copilot serves `4,000` sessions/day on a frontier model (`$2.50 / 1M` input, `$10.00 / 1M` output) with a `$200/day` soft budget alert—sent via daily billing email—and no per-session step cap.
+>
+> **What went wrong:**
+> 1. An engineer adds `Current time: {iso_timestamp}` to line 1 of the `3,000`-token system prompt. That single change drops provider prefix cache hit rate from `88%` to `0%`, immediately doubling input token spend on every turn.
+> 2. At 01:00 UTC, a flaky internal search tool returns `503` without a circuit breaker. An agent loop retries `tool_call -> error -> retry` for `40` turns per session across `300` queued background jobs (`12,000` extra LLM calls averaging `6,000` input + `400` output tokens each).
+>
+> **Impact Math:**
+> - Loop cost: $12,000 \times (6,000 \times 2.50 + 400 \times 10.00) / 10^6 = 12,000 \times \$0.019 = \$228$ burned in `18` minutes.
+> - Combined with the `0%` prefix cache hit rate across normal daytime traffic, the daily bill spikes from `$95/day` to `$460/day` before the billing email arrives 24 hours later.
+>
+> **Remediation:**
+> 1. Move `{iso_timestamp}` to the final user message turn, restoring `88%` prefix cache hits.
+> 2. Enforce a hard `max_steps = 8` and `max_session_usd = $0.25` in the agent harness.
+> 3. Replace daily email alerts with real-time gateway `BudgetGuard` counters (`75%` warn, `90%` soft downgrade to small model, `100%` shed background jobs).
+
+---
+
 ## Build it step by step
 
-This pure-Python standard-library simulation runs `2,000` requests through an exact FAQ cache, a complexity router (`simple` vs `complex`), prefix caching (`500` system-prompt tokens), and a `90%` daily budget downgrade guard.
+This pure-Python standard-library cost-control simulator implements:
+- `call_cost`: exact token pricing with `50%` prefix cache discount on leading static tokens.
+- `make_cache_key`: normalized query hashing scoped by `release_fingerprint` and `tenant_id` (for private RAG).
+- `BudgetGuard`: 3-tier spend controller (`75%` warn, `90%` soft downgrade from `large` to `small`, `100%` hard cap).
+- `simulate_day` + unit tests verifying tenant/fingerprint cache isolation, budget tiers, `62.6%` savings on a normal day, and graceful degradation + load shedding under a tight `$2.50` cap.
 
 ```python
 import hashlib
 import random
+from dataclasses import dataclass
 
 
 MODELS = {
-    "small": {"in_per_1m": 0.15, "out_per_1m": 0.60},
-    "large": {"in_per_1m": 2.50, "out_per_1m": 10.00},
+    "small": {"in_per_1m": 0.15, "out_per_1m": 0.60, "cached_discount": 0.50},
+    "large": {"in_per_1m": 2.50, "out_per_1m": 10.00, "cached_discount": 0.50},
 }
 
 
 def call_cost(model: str, in_tok: int, out_tok: int, cached_in: int = 0) -> float:
     p = MODELS[model]
+    cached_in = min(cached_in, in_tok)
     uncached_in = in_tok - cached_in
-    return (uncached_in * p["in_per_1m"] + cached_in * p["in_per_1m"] * 0.5 + out_tok * p["out_per_1m"]) / 1_000_000
+    in_cost = (uncached_in + cached_in * (1.0 - p["cached_discount"])) * p["in_per_1m"]
+    out_cost = out_tok * p["out_per_1m"]
+    return (in_cost + out_cost) / 1_000_000
 
 
-def simulate_day(n_requests: int = 2000, daily_budget_usd: float = 12.0):
+def make_cache_key(release_fp: str, tenant_id: str, query: str, is_private_rag: bool) -> str:
+    scope = tenant_id if is_private_rag else "global"
+    norm = " ".join(query.lower().strip().split())
+    payload = f"{release_fp}:{scope}:{norm}"
+    return hashlib.sha256(payload.encode("utf-8")).hexdigest()[:16]
+
+
+@dataclass
+class BudgetGuard:
+    daily_limit_usd: float
+    spent_usd: float = 0.0
+
+    def decide(self, requested_model: str) -> tuple[str, str]:
+        ratio = self.spent_usd / self.daily_limit_usd if self.daily_limit_usd > 0 else 1.0
+        if ratio >= 1.0:
+            return "shed", "HARD_CAP_100%"
+        if ratio >= 0.90 and requested_model == "large":
+            return "small", "SOFT_DOWNGRADE_90%"
+        if ratio >= 0.75:
+            return requested_model, "WARN_75%"
+        return requested_model, "OK"
+
+
+def simulate_day(n_requests: int = 2000, daily_budget_usd: float = 12.0, release_fp: str = "caa9df2d038d") -> dict:
     rng = random.Random(42)
     exact_cache: dict[str, float] = {}
+    guard = BudgetGuard(daily_limit_usd=daily_budget_usd)
     baseline_cost = 0.0
-    controlled_cost = 0.0
     cache_hits = 0
     routed_small = 0
-    budget_downgrades = 0
+    downgrades = 0
+    shed_count = 0
 
     for i in range(n_requests):
-        # 35% of queries repeat top-100 FAQs
-        q_id = f"faq-{rng.randint(0, 99)}" if rng.random() < 0.35 else f"uniq-{i}"
+        q_text = f"FAQ {rng.randint(0, 99)}" if rng.random() < 0.35 else f"Unique query {i}"
+        tenant = f"tenant-{i % 10}"
         complexity = "simple" if rng.random() < 0.65 else "complex"
         in_tok, out_tok = (900, 180) if complexity == "simple" else (1800, 420)
 
         baseline_cost += call_cost("large", in_tok, out_tok)
 
-        key = hashlib.sha256(q_id.encode()).hexdigest()[:16]
+        key = make_cache_key(release_fp, tenant, q_text, is_private_rag=False)
         if key in exact_cache:
             cache_hits += 1
             continue
 
-        model = "small" if complexity == "simple" else "large"
-        if controlled_cost >= daily_budget_usd * 0.90 and model == "large":
-            model = "small"
-            budget_downgrades += 1
+        desired = "small" if complexity == "simple" else "large"
+        model, action = guard.decide(desired)
+        if action == "HARD_CAP_100%":
+            shed_count += 1
+            continue
+        if action == "SOFT_DOWNGRADE_90%":
+            downgrades += 1
         if model == "small":
             routed_small += 1
 
-        cost = call_cost(model, in_tok, out_tok, cached_in=500)  # 500-token system prompt cached
-        controlled_cost += cost
+        cost = call_cost(model, in_tok, out_tok, cached_in=500)
+        guard.spent_usd += cost
         exact_cache[key] = cost
 
-    savings = (1 - controlled_cost / baseline_cost) * 100
-    print(f"Requests: {n_requests} | Cache hits: {cache_hits} ({cache_hits/n_requests:.1%})")
-    print(f"Routed to small: {routed_small} | Budget downgrades: {budget_downgrades}")
-    print(f"Baseline cost (all large, uncached): ${baseline_cost:.2f}")
-    print(f"Controlled cost (cache+route+cap):   ${controlled_cost:.2f} (saved {savings:.1f}%)")
+    savings = (1.0 - guard.spent_usd / baseline_cost) * 100
+    return {
+        "n_requests": n_requests,
+        "cache_hits": cache_hits,
+        "routed_small": routed_small,
+        "downgrades": downgrades,
+        "shed_count": shed_count,
+        "baseline_cost": baseline_cost,
+        "controlled_cost": guard.spent_usd,
+        "savings_pct": savings,
+    }
 
 
-simulate_day()
+def run_tests() -> None:
+    # 1. Cache key isolates tenants for private RAG and isolates release fingerprints
+    k_t1 = make_cache_key("fp1", "acme", "Reset  key ", is_private_rag=True)
+    k_t2 = make_cache_key("fp1", "globex", "reset key", is_private_rag=True)
+    k_fp2 = make_cache_key("fp2", "acme", "reset key", is_private_rag=True)
+    assert k_t1 != k_t2
+    assert k_t1 != k_fp2
+
+    # Public FAQ normalizes whitespace and casing across tenants
+    k_pub1 = make_cache_key("fp1", "acme", "  How to  reset? ", is_private_rag=False)
+    k_pub2 = make_cache_key("fp1", "globex", "how to reset?", is_private_rag=False)
+    assert k_pub1 == k_pub2
+
+    # 2. Budget guard tiers
+    g = BudgetGuard(daily_limit_usd=10.0, spent_usd=9.2)
+    assert g.decide("large") == ("small", "SOFT_DOWNGRADE_90%")
+    g.spent_usd = 10.0
+    assert g.decide("small") == ("shed", "HARD_CAP_100%")
+
+    # 3. Normal day simulation ($12 budget)
+    res_norm = simulate_day(n_requests=2000, daily_budget_usd=12.0)
+    assert res_norm["controlled_cost"] < res_norm["baseline_cost"] * 0.5
+    assert res_norm["shed_count"] == 0
+
+    # 4. Tight budget simulation ($2.50 budget triggers soft downgrade + hard cap)
+    res_tight = simulate_day(n_requests=2500, daily_budget_usd=2.50)
+    assert res_tight["downgrades"] > 0
+    assert res_tight["shed_count"] > 0
+
+    print(
+        f"Normal day ($12 cap): hits={res_norm['cache_hits']}/{res_norm['n_requests']} "
+        f"({res_norm['cache_hits']/res_norm['n_requests']:.1%}), "
+        f"baseline=${res_norm['baseline_cost']:.2f}, controlled=${res_norm['controlled_cost']:.2f} "
+        f"(saved {res_norm['savings_pct']:.1f}%)"
+    )
+    print(
+        f"Tight cap ($2.50 cap): controlled=${res_tight['controlled_cost']:.2f}, "
+        f"downgrades={res_tight['downgrades']}, shed={res_tight['shed_count']}"
+    )
+    print("All assertions passed!")
+
+
+if __name__ == "__main__":
+    run_tests()
 ```
 
 **Observed output:**
 
 ```text
-Requests: 2000 | Cache hits: 577 (28.8%)
-Routed to small: 918 | Budget downgrades: 0
-Baseline cost (all large, uncached): $11.40
-Controlled cost (cache+route+cap):   $4.27 (saved 62.6%)
+Normal day ($12 cap): hits=577/2000 (28.8%), baseline=$11.40, controlled=$4.27 (saved 62.6%)
+Tight cap ($2.50 cap): controlled=$2.50, downgrades=275, shed=212
+All assertions passed!
 ```
 
-Combining a `28.8%` cache hit rate with routing `simple` queries to the small model cut the daily bill from `$11.40` to `$4.27`—a `62.6%` reduction—without even hitting the `$10.80` (`90%`) budget-downgrade threshold.
+Combining a `28.8%` cache hit rate with routing `simple` queries to the small model cut the daily bill from `$11.40` to `$4.27`—a `62.6%` reduction—while under a tight `$2.50` cap, `BudgetGuard` gracefully downgraded `275` large-model requests before shedding `212` requests at `$2.50`.
+
+### Walkthrough of the Cost-Control Gateway
+
+The simulation models three layered defenses working together in request order:
+- **Scoped `make_cache_key`**: Normalizes whitespace and casing (`" ".join(query.lower().strip().split())`) to maximize FAQ hit rates, while prepending `release_fp` (so new prompt/model releases never serve stale answers) and `tenant_id` whenever `is_private_rag=True` (preventing cross-tenant data leaks).
+- **Prefix-discounted `call_cost`**: Clamps `cached_in = min(cached_in, in_tok)` and applies the `50%` provider discount only to the static leading tokens (`500` tokens in the simulation), while charging full price for dynamic input tokens and output tokens.
+- **Tiered `BudgetGuard`**: Instead of a binary on/off switch, `BudgetGuard` warns at `75%`, downgrades `large` requests to `small` at `90%` (`SOFT_DOWNGRADE_90%`) to preserve availability, and only sheds load (`HARD_CAP_100%`) when `100%` of the daily budget is exhausted.
+- **Unit-test coverage**: Assertions explicitly verify private-RAG tenant isolation, release-fingerprint isolation, public FAQ normalization, `90%` vs. `100%` budget transitions, and both normal-day (`> 50%` savings) and tight-cap (`downgrades > 0` and `shed_count > 0`) regimes.
+
+### Token Accounting and Output-Token Leverage
+
+When optimizing LLM spend, remember the asymmetry between input and output tokens:
+- **Output tokens cost `3x–4x` more per token than input tokens** (`$10.00 / 1M` vs. `$2.50 / 1M` in our example) and dominate wall-clock latency because decoding is sequential.
+- **Tightening `max_tokens` and response verbosity** ("Answer in 2–3 concise sentences" or structured JSON with short fields) often saves more money and p95 latency than trimming `200` input tokens.
+- **Batching offline workloads:** Any non-interactive job (nightly document summarization, eval runs, bulk classification) should use provider Batch APIs (typically `50%` cheaper with 24-hour SLA) and run under a separate API key/budget pool so background jobs never exhaust interactive user rate limits.
+
+### Production Cost-Governance Checklist
+
+To keep unit economics predictable as traffic scales, enforce these five controls in your LLM gateway:
+1. **Per-request token and step caps:** Set explicit `max_tokens` on every completion call and `max_steps` on every agent loop so a single malformed prompt cannot generate `16,000` runaway tokens.
+2. **Real-time spend counters:** Increment Redis or in-memory atomic cost counters (`input_tokens * price_in + output_tokens * price_out`) on every response rather than waiting 24–48 hours for provider billing exports.
+3. **Cache hit-rate observability:** Track `cache_hit_rate` and `prefix_cached_tokens / total_input_tokens` on your main dashboard; a sudden drop to `0%` usually signals a dynamic header accidentally placed at the top of the system prompt.
+4. **Router calibration:** Periodically sample `5%` of queries routed to `small` and run them through `large` offline to verify that routing thresholds haven't degraded quality on evolving user phrasing.
+5. **Graceful fallback templates:** When `HARD_CAP_100%` triggers for a free-tier or runaway tenant, return a clear, helpful fallback (e.g., top-3 vector search snippets or a cached FAQ match) instead of an opaque `500` error.
 
 ---
 
@@ -133,6 +286,7 @@ Combining a `28.8%` cache hit rate with routing `simple` queries to the small mo
 - **Putting dynamic timestamps or user IDs at the start of the system prompt:** This invalidates provider prefix KV caching on every single request. Put static instructions and tool schemas first, and dynamic context at the end.
 - **Setting semantic cache similarity threshold too low (e.g., `0.80`):** "Cancel my order" and "Check my order" are close in embedding space but require opposite actions. Use high thresholds (`>= 0.95`) or exact normalized keys for action-taking queries.
 - **Only alerting on monthly cloud billing emails:** Billing emails arrive 24–48 hours late. Track real-time token spend per tenant and per route in your gateway metrics.
+- **Forgetting `max_tokens` and `max_steps` caps on agent loops:** A single stuck loop or verbose chain-of-thought can burn thousands of output tokens per request—where output tokens cost `3x–4x` more than input tokens.
 
 ---
 
@@ -150,6 +304,41 @@ Combining a `28.8%` cache hit rate with routing `simple` queries to the small mo
    <summary>Model Answer</summary>
 
    Check the cosine similarity threshold and whether tenant/context variables are included in the cache key. A loose threshold (`< 0.92`) often conflates semantically similar but factually opposite queries (like "enable SSO" vs. "disable SSO"), and missing context keys can serve stale or wrong-tenant answers.
+   </details>
+
+3. **How do you build a complexity router that doesn't add 500ms of latency on its own?**
+   <details>
+   <summary>Model Answer</summary>
+
+   Use ultra-fast signals first: deterministic rules (token count, presence of tool-calling keywords, intent classification from a `< 10 ms` DistilBERT/small classifier, or regex) rather than calling a large LLM to route to a small LLM. Only escalate to the frontier model when the fast classifier's confidence is below threshold or the task explicitly requires multi-step reasoning.
+   </details>
+
+4. **Why does a provider's prefix cache have a TTL (e.g., 5 minutes), and how does that affect low-traffic apps?**
+   <details>
+   <summary>Model Answer</summary>
+
+   Prefix KV caches occupy expensive GPU HBM memory, so providers evict idle prefixes after ~5–10 minutes. If your service only receives 1 request every 15 minutes, prefix cache hit rate drops near 0%. In that regime, exact/semantic response caching in Redis or batching requests together yields far better savings.
+   </details>
+
+5. **How do you prevent a single enterprise tenant from exhausting your shared LLM rate limits and budget?**
+   <details>
+   <summary>Model Answer</summary>
+
+   Enforce per-tenant token-bucket rate limits and per-tenant daily/monthly `BudgetGuard` quotas in the LLM gateway, separate from global provider limits. Pair this with priority queues so interactive user chats preempt background batch jobs when quotas tighten.
+   </details>
+
+6. **When is it worth paying for a small fine-tuned model instead of prompting a frontier model?**
+   <details>
+   <summary>Model Answer</summary>
+
+   When you have high volume (`> 100k` requests/day) on a narrow, well-defined task (classification, entity extraction, SQL generation) with thousands of labeled examples, and the frontier prompt requires a huge `2,000+` token few-shot prefix. Fine-tuning bakes the examples into weights, cutting input tokens and per-token price by `10x–30x`.
+   </details>
+
+7. **How do you handle a budget hard-cap (`100%`) for paying enterprise customers vs. free-tier users?**
+   <details>
+   <summary>Model Answer</summary>
+
+   Never apply a single global hard cap across all tiers. Separate budget pools by tier: free-tier users hit `SOFT_DOWNGRADE` at `80%` and `HARD_CAP` (cached/template fallback) at `100%`, while enterprise tenants have dedicated per-tenant caps with burst overage allowances and account-manager alerts rather than sudden `429` outages.
    </details>
 
 ---

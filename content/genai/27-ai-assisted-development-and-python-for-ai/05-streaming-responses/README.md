@@ -16,14 +16,20 @@
 
 ## Why this matters
 
-Language models generate tokens sequentially. Waiting for the entire 500-token response before sending HTTP bytes makes an AI app feel sluggish and risks gateway timeouts. Streaming each token as an SSE frame improves perceived responsiveness and lets users hit "Stop generating" mid-response—provided your server cancels the upstream model request when the client disconnects.
+Language models generate tokens sequentially—often 30–80 tokens per second. Waiting for an entire 500-token response before sending HTTP bytes forces users to stare at a blank screen for 8–15 seconds and risks hitting 30-second gateway timeouts. Streaming each token as a Server-Sent Events (SSE) frame drops **Time-to-First-Token (TTFT)** to under a second and lets users hit "Stop generating" mid-response.
+
+However, streaming introduces three backend hazards that buffered JSON endpoints never face: (1) reverse proxies buffering chunks until the stream finishes, (2) mid-stream upstream errors occurring *after* `200 OK` headers are already sent, and (3) orphaned upstream LLM streams burning tokens after the user closes their browser tab.
 
 In this lesson, you will cover:
-- Server-sent events
-- Streaming tokens from a model to a client
-- Cancelling a stream
+- Server-sent events (`text/event-stream`, framing, and proxy headers)
+- Streaming tokens from a model to a client (SSE vs WebSockets vs polling)
+- Cancelling a stream and handling mid-stream errors cleanly
 
 ## How it works
+
+### SSE Streaming and Disconnect Lifecycle
+
+FastAPI's `StreamingResponse` pulls chunks from an `AsyncIterator[str]` and flushes them over the socket. Your generator must handle three exits: normal completion (`[DONE]`), mid-stream upstream failure (`event: error`), and client disconnect (`is_disconnected()` or `CancelledError`), all converging on `finally: await upstream.aclose()`:
 
 ```mermaid
 flowchart LR
@@ -32,8 +38,59 @@ flowchart LR
     C --> D{"Client Connected?"}
     D -->|Yes| C
     D -->|No / CancelledError| E["finally: Close Upstream Stream"]
+    C -->|Upstream Error| G["yield event: error\ndata: {...}\n\n"]
+    G --> E
     C -->|Last Token| F["yield data: [DONE]\n\n"]
+    F --> E
 ```
+
+### Proxy Buffering vs. Unbuffered Token Delivery
+
+Even when your Python generator `yield`s tokens one by one, a misconfigured Nginx or CDN proxy will buffer 4–16 KiB before forwarding bytes to the browser—destroying TTFT:
+
+```mermaid
+sequenceDiagram
+    participant Gen as "Python Async Generator"
+    participant Proxy as "Reverse Proxy (Nginx / CDN)"
+    participant Browser as "Client Browser"
+    Gen->>Proxy: "data: {\"token\": \"Hi\"}\n\n (t=50ms)"
+    Note over Proxy: "With X-Accel-Buffering: no & Cache-Control: no-cache"
+    Proxy->>Browser: "Flushed immediately (t=52ms)"
+```
+
+### Structured Comparison: SSE vs. WebSockets vs. Short Polling
+
+| Transport | Direction | Protocol & Proxy Compatibility | Reconnect & Auth | Best Used For |
+| :--- | :--- | :--- | :--- | :--- |
+| **Server-Sent Events (SSE)** | Unidirectional (Server -> Client) | Plain HTTP/1.1 or HTTP/2 (`text/event-stream`); works through standard proxies | Native browser `EventSource` or `fetch` stream; standard `Authorization` headers | **LLM token streaming**, progress logs, single-turn chat responses |
+| **WebSockets** | Bidirectional (Full-duplex) | Requires `Upgrade: websocket` handshake; stateful sticky sessions behind LBs | Custom heartbeat & reconnect logic required | Real-time voice/audio streaming, collaborative multi-user editors |
+| **Short / Long Polling** | Client-initiated (`GET` loop) | Plain HTTP; trivial caching and stateless load balancing | Trivial retry; extra latency per poll interval | Background batch jobs (e.g., 2-minute PDF indexing or fine-tuning) |
+
+### Production FastAPI `StreamingResponse` Pattern
+
+In FastAPI, pair `StreamingResponse` with `Cache-Control: no-cache` and `X-Accel-Buffering: no`:
+
+```python
+return StreamingResponse(
+    stream_tokens(request, upstream),
+    media_type="text/event-stream",
+    headers={
+        "Cache-Control": "no-cache",
+        "X-Accel-Buffering": "no",
+    },
+)
+```
+
+### Constructed Engineering Scenario: The Orphaned Stream Token Drain
+
+> [!NOTE]
+> **Constructed Engineering Scenario (Hypothetical):** A coding-assistant web app streams 1,500-token explanations via FastAPI `StreamingResponse` backed by an upstream `httpx.AsyncClient.stream("POST", ...)` call. Users frequently click "Stop generating" after reading the first 3 lines (~50 tokens). At the end of the month, the LLM provider bill is **3x higher** than expected, and the service hits upstream concurrency limits during peak hours.
+>
+> **What went wrong:** The streaming generator caught `asyncio.CancelledError` with `except asyncio.CancelledError: pass` (swallowing it) and did not wrap the upstream `httpx` stream in `try ... finally: await upstream.aclose()`. When a user clicked "Stop" and closed the browser connection, the ASGI server cancelled the response task, but the upstream HTTP stream was never closed—or worse, kept reading all 1,500 tokens in a detached background task.
+>
+> **Root cause:** Missing `finally: await upstream.aclose()` cleanup and failure to re-raise `asyncio.CancelledError`.
+>
+> **Fix:** Check `await request.is_disconnected()` before yielding each chunk, wrap the upstream stream in `try ... except asyncio.CancelledError: raise ... finally: await upstream.aclose()`, and emit `event: error` frames if the upstream fails mid-stream.
 
 ### Worked example: SSE token frames and disconnect cleanup
 
@@ -47,98 +104,159 @@ data: {"index": 1, "token": "streams"}
 data: [DONE]
 ```
 
-In FastAPI, `StreamingResponse(generate_tokens(prompt, request), media_type="text/event-stream")` iterates over an `AsyncIterator[str]`. Inside `generate_tokens`:
-- Before each token, we check `await request.is_disconnected()`.
-- We wrap the loop in `try ... except asyncio.CancelledError ... finally:` so upstream resources are always closed whether the stream finishes normally or the ASGI server cancels the task on socket close.
+If an upstream error occurs *after* token 1 has already been sent, the HTTP `200 OK` status line is already on the wire—you cannot change it to `502`. Instead, yield a named error event:
+
+```text
+event: error
+data: {"error": "upstream connection reset"}
+
+```
+
+And always close the upstream stream in `finally:`.
+
+### Heartbeats, Backpressure, and `fetch` vs. `EventSource`
+
+Three practical details separate toy SSE demos from production streaming:
+1. **Keep-alive comments for slow reasoning models:** If a model thinks for 15–30 seconds before emitting its first token, an idle load balancer (often 30–60s idle timeout) may drop the TCP connection. Yield an SSE comment line (`": ping\n\n"`) every 10 seconds while waiting; SSE parsers ignore lines starting with `:`, while the bytes reset the proxy idle timer.
+2. **Client choice (`fetch` + `ReadableStream` vs `EventSource`):** Browser `EventSource` only supports `GET` requests and cannot send custom `Authorization: Bearer ...` headers. Most production AI UIs use `POST` with `fetch()` and read `response.body.getReader()` line by line.
+3. **Slow-consumer backpressure:** Because `async for tok in upstream.iter_tokens()` awaits the ASGI `send()` on each `yield`, a slow mobile client naturally applies backpressure to your generator—make sure your upstream `httpx` read timeout accounts for slow-draining clients, or bound per-stream total duration.
 
 ## Build it step by step
 
-Save this script as `demo_05.py` and run it (requires `fastapi` and `httpx`). It tests both a full SSE stream and an early client break, logging the `finally` cleanup.
+Save this script as `demo_05.py` and run it with Python 3.10+ (stdlib only). It implements:
+1. `format_sse(data, event)`: enforces valid SSE `event:` / `data:` framing ending in `\n\n`.
+2. `UpstreamTokenStream`: simulates an async LLM token stream with `aclose()` tracking and configurable mid-stream failure.
+3. `stream_tokens(request, upstream, cleanup_log)`: handles normal completion (`data: [DONE]\n\n`), early client disconnect (`is_disconnected()`), `CancelledError` re-raising, mid-stream `event: error`, and guaranteed `finally: await upstream.aclose()`.
 
 ```python
-"""Lesson 05 demo: SSE token streaming and client disconnect cleanup."""
+"""Lesson 05 demo: stdlib SSE token streaming, mid-stream errors, and disconnect cleanup."""
 import asyncio
-import json
 from collections.abc import AsyncIterator
-from fastapi import FastAPI, Request
-from fastapi.responses import StreamingResponse
-import httpx
-
-app = FastAPI()
-cleanup_events: list[str] = []
+from dataclasses import dataclass, field
+import json
 
 
-async def generate_tokens(prompt: str, request: Request) -> AsyncIterator[str]:
-    tokens = ["FastAPI", "streams", "tokens", "over", "SSE."]
+@dataclass
+class FakeRequest:
+    disconnected: bool = False
+
+    async def is_disconnected(self) -> bool:
+        return self.disconnected
+
+
+@dataclass
+class UpstreamTokenStream:
+    tokens: list[str]
+    fail_at_index: int | None = None
+    generated: int = 0
+    closed: bool = False
+
+    async def iter_tokens(self) -> AsyncIterator[str]:
+        for idx, tok in enumerate(self.tokens):
+            await asyncio.sleep(0.01)
+            if self.fail_at_index is not None and idx == self.fail_at_index:
+                raise RuntimeError("upstream connection reset")
+            self.generated += 1
+            yield tok
+
+    async def aclose(self) -> None:
+        self.closed = True
+
+
+def format_sse(data: str, event: str | None = None) -> str:
+    lines: list[str] = []
+    if event:
+        lines.append(f"event: {event}")
+    lines.append(f"data: {data}")
+    return "\n".join(lines) + "\n\n"
+
+
+async def stream_tokens(
+    request: FakeRequest,
+    upstream: UpstreamTokenStream,
+    cleanup_log: list[str],
+) -> AsyncIterator[str]:
     sent = 0
     try:
-        for idx, tok in enumerate(tokens):
+        async for tok in upstream.iter_tokens():
             if await request.is_disconnected():
+                cleanup_log.append(f"disconnected_after_{sent}")
                 break
-            payload = json.dumps({"index": idx, "token": tok})
-            yield f"data: {payload}\n\n"
+            payload = json.dumps({"index": sent, "token": tok})
+            yield format_sse(payload)
             sent += 1
-            await asyncio.sleep(0.01)
-        yield "data: [DONE]\n\n"
+        else:
+            if not await request.is_disconnected():
+                yield format_sse("[DONE]")
     except asyncio.CancelledError:
-        cleanup_events.append(f"cancelled_after_{sent}_tokens")
+        cleanup_log.append(f"cancelled_after_{sent}")
         raise
+    except RuntimeError as exc:
+        cleanup_log.append(f"error_after_{sent}")
+        yield format_sse(json.dumps({"error": str(exc)}), event="error")
     finally:
-        cleanup_events.append(f"closed_after_{sent}_tokens")
+        await upstream.aclose()
+        cleanup_log.append(f"closed_after_{sent}")
 
 
-@app.get("/v1/stream")
-async def stream(prompt: str, request: Request) -> StreamingResponse:
-    return StreamingResponse(
-        generate_tokens(prompt, request),
-        media_type="text/event-stream",
-        headers={"Cache-Control": "no-cache"},
-    )
+async def run_tests() -> None:
+    # 1. Full stream completes with [DONE] and closes upstream
+    log1: list[str] = []
+    up1 = UpstreamTokenStream(["FastAPI", "streams", "tokens", "over", "SSE."])
+    frames1 = [frame async for frame in stream_tokens(FakeRequest(), up1, log1)]
+    assert len(frames1) == 6
+    assert frames1[-1] == "data: [DONE]\n\n"
+    assert all(f.endswith("\n\n") for f in frames1)
+    assert up1.closed is True
 
+    # 2. Client disconnects after 2 tokens -> upstream stops early and closes
+    log2: list[str] = []
+    req2 = FakeRequest()
+    up2 = UpstreamTokenStream(["t0", "t1", "t2", "t3", "t4"])
+    frames2: list[str] = []
+    async for frame in stream_tokens(req2, up2, log2):
+        frames2.append(frame)
+        if len(frames2) == 2:
+            req2.disconnected = True
+    assert len(frames2) == 2
+    assert up2.closed is True
+    assert up2.generated < 5
+    assert "disconnected_after_2" in log2
 
-async def main() -> None:
-    transport = httpx.ASGITransport(app=app)
-    async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
-        lines: list[str] = []
-        async with client.stream("GET", "/v1/stream", params={"prompt": "hello"}) as resp:
-            print("Status & Content-Type:", resp.status_code, resp.headers["content-type"])
-            async for line in resp.aiter_lines():
-                if line:
-                    lines.append(line)
-        print("Full stream lines:", lines)
+    # 3. Mid-stream upstream error emits `event: error` instead of crashing
+    log3: list[str] = []
+    up3 = UpstreamTokenStream(["ok0", "ok1", "boom"], fail_at_index=2)
+    frames3 = [frame async for frame in stream_tokens(FakeRequest(), up3, log3)]
+    assert len(frames3) == 3
+    assert frames3[-1].startswith("event: error\ndata: ")
+    assert up3.closed is True
 
-        early: list[str] = []
-        async with client.stream("GET", "/v1/stream", params={"prompt": "cancel"}) as resp:
-            async for line in resp.aiter_lines():
-                if line:
-                    early.append(line)
-                    if len(early) == 2:
-                        break
-        print("Early-stopped lines:", early)
-        print("Cleanup log:", cleanup_events)
+    print("Full stream frame count:", len(frames1), "terminal:", repr(frames1[-1]))
+    print("Early disconnect frames:", len(frames2), "upstream generated:", up2.generated, "log:", log2)
+    print("Mid-stream error frame:", repr(frames3[-1]))
+    print("All Lesson 05 assertions passed.")
 
 
 if __name__ == "__main__":
-    asyncio.run(main())
+    asyncio.run(run_tests())
 ```
 
 Observed output:
 
 ```text
-Status & Content-Type: 200 text/event-stream; charset=utf-8
-Full stream lines: ['data: {"index": 0, "token": "FastAPI"}', 'data: {"index": 1, "token": "streams"}', 'data: {"index": 2, "token": "tokens"}', 'data: {"index": 3, "token": "over"}', 'data: {"index": 4, "token": "SSE."}', 'data: [DONE]']
-Early-stopped lines: ['data: {"index": 0, "token": "FastAPI"}', 'data: {"index": 1, "token": "streams"}']
-Cleanup log: ['closed_after_5_tokens', 'closed_after_5_tokens']
+Full stream frame count: 6 terminal: 'data: [DONE]\n\n'
+Early disconnect frames: 2 upstream generated: 3 log: ['disconnected_after_2', 'closed_after_2']
+Mid-stream error frame: 'event: error\ndata: {"error": "upstream connection reset"}\n\n'
+All Lesson 05 assertions passed.
 ```
-
-*(Note: in-memory `ASGITransport` buffers fast small responses before `break` closes the client iterator; over a real TCP socket with Uvicorn, closing the client connection cancels the generator mid-stream and fires `CancelledError` + `finally` immediately.)*
 
 ## Common mistakes and debugging
 
 - **Forgetting `\n\n` at the end of each SSE frame:** Without the double newline, browsers and `EventSource` buffer forever waiting for the event boundary.
 - **Returning `HTTPException` mid-stream:** Once `200 text/event-stream` headers are sent, you cannot change the HTTP status code to `500`. Emit a structured `event: error\ndata: {...}\n\n` frame instead.
 - **Swallowing `asyncio.CancelledError` without re-raising:** Catching `CancelledError` and returning normally prevents Starlette/Uvicorn from knowing the task was cancelled. Always `raise` after cleanup.
-- **Reverse-proxy buffering:** If tokens arrive all at once in production, check Nginx/CDN buffering (`X-Accel-Buffering: no`) and gzip compression on `text/event-stream`.
+- **Reverse-proxy buffering or gzip compression:** If tokens arrive all at once in production, check Nginx/CDN buffering (`X-Accel-Buffering: no`, `Cache-Control: no-cache`) and disable gzip compression on `text/event-stream`.
+- **Splitting multi-line JSON without `data:` prefixes:** In SSE, a raw newline inside a payload terminates or breaks the `data:` field. Serialize payloads with `json.dumps(...)` (which escapes embedded newlines as `\n`).
 
 ## Interview practice
 
@@ -148,12 +266,18 @@ Cleanup log: ['closed_after_5_tokens', 'closed_after_5_tokens']
    - **Answer:** Since the `200 OK` headers are already sent, you cannot return a `502` status. Emit an SSE error event (`event: error\ndata: {"message": "..."}\n\n`) and close the stream cleanly.
 3. **Question:** What happens if you omit `try ... finally` in a streaming generator and the user closes their browser tab?
    - **Answer:** The upstream `httpx` streaming response to the model provider may stay open until it finishes generating all remaining tokens, wasting compute and API credits.
+4. **Question:** Why do SSE streams sometimes work locally on `localhost` but arrive all at once in staging/production?
+   - **Answer:** A reverse proxy (Nginx, ALB, Cloudflare) or gzip middleware is buffering the response until a buffer threshold or EOF is reached. Setting `Cache-Control: no-cache` and `X-Accel-Buffering: no` disables proxy buffering.
+5. **Question:** Why is `json.dumps(...)` safer than f-string interpolation for SSE `data:` frames?
+   - **Answer:** `json.dumps` escapes literal newlines (`\n`) inside model tokens so they don't prematurely terminate the SSE frame or corrupt `data:` parsing on the client.
+6. **Question:** What is the difference between `request.is_disconnected()` and catching `asyncio.CancelledError` in Starlette/FastAPI?
+   - **Answer:** `is_disconnected()` is a cooperative poll you check between chunks, whereas `CancelledError` is injected asynchronously by the ASGI server when the client socket drops during an `await`. Production generators use both, with `finally:` for guaranteed cleanup.
 
 > [!cheatsheet]
-> - **Media type:** `media_type="text/event-stream"`, `headers={"Cache-Control": "no-cache"}`.
-> - **Frame format:** `f"data: {json_str}\n\n"` and terminal `"data: [DONE]\n\n"`.
+> - **Media type:** `media_type="text/event-stream"`, `headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"}`.
+> - **Frame format:** `f"data: {json.dumps(obj)}\n\n"` and terminal `"data: [DONE]\n\n"`.
+> - **Mid-stream error:** `event: error\ndata: {"error": "..."}\n\n`.
 > - **Disconnect:** Check `await request.is_disconnected()` + `try ... except asyncio.CancelledError: ... raise ... finally:`.
-> - **Client:** `async with client.stream(...) as resp: async for line in resp.aiter_lines(): ...`.
 
 ## Quiz
 
@@ -203,7 +327,7 @@ Practice the full 16-question set: [Quiz: Streaming Responses](/practice/quiz/ge
 
 ## Summary
 
-Server-Sent Events with FastAPI `StreamingResponse` deliver low time-to-first-token over standard HTTP, while `request.is_disconnected()` and `try ... finally` cleanup prevent wasted upstream model calls on cancellation.
+Server-Sent Events with FastAPI `StreamingResponse` deliver low time-to-first-token over standard HTTP, while `X-Accel-Buffering: no`, `event: error` frames, and `try ... finally` cleanup prevent buffered UX and wasted upstream model calls.
 
 ---
 
