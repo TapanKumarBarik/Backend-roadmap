@@ -1,0 +1,211 @@
+{
+  "title": "GenAI Track 28 — 02: Design a QA System over Company Documents",
+  "topic": "genai",
+  "difficulty": "intermediate",
+  "module": "genai/28-ai-system-design-case-studies/02-design-a-question-answering-system-over-company-documents/README.md",
+  "description": "Pre-retrieval ACL enforcement, hybrid search with Reciprocal Rank Fusion (RRF), incremental CDC freshness, citation verification, and split retrieval/generation evaluation.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Why must document ACLs be enforced pre-retrieval rather than post-retrieval?",
+      "options": [
+        { "id": "a", "text": "Post-retrieval filtering can drop all top-K hits when restricted docs rank highest, returning false empty results" },
+        { "id": "b", "text": "Vector databases cannot store string metadata" },
+        { "id": "c", "text": "Pre-retrieval filtering doubles embedding dimensions" },
+        { "id": "d", "text": "Post-retrieval filtering is not supported in Python" }
+      ],
+      "answer": ["a"],
+      "explanation": "Filtering inside the search query ensures only authorized documents compete for top-K slots."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Why does hybrid search (BM25 + dense vectors) outperform dense vectors alone on company documents?",
+      "options": [
+        { "id": "a", "text": "BM25 eliminates the need for chunking" },
+        { "id": "b", "text": "BM25 captures exact project codes, error strings, and acronyms while dense search captures semantic meaning" },
+        { "id": "c", "text": "Dense vectors cannot handle English text" },
+        { "id": "d", "text": "Hybrid search requires zero storage" }
+      ],
+      "answer": ["b"],
+      "explanation": "Combining lexical and semantic retrieval covers both exact identifier lookups and paraphrased questions."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What problem does Reciprocal Rank Fusion (RRF) solve?",
+      "options": [
+        { "id": "a", "text": "It compresses float32 embeddings to 1-bit" },
+        { "id": "b", "text": "It replaces the LLM generator" },
+        { "id": "c", "text": "It merges rankings from retrievers with incompatible raw score scales using 1 / (k + rank)" },
+        { "id": "d", "text": "It automatically deletes expired documents" }
+      ],
+      "answer": ["c"],
+      "explanation": "RRF uses rank positions rather than raw BM25/cosine magnitudes, making fusion robust and parameter-light."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "In the lesson's simulator, why did '2026 PTO Policy' (c1) outrank '2023 PTO Policy (Archived)' (c2) despite identical RRF scores (0.03252)?",
+      "options": [
+        { "id": "a", "text": "c1 had a longer title" },
+        { "id": "b", "text": "c2 was blocked by ACLs" },
+        { "id": "c", "text": "c1 was sorted alphabetically" },
+        { "id": "d", "text": "c1 had a much higher freshness weight (0.962 vs 0.031) due to exponential age decay" }
+      ],
+      "answer": ["d"],
+      "explanation": "Freshness weighting breaks ties in favor of current policies over stale archived pages."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "How do you ensure deleted or newly restricted documents disappear from search results in minutes instead of weeks?",
+      "options": [
+        { "id": "a", "text": "Subscribe to incremental CDC / delete / permission-change webhooks to tombstone or update chunks" },
+        { "id": "b", "text": "Run a full corpus re-index once per quarter" },
+        { "id": "c", "text": "Ask the LLM to ignore old dates in its system prompt" },
+        { "id": "d", "text": "Disable vector indexing" }
+      ],
+      "answer": ["a"],
+      "explanation": "Event-driven CDC webhooks keep ACLs and deletions fresh without expensive full-corpus rebuilds."
+    },
+    {
+      "id": "q6",
+      "type": "truefalse",
+      "text": "True or False: Prepending the document title and section breadcrumb to each chunk helps preserve scope when a chunk is retrieved in isolation.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Chunks without parent headers lose critical context like product name, region, or year."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "In the lesson's capacity math, roughly how much raw RAM do 2,000,000 float32 vectors of 1,536 dimensions require (before HNSW graph overhead)?",
+      "options": [
+        { "id": "a", "text": "~120 MB" },
+        { "id": "b", "text": "~12.3 GB" },
+        { "id": "c", "text": "~123 GB" },
+        { "id": "d", "text": "~1.2 TB" }
+      ],
+      "answer": ["b"],
+      "explanation": "2,000,000 * 1,536 * 4 bytes = ~12.29 GB raw (~22–25 GB with HNSW graph and metadata)."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What does `verify_citations(['c1', 'c3'], results)` return when `c3` was NOT in the authorized retrieved set?",
+      "options": [
+        { "id": "a", "text": "(True, [])" },
+        { "id": "b", "text": "(True, ['c3'])" },
+        { "id": "c", "text": "(False, ['c3'])" },
+        { "id": "d", "text": "(False, [])" }
+      ],
+      "answer": ["c"],
+      "explanation": "Deterministic citation verification catches any hallucinated or unauthorized chunk ID before display."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "How do you diagnose whether a wrong QA answer was caused by retrieval or by the LLM?",
+      "options": [
+        { "id": "a", "text": "Increase max_tokens and re-run" },
+        { "id": "b", "text": "Only inspect the final user-facing text" },
+        { "id": "c", "text": "Switch embedding models randomly" },
+        { "id": "d", "text": "Measure Recall@K on the retriever separately from Faithfulness on the generator" }
+      ],
+      "answer": ["d"],
+      "explanation": "If the target chunk is missing from top-K, fix retrieval; if present but misquoted, fix generation/prompting."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What should an enterprise QA system do when retrieval similarity/rerank scores fall below the relevance threshold?",
+      "options": [
+        { "id": "a", "text": "Abstain explicitly (e.g., 'No authorized company document covers this') instead of guessing" },
+        { "id": "b", "text": "Answer from the LLM's general internet training data" },
+        { "id": "c", "text": "Bypass ACLs to search executive folders" },
+        { "id": "d", "text": "Fabricate a citation ID" }
+      ],
+      "answer": ["a"],
+      "explanation": "Explicit abstention prevents confident hallucinations on unanswerable or restricted topics."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "When does adding a cross-encoder reranker (reranking top 40 -> top 5) pay off?",
+      "options": [
+        { "id": "a", "text": "When you want 0 ms retrieval latency" },
+        { "id": "b", "text": "When nuanced queries need higher precision in the final 5 chunks sent to the LLM, worth ~50–120 ms" },
+        { "id": "c", "text": "When your corpus has only 3 documents" },
+        { "id": "d", "text": "When you want to skip ACL checks" }
+      ],
+      "answer": ["b"],
+      "explanation": "Cross-encoders jointly attend over query and chunk, boosting precision for the final context window."
+    },
+    {
+      "id": "q12",
+      "type": "truefalse",
+      "text": "True or False: User group memberships should be resolved from the live identity token/directory at query time rather than cached indefinitely.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "When an employee leaves a team or project, stale group caches would otherwise allow continued access."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "In the lesson's `retrieve_authorized_hybrid` function, what happens to `Exec M&A Memo` (allowed_groups={'exec-board'}) when queried by `{'all-staff', 'engineering'}`?",
+      "options": [
+        { "id": "a", "text": "It ranks #1 because its lexical and dense ranks are both 1" },
+        { "id": "b", "text": "It is returned with a warning banner" },
+        { "id": "c", "text": "It is excluded pre-scoring because `user_groups.isdisjoint(c.allowed_groups)` is True" },
+        { "id": "d", "text": "It is ranked last" }
+      ],
+      "answer": ["c"],
+      "explanation": "Pre-retrieval filtering excludes unauthorized chunks before RRF or freshness scoring ever runs."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What is a reasonable chunk size for structure-aware enterprise document indexing?",
+      "options": [
+        { "id": "a", "text": "5–10 tokens" },
+        { "id": "b", "text": "50,000 tokens per chunk" },
+        { "id": "c", "text": "1 line per chunk regardless of context" },
+        { "id": "d", "text": "400–600 tokens aligned with section boundaries and document headers" }
+      ],
+      "answer": ["d"],
+      "explanation": "400–600 tokens balances focused semantic retrieval with enough surrounding context for synthesis."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Which risk from the OWASP LLM Top 10 applies directly to poisoned or unauthorized chunks entering a RAG context?",
+      "options": [
+        { "id": "a", "text": "LLM02 (Sensitive Info Disclosure) and LLM08 (Vector and Embedding Weaknesses)" },
+        { "id": "b", "text": "Only CSS injection" },
+        { "id": "c", "text": "Hardware GPU fan failure" },
+        { "id": "d", "text": "DNS cache poisoning" }
+      ],
+      "answer": ["a"],
+      "explanation": "Multi-tenant RAG indexes without strict ACLs and provenance checks expose LLM02 and LLM08 risks."
+    },
+    {
+      "id": "q16",
+      "type": "truefalse",
+      "text": "True or False: In RRF, a document that ranks #1 in both BM25 and dense search scores higher than a document ranking #1 in only one list.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Summing `1/(k + rank)` across both retrievers rewards consensus across lexical and semantic signals."
+    }
+  ]
+}

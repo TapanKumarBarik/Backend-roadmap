@@ -1,0 +1,211 @@
+{
+  "title": "GenAI Track 28 — 04: Design a Voice Agent",
+  "topic": "genai",
+  "difficulty": "advanced",
+  "module": "genai/28-ai-system-design-case-studies/04-design-a-voice-agent/README.md",
+  "description": "Speech-to-speech latency budgets (~800 ms), streaming VAD/ASR/LLM/TTS pipelines, barge-in interruption handling, WebRTC transport, and deterministic human handoff.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What is the typical end-to-end speech-to-speech latency target for a natural conversational voice agent?",
+      "options": [
+        { "id": "a", "text": "~500–800 ms" },
+        { "id": "b", "text": "~3,000–5,000 ms" },
+        { "id": "c", "text": "~10,000 ms" },
+        { "id": "d", "text": "~20 ms" }
+      ],
+      "answer": ["a"],
+      "explanation": "Human conversation tolerates roughly 500–800 ms of turn pause; multi-second pauses cause callers to interrupt or think the call dropped."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Why must LLM output be streamed at clause or sentence boundaries into TTS instead of waiting for the full completion?",
+      "options": [
+        { "id": "a", "text": "TTS models reject inputs longer than 10 characters" },
+        { "id": "b", "text": "Waiting for full generation adds 1.5–3.0 s of dead air; clause streaming lets TTS emit first audio ~130 ms after TTFT" },
+        { "id": "c", "text": "Streaming reduces ASR accuracy" },
+        { "id": "d", "text": "WebRTC cannot carry full sentences" }
+      ],
+      "answer": ["b"],
+      "explanation": "Pipelining LLM token chunks directly into streaming TTS keeps turn latency under the 800 ms SLA."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What must happen immediately when VAD detects 'barge-in' (the user starts speaking while the agent is talking)?",
+      "options": [
+        { "id": "a", "text": "Wait 5 seconds until the agent finishes its paragraph" },
+        { "id": "b", "text": "Hang up the call" },
+        { "id": "c", "text": "Cancel active TTS synthesis, flush the client audio buffer, truncate unspoken history, and switch to Listening" },
+        { "id": "d", "text": "Increase TTS playback speed by 4x" }
+      ],
+      "answer": ["c"],
+      "explanation": "Instant TTS cancellation and buffer flushing prevent the bot from talking over the caller."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "In the lesson's latency breakdown (VAD 180 + ASR 140 + LLM TTFT 220 + TTS 130 + Network 70), what is the total turn latency?",
+      "options": [
+        { "id": "a", "text": "520 ms" },
+        { "id": "b", "text": "610 ms" },
+        { "id": "c", "text": "920 ms" },
+        { "id": "d", "text": "740 ms" }
+      ],
+      "answer": ["d"],
+      "explanation": "180 + 140 + 220 + 130 + 70 = 740 ms, leaving 60 ms headroom under an 800 ms SLA."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "How should a voice agent handle a 2-second backend CRM/order lookup during a live call?",
+      "options": [
+        { "id": "a", "text": "Play a cached low-latency filler phrase ('One moment while I check that...') while the tool runs asynchronously" },
+        { "id": "b", "text": "Leave 2 seconds of complete silence" },
+        { "id": "c", "text": "Disconnect and call the user back" },
+        { "id": "d", "text": "Make up the order status" }
+      ],
+      "answer": ["a"],
+      "explanation": "A brief cached acknowledgment signals the agent heard the user and bridges slow tool latency."
+    },
+    {
+      "id": "q6",
+      "type": "truefalse",
+      "text": "True or False: In a cascaded voice agent (ASR -> LLM -> TTS), the LLM is usually the most expensive component per minute.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Streaming TTS typically dominates per-minute cost (~$0.035/min out of ~$0.055/min total), making concise spoken replies essential."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "In the lesson's `VoiceAgentController`, what triggers `HANDOFF_HUMAN`?",
+      "options": [
+        { "id": "a", "text": "A single barge-in event" },
+        { "id": "b", "text": "2 consecutive turns with ASR confidence below `min_asr_confidence` (0.70)" },
+        { "id": "c", "text": "Turn 1 exceeding 500 ms" },
+        { "id": "d", "text": "Any turn with high ASR confidence" }
+      ],
+      "answer": ["b"],
+      "explanation": "Capping consecutive low-confidence ASR turns at 2 avoids infinite 'Sorry, repeat that' loops in noisy environments."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Why is WebRTC generally preferred over plain HTTP polling or unbuffered TCP for live voice media?",
+      "options": [
+        { "id": "a", "text": "WebRTC does not require a server" },
+        { "id": "b", "text": "WebRTC automatically translates languages" },
+        { "id": "c", "text": "WebRTC runs over UDP with built-in acoustic echo cancellation (AEC) and avoids TCP head-of-line blocking" },
+        { "id": "d", "text": "HTTP cannot send JSON" }
+      ],
+      "answer": ["c"],
+      "explanation": "Packet loss on TCP stalls all subsequent audio frames; UDP/WebRTC with jitter buffers keeps audio real-time."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Why must a voice agent normalize or strip Markdown, URLs, and tables from LLM output before TTS?",
+      "options": [
+        { "id": "a", "text": "Markdown doubles LLM token cost" },
+        { "id": "b", "text": "ASR cannot transcribe Markdown" },
+        { "id": "c", "text": "WebRTC blocks asterisks" },
+        { "id": "d", "text": "TTS will literally read 'asterisk asterisk https colon slash slash...' aloud" }
+      ],
+      "answer": ["d"],
+      "explanation": "Spoken-text normalization converts visual formatting into natural, concise speech."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "When would you choose a cascaded pipeline (ASR -> LLM -> TTS) over a native speech-to-speech model?",
+      "options": [
+        { "id": "a", "text": "When you need deterministic text guardrails, custom ASR domain vocabularies, lower cost, and modular model swapping" },
+        { "id": "b", "text": "When you want zero observability into transcripts" },
+        { "id": "c", "text": "When latency budget is 50 ms" },
+        { "id": "d", "text": "When you do not have any tools or compliance rules" }
+      ],
+      "answer": ["a"],
+      "explanation": "Cascaded pipelines expose intermediate text so deterministic policy and schema gates can inspect it before audio plays."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "In the lesson's concurrency sizing (40,000 call-minutes/day over 10 peak hours with 2.5x burst), roughly how many concurrent sessions must be provisioned?",
+      "options": [
+        { "id": "a", "text": "~10 sessions" },
+        { "id": "b", "text": "~170 concurrent sessions" },
+        { "id": "c", "text": "~5,000 sessions" },
+        { "id": "d", "text": "~25,000 sessions" }
+      ],
+      "answer": ["b"],
+      "explanation": "667 call-hours / 10 hours = ~67 avg concurrent calls; 67 * 2.5 burst = ~170 concurrent WebRTC/WebSocket sessions."
+    },
+    {
+      "id": "q12",
+      "type": "truefalse",
+      "text": "True or False: Setting a very short VAD silence threshold (e.g., 50 ms) is always better because it minimizes latency.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Too-short VAD thresholds cut off callers mid-sentence whenever they pause naturally to breathe or think."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "In the simulator output, what happened on Turn 2 (`user_barged_in=True`)?",
+      "options": [
+        { "id": "a", "text": "action=SPEAK, tts_cancelled=False" },
+        { "id": "b", "text": "action=HANDOFF_HUMAN, tts_cancelled=True" },
+        { "id": "c", "text": "action=CANCEL_AND_LISTEN, tts_cancelled=True" },
+        { "id": "d", "text": "Turn 2 was dropped" }
+      ],
+      "answer": ["c"],
+      "explanation": "Barge-in immediately cancels TTS and transitions back to listening."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What should be passed to the human call-center agent during a warm SIP/PSTN handoff?",
+      "options": [
+        { "id": "a", "text": "Nothing—start a blind transfer" },
+        { "id": "b", "text": "Only the caller's audio sample rate" },
+        { "id": "c", "text": "The TTS model weights" },
+        { "id": "d", "text": "The partial/full transcript, verified caller metadata, and the reason for escalation" }
+      ],
+      "answer": ["d"],
+      "explanation": "Warm handoff context ensures the caller does not have to repeat their issue."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Why is Acoustic Echo Cancellation (AEC) critical for barge-in detection?",
+      "options": [
+        { "id": "a", "text": "Without AEC, the agent's own TTS voice playing from the speaker leaks into the mic and triggers false barge-in" },
+        { "id": "b", "text": "AEC compresses JSON payloads" },
+        { "id": "c", "text": "AEC speeds up LLM prefill" },
+        { "id": "d", "text": "AEC replaces the LLM" }
+      ],
+      "answer": ["a"],
+      "explanation": "AEC subtracts the agent's own playback audio from the microphone signal so only true user speech triggers VAD."
+    },
+    {
+      "id": "q16",
+      "type": "truefalse",
+      "text": "True or False: Native speech-to-speech models typically achieve lower raw latency (~350–550 ms) than cascaded pipelines, at the cost of higher per-minute pricing and harder text-level guardrails.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Native audio models skip separate ASR/TTS hops, trading modular text inspection for ultra-low latency and prosody."
+    }
+  ]
+}

@@ -1,0 +1,211 @@
+{
+  "title": "GenAI Track 28 — 05: Capstone — Write a Design Document for an AI Feature",
+  "topic": "genai",
+  "difficulty": "advanced",
+  "module": "genai/28-ai-system-design-case-studies/05-capstone-write-a-design-document-for-an-ai-feature/README.md",
+  "description": "Writing and reviewing a complete AI feature design document: problem, goals and non-goals, trust boundaries, deterministic risk mitigations, eval plans, unit economics, and shadow/canary rollout.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What is the primary purpose of the 'Non-Goals' section in an AI feature design document?",
+      "options": [
+        { "id": "a", "text": "To explicitly bound v1 scope and blast radius so engineers and reviewers align on what the feature will not do" },
+        { "id": "b", "text": "To list bugs found after launch" },
+        { "id": "c", "text": "To replace unit tests" },
+        { "id": "d", "text": "To estimate GPU memory bandwidth" }
+      ],
+      "answer": ["a"],
+      "explanation": "Clear non-goals (like 'no auto-publishing without PM sign-off') prevent scope creep and unsafe autonomy."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Why does the lesson's `validate_design_doc` reject any `HIGH`-severity risk that lacks a deterministic mitigation?",
+      "options": [
+        { "id": "a", "text": "Deterministic code is always cheaper than GPUs" },
+        { "id": "b", "text": "Probabilistic prompt instructions can be bypassed; high-severity risks require hard code controls (ACLs, schema checks, caps, or kill switches)" },
+        { "id": "c", "text": "Medium risks are more dangerous than high risks" },
+        { "id": "d", "text": "Python dataclasses only accept booleans" }
+      ],
+      "answer": ["b"],
+      "explanation": "Saying 'we will monitor hallucinations' is not a mitigation; critical risks need deterministic containment."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Why is shadow mode especially valuable before exposing a new AI feature to live users?",
+      "options": [
+        { "id": "a", "text": "Shadow mode skips calling the LLM" },
+        { "id": "b", "text": "Shadow mode automatically labels training data for free" },
+        { "id": "c", "text": "Shadow mode measures real p95 latency, token distributions, schema validity, and cost on live traffic with zero user impact" },
+        { "id": "d", "text": "Shadow mode replaces offline evaluation" }
+      ],
+      "answer": ["c"],
+      "explanation": "Offline datasets rarely capture live traffic bursts or long-tail input lengths."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What two numbers must be compared in the unit-economics check of an AI design doc?",
+      "options": [
+        { "id": "a", "text": "Embedding dimension vs batch size" },
+        { "id": "b", "text": "TTFT vs chunk overlap" },
+        { "id": "c", "text": "Number of engineers vs number of PRs" },
+        { "id": "d", "text": "`cost_per_task_usd` against `value_per_task_usd` (ensuring `cost < value`)" }
+      ],
+      "answer": ["d"],
+      "explanation": "Positive unit economics ensure scaling the AI feature creates business value rather than burning margin."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What makes an automated rollback trigger actionable during an AI feature rollout?",
+      "options": [
+        { "id": "a", "text": "Numeric thresholds (e.g., schema failure > 1%, hourly spend > 2x forecast, p95 > SLA) wired to a feature-flag kill switch" },
+        { "id": "b", "text": "A vague note to 'watch Slack for complaints'" },
+        { "id": "c", "text": "Manual quarterly code reviews" },
+        { "id": "d", "text": "Disabling all logging during canary" }
+      ],
+      "answer": ["a"],
+      "explanation": "Pre-agreed numeric thresholds remove ambiguity during an incident and stop runaway spend or bad outputs fast."
+    },
+    {
+      "id": "q6",
+      "type": "truefalse",
+      "text": "True or False: If offline golden-set evaluation passes, you can safely skip shadow and canary stages and launch straight to 100% of users.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Staged rollout (Shadow -> Canary -> GA) catches live traffic anomalies, unexpected token lengths, and cost spikes safely."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "In the Release-Notes Copilot example, how did `cost_per_task` ($0.04) compare to `value_per_task` ($4.50)?",
+      "options": [
+        { "id": "a", "text": "Negative ROI" },
+        { "id": "b", "text": "~112x positive ROI, justifying production rollout" },
+        { "id": "c", "text": "Break-even (1x)" },
+        { "id": "d", "text": "2x more expensive than manual drafting" }
+      ],
+      "answer": ["b"],
+      "explanation": "$4.50 / $0.04 = 112.5x value over inference cost."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What makes an evaluation plan in an AI design doc credible to a senior reviewer?",
+      "options": [
+        { "id": "a", "text": "Testing 5 happy-path prompts manually" },
+        { "id": "b", "text": "Promising 100% accuracy without a dataset" },
+        { "id": "c", "text": "Specifying a golden dataset (with edge/negative cases), a measured baseline, a target threshold, and online metrics" },
+        { "id": "d", "text": "Using only BLEU score on JSON outputs" }
+      ],
+      "answer": ["c"],
+      "explanation": "Both offline regression gates and online user-behavior metrics are required to prove sustained quality."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Why should an AI design doc include an explicit 'Open Questions' section?",
+      "options": [
+        { "id": "a", "text": "To prove the author didn't finish reading the codebase" },
+        { "id": "b", "text": "To list all Python dependencies" },
+        { "id": "c", "text": "To replace the architecture diagram" },
+        { "id": "d", "text": "To surface unresolved product, legal, or infra decisions with named owners and decision dates early" }
+      ],
+      "answer": ["d"],
+      "explanation": "Surfacing unknowns during design review prevents last-minute launch blockers."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "In the lesson's `validate_design_doc` unit test, how many validation errors did `bad_doc` trigger?",
+      "options": [
+        { "id": "a", "text": "7 errors (missing non-goals, trust boundaries, eval improvement, unit economics, shadow/canary, rollback trigger, and high-risk mitigation)" },
+        { "id": "b", "text": "0 errors" },
+        { "id": "c", "text": "1 error" },
+        { "id": "d", "text": "2 errors" }
+      ],
+      "answer": ["a"],
+      "explanation": "`bad_doc` intentionally violated all 7 readiness checks in `validate_design_doc`."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "In the Constructed Engineering Scenario ('The Unreviewed Big-Bang Launch'), what caused $18,000 in weekend spend?",
+      "options": [
+        { "id": "a", "text": "A DDoS attack on static CSS files" },
+        { "id": "b", "text": "Long email threads triggered a fallback to a 20x costlier frontier model with no shadow test, spend cap, or kill switch" },
+        { "id": "c", "text": "A typo in the README" },
+        { "id": "d", "text": "Running unit tests on CPU" }
+      ],
+      "answer": ["b"],
+      "explanation": "Missing shadow validation of token distributions and missing spend circuit breakers caused the runaway bill."
+    },
+    {
+      "id": "q12",
+      "type": "truefalse",
+      "text": "True or False: An AI design document should be written before building production pipelines, not retroactively after shipping.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Up-front design reviews catch missing trust boundaries, negative unit economics, and missing evals before code is written."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Which rollout sequence is standard for shipping a production AI feature?",
+      "options": [
+        { "id": "a", "text": "GA (100%) -> Shadow -> Canary" },
+        { "id": "b", "text": "Canary -> Delete tests -> GA" },
+        { "id": "c", "text": "Shadow (0% UI) -> Canary (1–5% users) -> GA (100%)" },
+        { "id": "d", "text": "Direct push to main without feature flags" }
+      ],
+      "answer": ["c"],
+      "explanation": "Shadow validates infra/latency/cost, Canary validates user acceptance, and GA ramps traffic safely."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What distinguishes a Goal from a Non-Goal in section 1 of the design doc?",
+      "options": [
+        { "id": "a", "text": "Goals are optional; non-goals are mandatory" },
+        { "id": "b", "text": "There is no difference" },
+        { "id": "c", "text": "Goals describe database schemas; non-goals describe CSS" },
+        { "id": "d", "text": "A goal is a committed v1 capability with a measurable target; a non-goal is an explicit exclusion to bound scope and risk" }
+      ],
+      "answer": ["d"],
+      "explanation": "Both together form a crisp product and safety contract."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Which evaluation rule is enforced by `validate_design_doc`?",
+      "options": [
+        { "id": "a", "text": "`eval_target_score > eval_baseline_score`" },
+        { "id": "b", "text": "`eval_target_score == 0`" },
+        { "id": "c", "text": "`eval_baseline_score == 1.0`" },
+        { "id": "d", "text": "`eval_target_score < eval_baseline_score`" }
+      ],
+      "answer": ["a"],
+      "explanation": "The proposed AI system must measurably improve over the baseline (e.g., zero-shot prompt or existing heuristic)."
+    },
+    {
+      "id": "q16",
+      "type": "truefalse",
+      "text": "True or False: Treating the LLM as a trusted monolith with direct production database credentials violates trust-boundary design.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Untrusted inputs enter the LLM context; credentials and writes must sit behind deterministic downstream gates."
+    }
+  ]
+}

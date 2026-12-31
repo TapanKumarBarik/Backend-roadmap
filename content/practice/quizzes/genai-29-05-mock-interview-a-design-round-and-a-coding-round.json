@@ -1,0 +1,211 @@
+{
+  "title": "GenAI Track 29 — 05: Mock Interview: A Design Round and a Coding Round",
+  "topic": "genai",
+  "difficulty": "advanced",
+  "module": "genai/29-ai-engineer-interview-prep/05-mock-interview-a-design-round-and-a-coding-round/README.md",
+  "description": "Timed 45-minute Enterprise Policy Copilot design round, 35-minute streaming JSON-repair coding round, and honest mock self-scoring.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "In the 45-minute Enterprise Policy Copilot design round, how should you budget minutes 0–5?",
+      "options": [
+        { "id": "a", "text": "Clarify QPS, corpus size, ACL/security requirements, and TTFT/p95 SLOs" },
+        { "id": "b", "text": "Debate PDF OCR libraries in detail" },
+        { "id": "c", "text": "Write Python unit tests" },
+        { "id": "d", "text": "Discuss company stock options" }
+      ],
+      "answer": ["a"],
+      "explanation": "Pinning down scale, SLOs, and ACL constraints in the first 5 minutes guides every architectural choice."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Why must a semantic cache key in a multi-tenant Enterprise Policy Copilot include an `acl_hash`?",
+      "options": [
+        { "id": "a", "text": "To make embeddings larger" },
+        { "id": "b", "text": "To prevent restricted HR/executive answers from leaking to unauthorized employees" },
+        { "id": "c", "text": "To disable BM25" },
+        { "id": "d", "text": "To bypass rate limiting" }
+      ],
+      "answer": ["b"],
+      "explanation": "Scoping cached answers by user permission set prevents cross-group data leaks."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "In `repair_and_parse_json`, why must the scanner track both `in_string` and `escape`?",
+      "options": [
+        { "id": "a", "text": "To count total tokens" },
+        { "id": "b", "text": "To sort JSON keys alphabetically" },
+        { "id": "c", "text": "So brackets inside string literals are ignored and escaped quotes (\\\") do not close `in_string`" },
+        { "id": "d", "text": "To convert JSON to YAML" }
+      ],
+      "answer": ["c"],
+      "explanation": "Ignoring brackets inside strings and handling backslash escapes ensures accurate bracket matching."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "When closing unclosed brackets from a truncated JSON stream, in what order must the stack be popped?",
+      "options": [
+        { "id": "a", "text": "Alphabetical order" },
+        { "id": "b", "text": "Random order" },
+        { "id": "c", "text": "FIFO (queue) order" },
+        { "id": "d", "text": "LIFO (reversed) order so innermost brackets close before outer ones" }
+      ],
+      "answer": ["d"],
+      "explanation": "Nested structures like `{\"a\": [` must close `]` before `}`, which is LIFO/reversed stack order."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What is the approximate RAM footprint of 2.5M 1536-dim float32 vectors plus ~1.5x HNSW graph overhead?",
+      "options": [
+        { "id": "a", "text": "~23–25 GB RAM (fits on a single 32–64 GB node)" },
+        { "id": "b", "text": "~250 MB RAM" },
+        { "id": "c", "text": "~500 GB RAM" },
+        { "id": "d", "text": "~4 TB RAM" }
+      ],
+      "answer": ["a"],
+      "explanation": "2.5M * 1536 * 4 bytes = 15.36 GB raw; with ~1.5x HNSW + metadata overhead it is ~23–25 GB."
+    },
+    {
+      "id": "q6",
+      "type": "truefalse",
+      "text": "True or False: Spending 22 minutes of a 45-minute AI System Design interview on PDF ingestion leaves enough time for Evals and Safety.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Over-investing in ingestion starves high-weight rubric areas like retrieval quality, ACLs, evals, and failure modes."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What is the time and space complexity of the single-pass bracket scanner in `repair_and_parse_json`?",
+      "options": [
+        { "id": "a", "text": "O(N^2) time, O(1) space" },
+        { "id": "b", "text": "O(N) time, O(N) space" },
+        { "id": "c", "text": "O(log N) time, O(1) space" },
+        { "id": "d", "text": "O(2^N) time, O(N) space" }
+      ],
+      "answer": ["b"],
+      "explanation": "The loop scans each character once in O(N) time and maintains a stack of at most O(N) open brackets."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "How should the Enterprise Policy Copilot handle queries where no retrieved chunk passes the reranker relevance threshold?",
+      "options": [
+        { "id": "a", "text": "Let the LLM guess from pretraining memory" },
+        { "id": "b", "text": "Raise temperature to 1.2" },
+        { "id": "c", "text": "Refuse cleanly with a fallback message and escalate/route to #ask-hr rather than hallucinating" },
+        { "id": "d", "text": "Return HTTP 500" }
+      ],
+      "answer": ["c"],
+      "explanation": "Threshold-gated refusal prevents hallucinated company policies when evidence is missing."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Which edge case can still break `repair_and_parse_json`?",
+      "options": [
+        { "id": "a", "text": "Markdown ```json fences" },
+        { "id": "b", "text": "Trailing commas before `}`" },
+        { "id": "c", "text": "Unclosed nested arrays" },
+        { "id": "d", "text": "Truncation mid-object key without a colon/value (e.g., `{\"a\": 1, \"b\"`)" }
+      ],
+      "answer": ["d"],
+      "explanation": "Closing `{\"a\": 1, \"b\"` as `{\"a\": 1, \"b\"}` is still invalid JSON because key `\"b\"` lacks `: value`."
+    },
+    {
+      "id": "q10",
+      "type": "truefalse",
+      "text": "True or False: In `score_mock_interview`, scoring 4.0 in Coding and 2.5 in Design results in `PASS`.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Both `design_avg >= 3.0` and `coding_avg >= 3.0` are required to pass."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "If you blank on a sizing formula mid-interview, what is the most reliable recovery technique?",
+      "options": [
+        { "id": "a", "text": "Derive it step-by-step from physical units (e.g., tensors * layers * heads * dim * tokens * bytes)" },
+        { "id": "b", "text": "Guess a random power of 2" },
+        { "id": "c", "text": "Skip sizing completely" },
+        { "id": "d", "text": "Ask the interviewer for the answer" }
+      ],
+      "answer": ["a"],
+      "explanation": "Dimensional/unit analysis reliably reconstructs KV-cache, vector RAM, and token-cost formulas."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "How should you handle Confluence permission updates that must take effect immediately in the RAG assistant?",
+      "options": [
+        { "id": "a", "text": "Re-index all 250,000 documents every minute" },
+        { "id": "b", "text": "Batch-update chunk ACL metadata via CDC or resolve `doc_id` ACLs against a low-latency permission service" },
+        { "id": "c", "text": "Ask users to ignore restricted results" },
+        { "id": "d", "text": "Store passwords in the prompt" }
+      ],
+      "answer": ["b"],
+      "explanation": "Incremental metadata updates or real-time `doc_id` ACL checks enforce permission changes without full re-indexing."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "In `lesson05_mock_round.py`, what did `repair_and_parse_json('{\"steps\": [\"retrieve\", \"rerank')` return?",
+      "options": [
+        { "id": "a", "text": "JSONDecodeError" },
+        { "id": "b", "text": "`{\"steps\": []}`" },
+        { "id": "c", "text": "`{'steps': ['retrieve', 'rerank']}`" },
+        { "id": "d", "text": "`None`" }
+      ],
+      "answer": ["c"],
+      "explanation": "The scanner closed the unclosed string quote, then closed `]` and `}` in LIFO order."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What should you do in the final 10 minutes of a 35-minute coding round?",
+      "options": [
+        { "id": "a", "text": "Rewrite the solution in another language" },
+        { "id": "b", "text": "Stop talking as soon as the code compiles" },
+        { "id": "c", "text": "Delete your comments" },
+        { "id": "d", "text": "Run `assert` unit tests (happy path + edge cases) and state time/space complexity" }
+      ],
+      "answer": ["d"],
+      "explanation": "Verifying edge cases with assertions and stating complexity cleanly closes the coding rubric."
+    },
+    {
+      "id": "q15",
+      "type": "truefalse",
+      "text": "True or False: Narrating trade-offs out loud (e.g., why RRF was chosen over raw score addition) raises your Design rubric score.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Senior/Bar-Raiser rubrics explicitly reward articulating *why* one option was chosen and what its trade-offs are."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Why should you score yourself strictly (e.g., `2` instead of `3` if you needed hints) after a mock interview?",
+      "options": [
+        { "id": "a", "text": "So your final prep hours target real rubric gaps before the actual loop" },
+        { "id": "b", "text": "Because `4` is never awarded in real interviews" },
+        { "id": "c", "text": "To avoid practicing coding" },
+        { "id": "d", "text": "Because mock scores are sent to employers" }
+      ],
+      "answer": ["a"],
+      "explanation": "Honest calibration ensures you drill weak areas rather than entering the real loop overconfident."
+    }
+  ]
+}

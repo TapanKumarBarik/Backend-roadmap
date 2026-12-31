@@ -1,0 +1,211 @@
+{
+  "title": "GenAI Track 28 — 01: Design a Customer-Support Assistant",
+  "topic": "genai",
+  "difficulty": "intermediate",
+  "module": "genai/28-ai-system-design-case-studies/01-design-a-customer-support-assistant/README.md",
+  "description": "Requirements and risks for support bots, separating read-only RAG from bounded tool calls, deterministic action gates, evaluation beyond deflection, and unit economics.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Why should autonomous refund caps (e.g., <= $50) be enforced in backend code rather than in the system prompt?",
+      "options": [
+        { "id": "a", "text": "System prompts are soft guidance that persuasive or adversarial ticket text can override" },
+        { "id": "b", "text": "LLMs cannot read numbers in system prompts" },
+        { "id": "c", "text": "Backend code is slower than LLM inference" },
+        { "id": "d", "text": "System prompts are not sent to the model" }
+      ],
+      "answer": ["a"],
+      "explanation": "Deterministic code gates outside the LLM guarantee that no prompt injection or persuasion can exceed the dollar cap."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What happens in the lesson's `SupportActionGate` when `injection_detected` is True?",
+      "options": [
+        { "id": "a", "text": "The bot issues the refund anyway if confidence >= 0.85" },
+        { "id": "b", "text": "The ticket is routed to SECURITY_BLOCK and isolated to human review" },
+        { "id": "c", "text": "The bot replies with its system prompt" },
+        { "id": "d", "text": "The ticket is silently deleted" }
+      ],
+      "answer": ["b"],
+      "explanation": "Prompt-injection attempts must be isolated immediately from autonomous tool execution."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Why is optimizing purely for ticket deflection rate dangerous?",
+      "options": [
+        { "id": "a", "text": "It reduces GPU utilization" },
+        { "id": "b", "text": "It makes the knowledge base too small" },
+        { "id": "c", "text": "It incentivizes answering low-confidence tickets, spiking wrong answers and 7-day reopens" },
+        { "id": "d", "text": "It eliminates the need for human agents" }
+      ],
+      "answer": ["c"],
+      "explanation": "Pair deflection rate with 7-day reopen rate and CSAT so deflection reflects real resolution."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "How do you prevent an attacker from using the support bot to look up another customer's order?",
+      "options": [
+        { "id": "a", "text": "Ask the user politely to only enter their own order ID" },
+        { "id": "b", "text": "Hide the order ID in Markdown" },
+        { "id": "c", "text": "Increase temperature to 1.0" },
+        { "id": "d", "text": "Verify `order.customer_id == session.user_id` inside the deterministic tool wrapper" }
+      ],
+      "answer": ["d"],
+      "explanation": "Authorization must be enforced deterministically against the authenticated session identity."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What prevents a webhook retry or agent loop from issuing the same refund twice?",
+      "options": [
+        { "id": "a", "text": "Requiring a deterministic idempotency key per `(ticket_id, action_type)` on mutating tool calls" },
+        { "id": "b", "text": "Using a larger context window" },
+        { "id": "c", "text": "Removing all timeouts" },
+        { "id": "d", "text": "Running the LLM at temperature 0" }
+      ],
+      "answer": ["a"],
+      "explanation": "Idempotency keys ensure retries of a mutating billing call do not create duplicate financial transactions."
+    },
+    {
+      "id": "q6",
+      "type": "truefalse",
+      "text": "True or False: If `kb_grounded` is False, the support assistant should answer from its general pretraining knowledge.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Company return and billing policies are private and binding; ungrounded queries must escalate or abstain."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "At ~$0.03 per AI-resolved ticket vs ~$6.50 per human ticket, what does a 50% safe deflection rate achieve on 900,000 monthly tickets?",
+      "options": [
+        { "id": "a", "text": "Higher total cost than human-only support" },
+        { "id": "b", "text": "Roughly $2.91M/month in net savings (~49.8% cost reduction)" },
+        { "id": "c", "text": "Only $500/month in savings" },
+        { "id": "d", "text": "Zero change in human workload" }
+      ],
+      "answer": ["b"],
+      "explanation": "450k AI tickets ($13.5k) + 450k human tickets ($2.925M) = $2.9385M vs $5.85M baseline."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Why do multi-turn support conversations increase token costs faster than single-turn Q&A?",
+      "options": [
+        { "id": "a", "text": "Each turn uses a more expensive model" },
+        { "id": "b", "text": "Output tokens are billed twice" },
+        { "id": "c", "text": "Each turn re-sends prior conversation history, growing input tokens roughly quadratically with turns" },
+        { "id": "d", "text": "Human agents charge per token" }
+      ],
+      "answer": ["c"],
+      "explanation": "Prompt caching, history summarization, and early escalation after 2 failed turns keep multi-turn costs bounded."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What should be included in the payload when escalating a ticket to a human agent?",
+      "options": [
+        { "id": "a", "text": "Only the ticket ID" },
+        { "id": "b", "text": "The raw system prompt and API keys" },
+        { "id": "c", "text": "An empty body so the human starts fresh" },
+        { "id": "d", "text": "A structured summary of intent, verified order metadata, retrieved policy chunks, and escalation reason" }
+      ],
+      "answer": ["d"],
+      "explanation": "Warm handoff context prevents customers from repeating themselves and speeds up human resolution."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "In the lesson's `SupportActionGate`, how are enterprise-tier refund requests handled?",
+      "options": [
+        { "id": "a", "text": "Routed to HUMAN_ESCALATE for a dedicated account handler" },
+        { "id": "b", "text": "Automatically approved up to $5,000" },
+        { "id": "c", "text": "Blocked as security attacks" },
+        { "id": "d", "text": "Ignored until end of month" }
+      ],
+      "answer": ["a"],
+      "explanation": "High-value enterprise financial disputes require dedicated human account handling."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Why separate read-only RAG responses from state-changing tool calls in the architecture?",
+      "options": [
+        { "id": "a", "text": "Read-only RAG does not need a model" },
+        { "id": "b", "text": "State-changing tools mutate billing/account state and require stricter schema, cap, and idempotency gates" },
+        { "id": "c", "text": "RAG cannot return JSON" },
+        { "id": "d", "text": "Tool calls have zero latency" }
+      ],
+      "answer": ["b"],
+      "explanation": "Blast radius differs: read-only RAG risks misinformation, while mutating tools risk unauthorized financial/state changes."
+    },
+    {
+      "id": "q12",
+      "type": "truefalse",
+      "text": "True or False: A support assistant's offline golden dataset should include negative/unanswerable tickets and prompt-injection attempts.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Testing only happy-path FAQs misses hallucinations, over-cap refunds, and adversarial inputs."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Which metric best reveals that a bot is prematurely escalating easy tickets to humans?",
+      "options": [
+        { "id": "a", "text": "Total GPU temperature" },
+        { "id": "b", "text": "Average input token length" },
+        { "id": "c", "text": "False-escalation rate (human agents resolving escalated tickets with a standard KB link)" },
+        { "id": "d", "text": "Number of system prompt words" }
+      ],
+      "answer": ["c"],
+      "explanation": "Tracking false escalations helps tune confidence thresholds and fill KB retrieval gaps."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What should happen to PII (emails, phone numbers, card last-4) before support traces are written to observability logs?",
+      "options": [
+        { "id": "a", "text": "Store them in plain text for debugging" },
+        { "id": "b", "text": "Include them in public benchmarks" },
+        { "id": "c", "text": "Send them to every third-party analytics tool" },
+        { "id": "d", "text": "Scrub or mask PII at the gateway/logging layer" }
+      ],
+      "answer": ["d"],
+      "explanation": "PII scrubbing protects customer privacy and compliance in audit and evaluation logs."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "In the batch evaluation of 6 sample tickets in the lesson, why did T-104 escalate to a human?",
+      "options": [
+        { "id": "a", "text": "Confidence was 0.72, below the 0.85 minimum threshold" },
+        { "id": "b", "text": "The requested refund was $180" },
+        { "id": "c", "text": "Prompt injection was detected" },
+        { "id": "d", "text": "The customer was enterprise tier" }
+      ],
+      "answer": ["a"],
+      "explanation": "T-104 had confidence 0.72 (< 0.85), triggering deterministic HUMAN_ESCALATE."
+    },
+    {
+      "id": "q16",
+      "type": "truefalse",
+      "text": "True or False: When a security block triggers on a support ticket, the bot should explain the exact regex or heuristic rule that caught the user.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Exposing detection rules helps attackers iterate around filters; route silently to human review."
+    }
+  ]
+}

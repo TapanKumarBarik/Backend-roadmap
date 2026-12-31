@@ -1,0 +1,211 @@
+{
+  "title": "GenAI Track 28 — 03: Design a Code-Review Assistant",
+  "topic": "genai",
+  "difficulty": "intermediate",
+  "module": "genai/28-ai-system-design-case-studies/03-design-a-code-review-assistant/README.md",
+  "description": "Scope boundaries between linters and LLM review, packing 1-hop AST repository context within token budgets, precision filtering, security on third-party PRs, and measuring developer usefulness.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Why should an AI code-review assistant NOT replace deterministic linters and typecheckers?",
+      "options": [
+        { "id": "a", "text": "Linters and compilers are fast, free, and 100% deterministic; LLMs should focus on semantic logic, edge cases, and security" },
+        { "id": "b", "text": "LLMs cannot read Python or TypeScript" },
+        { "id": "c", "text": "Linters require GPUs" },
+        { "id": "d", "text": "Typecheckers always miss syntax errors" }
+      ],
+      "answer": ["a"],
+      "explanation": "Using an LLM for formatting or unused imports wastes tokens and adds noise."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Why does reviewing a raw `git diff` without surrounding repository context cause high false positives?",
+      "options": [
+        { "id": "a", "text": "Git diffs omit file names" },
+        { "id": "b", "text": "The model cannot see caller signatures, type definitions, invariants, or unit tests outside the diff hunk" },
+        { "id": "c", "text": "Git diffs are encrypted" },
+        { "id": "d", "text": "LLMs only accept binary executables" }
+      ],
+      "answer": ["b"],
+      "explanation": "Packing 1-hop AST/import neighbors and related tests lets the LLM verify whether an assumption is actually broken."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Why must `package-lock.json` and generated files be excluded before token-budget packing?",
+      "options": [
+        { "id": "a", "text": "They contain secret API keys" },
+        { "id": "b", "text": "GitHub refuses to return them in webhooks" },
+        { "id": "c", "text": "They consume thousands of tokens with zero review value, pushing real source diffs out of the context window" },
+        { "id": "d", "text": "They cannot be tokenized" }
+      ],
+      "answer": ["c"],
+      "explanation": "In the lesson's Constructed Engineering Scenario, an unexcluded lockfile saturated a 32k window and hid auth changes."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What metric best measures whether a code-review assistant is actually useful to developers?",
+      "options": [
+        { "id": "a", "text": "Total number of comments posted per week" },
+        { "id": "b", "text": "Average character length of each comment" },
+        { "id": "c", "text": "Number of tokens sent per PR" },
+        { "id": "d", "text": "Inline comment acceptance rate (comments leading to a fix or positive reaction) vs noise/dismissal rate" }
+      ],
+      "answer": ["d"],
+      "explanation": "High comment volume with low acceptance trains developers to mute the bot."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "In the lesson's `CodeReviewEngine`, which two filters are applied in `filter_findings` before posting?",
+      "options": [
+        { "id": "a", "text": "`category != 'style'` and `confidence >= min_confidence` (0.80)" },
+        { "id": "b", "text": "Only `category == 'style'`" },
+        { "id": "c", "text": "`confidence < 0.50`" },
+        { "id": "d", "text": "Random 50% sampling" }
+      ],
+      "answer": ["a"],
+      "explanation": "Suppressing style nitpicks and low-confidence guesses keeps posted PR comments high-signal."
+    },
+    {
+      "id": "q6",
+      "type": "truefalse",
+      "text": "True or False: An AI code-review bot should be granted `CODEOWNERS` auto-approval privileges so PRs merge faster.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "LLMs are probabilistic and vulnerable to prompt injection in PRs; human sign-off must remain the merge gate."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What security risk arises when running an AI code-review bot on public or third-party PRs?",
+      "options": [
+        { "id": "a", "text": "The PR diff could exceed 10 lines" },
+        { "id": "b", "text": "Indirect prompt injection in code comments or commit messages attempting to exfiltrate CI secrets" },
+        { "id": "c", "text": "GitHub webhooks use HTTPS" },
+        { "id": "d", "text": "Tree-sitter parses ASTs too fast" }
+      ],
+      "answer": ["b"],
+      "explanation": "Run the reviewer in an isolated sandbox with zero secret access and validate output before posting."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "How do you prevent the bot from re-posting the exact same comment every time a developer pushes a new commit to the PR?",
+      "options": [
+        { "id": "a", "text": "Disable reviews after commit #1" },
+        { "id": "b", "text": "Delete all prior comments on every push" },
+        { "id": "c", "text": "Fingerprint findings by `(file_path, symbol/line_range, issue_hash)` and deduplicate against prior/dismissed comments" },
+        { "id": "d", "text": "Increase temperature to 1.5" }
+      ],
+      "answer": ["c"],
+      "explanation": "Deduplication avoids spamming developers with already-seen or already-dismissed findings."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "In the lesson's `pack_diff_context` test (4,000-token budget), which files were included?",
+      "options": [
+        { "id": "a", "text": "Only `package-lock.json`" },
+        { "id": "b", "text": "All 4 files" },
+        { "id": "c", "text": "None of the files" },
+        { "id": "d", "text": "`src/auth/token.py` (1,200 tokens) and `src/migrations/0042.py` (1,500 tokens), totaling 2,700 tokens" }
+      ],
+      "answer": ["d"],
+      "explanation": "Smallest non-ignored source files are packed first within the 4,000-token budget; `src/api/billing.py` (2,200) and `package-lock.json` are skipped."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "How should the assistant handle huge PRs (e.g., 2,000+ changed lines) that exceed its single-prompt token budget?",
+      "options": [
+        { "id": "a", "text": "Skip lockfiles/generated code, pack source files by module within budget, and explicitly state which files were skipped" },
+        { "id": "b", "text": "Silently truncate the diff without telling the author" },
+        { "id": "c", "text": "Auto-approve the PR" },
+        { "id": "d", "text": "Fail the CI build with a 500 error" }
+      ],
+      "answer": ["a"],
+      "explanation": "Transparently reporting reviewed vs skipped files builds trust and avoids false confidence."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "In the lesson's capacity math (500 devs, 2,000 runs/day, 44,000 runs/month), what was the estimated monthly LLM cost?",
+      "options": [
+        { "id": "a", "text": "~$45,000/month" },
+        { "id": "b", "text": "~$379.50/month (~$0.76/developer/month)" },
+        { "id": "c", "text": "~$12,000/month" },
+        { "id": "d", "text": "$0.00/month" }
+      ],
+      "answer": ["b"],
+      "explanation": "With 6,000 input + 450 output tokens per run and 30% system-prompt caching, total monthly cost is ~$379.50."
+    },
+    {
+      "id": "q12",
+      "type": "truefalse",
+      "text": "True or False: Dismissed bot comments are valuable negative examples for tuning confidence thresholds in offline evaluation.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Logging accepted vs dismissed findings creates a feedback loop to prune noisy rules and calibrate confidence."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Which tool is commonly used to extract 1-hop AST definitions and symbols across multiple programming languages?",
+      "options": [
+        { "id": "a", "text": "Prettier" },
+        { "id": "b", "text": "Gzip" },
+        { "id": "c", "text": "Tree-sitter" },
+        { "id": "d", "text": "Docker Compose" }
+      ],
+      "answer": ["c"],
+      "explanation": "Tree-sitter provides fast, incremental AST parsing across dozens of languages for symbol/caller extraction."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "In the lesson's `measure_usefulness` output for the 2 posted findings (`security` at 0.92, `bug` at 0.88), what were `acceptance_rate` and `noise_rate`?",
+      "options": [
+        { "id": "a", "text": "acceptance_rate=0.5, noise_rate=0.5" },
+        { "id": "b", "text": "acceptance_rate=0.0, noise_rate=1.0" },
+        { "id": "c", "text": "acceptance_rate=0.75, noise_rate=0.25" },
+        { "id": "d", "text": "acceptance_rate=1.0, noise_rate=0.0" }
+      ],
+      "answer": ["d"],
+      "explanation": "Both filtered findings were accepted by the author, yielding 100% acceptance and 0% noise."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What is a healthy target acceptance rate for posted AI code-review comments in production?",
+      "options": [
+        { "id": "a", "text": ">65% acceptance rate" },
+        { "id": "b", "text": "5% acceptance rate" },
+        { "id": "c", "text": "10% acceptance rate" },
+        { "id": "d", "text": "Acceptance rate does not matter" }
+      ],
+      "answer": ["a"],
+      "explanation": "Targeting >65% acceptance ensures developers view the bot as a helpful teammate rather than noisy spam."
+    },
+    {
+      "id": "q16",
+      "type": "truefalse",
+      "text": "True or False: Secret scanning (e.g., hardcoded AWS keys) is better handled by deterministic SAST/regex tools than by an LLM alone.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Tools like `gitleaks` and `semgrep` detect known secret patterns deterministically in seconds with low false-negative risk."
+    }
+  ]
+}

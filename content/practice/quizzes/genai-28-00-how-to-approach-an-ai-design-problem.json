@@ -1,0 +1,211 @@
+{
+  "title": "GenAI Track 28 — 00: How to Approach an AI Design Problem",
+  "topic": "genai",
+  "difficulty": "intermediate",
+  "module": "genai/28-ai-system-design-case-studies/00-how-to-approach-an-ai-design-problem/README.md",
+  "description": "Requirements and non-goals for AI features, choosing between prompting, RAG, and fine-tuning, capacity/latency/cost sizing, and the seven parts of a complete AI design.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What should you define first when approaching an open-ended AI system design problem?",
+      "options": [
+        { "id": "a", "text": "The product contract: functional requirements, latency SLAs, failure tolerance, and non-goals" },
+        { "id": "b", "text": "Which vector database vendor to deploy" },
+        { "id": "c", "text": "The LoRA rank and learning rate for fine-tuning" },
+        { "id": "d", "text": "The exact temperature and top_p hyperparameters" }
+      ],
+      "answer": ["a"],
+      "explanation": "Requirements, scale, latency budgets, and non-goals determine whether you need prompting, RAG, or fine-tuning."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "When is Retrieval-Augmented Generation (RAG) strictly preferred over fine-tuning?",
+      "options": [
+        { "id": "a", "text": "When you only need the model to output valid JSON" },
+        { "id": "b", "text": "When the task relies on private, tenant-scoped, or daily-changing facts with citations" },
+        { "id": "c", "text": "When you want to eliminate all retrieval latency" },
+        { "id": "d", "text": "When you have zero documents and 50,000 labeled classification pairs" }
+      ],
+      "answer": ["b"],
+      "explanation": "Weights are a poor database for changing or private facts; RAG injects fresh, cited knowledge at query time."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "When does fine-tuning a smaller model make the most sense?",
+      "options": [
+        { "id": "a", "text": "On day one before testing a baseline prompt" },
+        { "id": "b", "text": "When company policies change every hour" },
+        { "id": "c", "text": "When you have 1,000+ clean labeled examples and a tight latency or cost SLA that prompting cannot meet" },
+        { "id": "d", "text": "When you want to avoid writing any evaluation dataset" }
+      ],
+      "answer": ["c"],
+      "explanation": "Fine-tuning excels at distilling a stable, well-labeled task into a fast, compact model."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "In the lesson's back-of-the-envelope calculation, 10,000 DAU at 4 requests/day gives what approximate average QPS?",
+      "options": [
+        { "id": "a", "text": "40.0 QPS" },
+        { "id": "b", "text": "4.60 QPS" },
+        { "id": "c", "text": "1.39 QPS" },
+        { "id": "d", "text": "0.46 QPS" }
+      ],
+      "answer": ["d"],
+      "explanation": "40,000 requests/day divided by 86,400 seconds/day equals ~0.463 avg QPS (1.39 peak QPS at 3x burst)."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Why do output tokens usually dominate total p95 latency in a non-streaming LLM response?",
+      "options": [
+        { "id": "a", "text": "Decoding is autoregressive—each output token requires a sequential forward pass" },
+        { "id": "b", "text": "Input tokens are ignored by the GPU" },
+        { "id": "c", "text": "Vector search always takes 10 seconds" },
+        { "id": "d", "text": "Output tokens are compressed with gzip" }
+      ],
+      "answer": ["a"],
+      "explanation": "For example, 220 output tokens at 12 ms/token takes 2,640 ms, far exceeding ~45 ms retrieval and ~220 ms TTFT."
+    },
+    {
+      "id": "q6",
+      "type": "truefalse",
+      "text": "True or False: Fine-tuning is the fastest way to update an LLM with today's new company refund policy.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Updating a RAG index takes minutes; retraining and validating fine-tuned weights is slow and static."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "How does prompt caching reduce monthly LLM inference cost?",
+      "options": [
+        { "id": "a", "text": "It skips output token generation entirely" },
+        { "id": "b", "text": "It discounts repeated static prefix tokens (system prompt, tool schemas, few-shot examples)" },
+        { "id": "c", "text": "It doubles the context window size for free" },
+        { "id": "d", "text": "It removes the need for an API gateway" }
+      ],
+      "answer": ["b"],
+      "explanation": "Keeping static instructions at the start of the prompt maximizes prefix-cache hits and lowers input token spend."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Why should capacity sizing apply a burst factor (e.g., 3x) on top of average QPS?",
+      "options": [
+        { "id": "a", "text": "Because GPUs run slower at night" },
+        { "id": "b", "text": "Because Python dataclasses require 3x memory" },
+        { "id": "c", "text": "Because real user traffic arrives in spikes rather than uniformly across 86,400 seconds" },
+        { "id": "d", "text": "Because prompt caching triples request count" }
+      ],
+      "answer": ["c"],
+      "explanation": "Provisioning only for 24-hour average QPS causes 429 rate-limit errors during morning or workday peaks."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What is the role of the 'Non-Goals' section in an AI design?",
+      "options": [
+        { "id": "a", "text": "To list features that failed in production" },
+        { "id": "b", "text": "To replace the evaluation plan" },
+        { "id": "c", "text": "To hide unresolved technical debt" },
+        { "id": "d", "text": "To bound scope, blast radius, and evaluation criteria by stating what v1 will not do" }
+      ],
+      "answer": ["d"],
+      "explanation": "Explicit non-goals (such as no autonomous financial mutations) prevent scope creep and clarify safety boundaries."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "When should you introduce model tiering (routing simple queries to a small model and hard queries to a frontier model)?",
+      "options": [
+        { "id": "a", "text": "When request complexity is skewed and a fast model can handle 60–80% of traffic cheaply" },
+        { "id": "b", "text": "When all requests require identical deep reasoning" },
+        { "id": "c", "text": "Only when you have zero latency constraints" },
+        { "id": "d", "text": "Never, because routers always double total latency" }
+      ],
+      "answer": ["a"],
+      "explanation": "Routing simple lookups to compact models cuts cost and latency while preserving frontier quality for complex turns."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "In the lesson's Ticket Tagger scenario (50k DAU, 5,000 labeled examples, 550 ms p95 SLA), which strategy did the estimator select?",
+      "options": [
+        { "id": "a", "text": "Prompt Engineering with a 10k-token prompt" },
+        { "id": "b", "text": "Fine-Tuned Small Model" },
+        { "id": "c", "text": "Multi-agent debate with 5 frontier models" },
+        { "id": "d", "text": "Unbounded RAG over all company PDFs" }
+      ],
+      "answer": ["b"],
+      "explanation": "With >=1,000 labeled examples, static domain rules, and a <=600 ms SLA, a fine-tuned small model hits 520 ms p95."
+    },
+    {
+      "id": "q12",
+      "type": "truefalse",
+      "text": "True or False: Streaming tokens improves perceived responsiveness (TTFT) even when total generation time is 2–3 seconds.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Users judge responsiveness by when the first words appear (~220–300 ms TTFT), not just total completion time."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "How should you reframe a stakeholder request for '99.9% LLM accuracy'?",
+      "options": [
+        { "id": "a", "text": "Promise 100% accuracy by lowering temperature to 0" },
+        { "id": "b", "text": "Remove all evaluation metrics" },
+        { "id": "c", "text": "Separate 99.9% schema/availability SLOs from confidence-based routing and measurable offline faithfulness targets" },
+        { "id": "d", "text": "Switch from JSON to plain text" }
+      ],
+      "answer": ["c"],
+      "explanation": "Probabilistic models cannot guarantee 99.9% semantic accuracy, but deterministic gates + abstention/escalation can."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Which of the following is NOT one of the seven core parts every complete AI design covers?",
+      "options": [
+        { "id": "a", "text": "Guardrails and deterministic fallbacks" },
+        { "id": "b", "text": "Offline and online evaluation plan" },
+        { "id": "c", "text": "Capacity, latency, and cost model" },
+        { "id": "d", "text": "Custom CUDA kernel assembly for every feature" }
+      ],
+      "answer": ["d"],
+      "explanation": "Every AI design covers goals/non-goals, architecture/trust boundaries, model/RAG strategy, guardrails, eval, cost/capacity, and rollout."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What makes a fallback path 'graceful' when an LLM times out or fails schema validation?",
+      "options": [
+        { "id": "a", "text": "Serving a deterministic alternative (cached reply, rule-based answer, or human queue) without crashing" },
+        { "id": "b", "text": "Returning raw Python stack traces to the user" },
+        { "id": "c", "text": "Retrying infinitely in a tight loop" },
+        { "id": "d", "text": "Silently dropping the user's request" }
+      ],
+      "answer": ["a"],
+      "explanation": "Graceful degradation protects availability and user trust when probabilistic inference fails."
+    },
+    {
+      "id": "q16",
+      "type": "truefalse",
+      "text": "True or False: You should always test a structured prompt baseline before investing in fine-tuning.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Prompting validates the product contract and establishes a measurable baseline in hours before committing to training pipelines."
+    }
+  ]
+}

@@ -1,0 +1,211 @@
+{
+  "title": "GenAI Track 29 — 01: Language Model and Transformer Questions",
+  "topic": "genai",
+  "difficulty": "intermediate",
+  "module": "genai/29-ai-engineer-interview-prep/01-language-model-and-transformer-questions/README.md",
+  "description": "Scaled dot-product attention, prefill vs decode bottlenecks, KV-cache sizing, GQA, decoding parameters, and SFT/LoRA/DPO vs RAG.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Why does scaled dot-product attention divide QK^T by sqrt(d_k)?",
+      "options": [
+        { "id": "a", "text": "To keep dot-product variance near 1 so softmax does not saturate into near-zero gradients" },
+        { "id": "b", "text": "To reduce the sequence length by half" },
+        { "id": "c", "text": "To convert FP16 weights to INT4" },
+        { "id": "d", "text": "To remove the need for causal masking" }
+      ],
+      "answer": ["a"],
+      "explanation": "Dot products of d_k-dimensional unit-variance vectors have variance d_k; dividing by sqrt(d_k) restores unit variance."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Which hardware resource primarily bottlenecks the autoregressive decode phase of LLM inference?",
+      "options": [
+        { "id": "a", "text": "Disk seek latency" },
+        { "id": "b", "text": "HBM memory bandwidth" },
+        { "id": "c", "text": "CPU L1 cache size" },
+        { "id": "d", "text": "Tokenizer regex speed" }
+      ],
+      "answer": ["b"],
+      "explanation": "Each decode step loads all active model weights and the KV cache from HBM to generate just one token per sequence."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What is the FP16 (2 bytes) KV-cache size for an 8B GQA model (32 layers, 8 KV heads, d_head=128) at seq_len=8192 and batch=16?",
+      "options": [
+        { "id": "a", "text": "1.00 GiB" },
+        { "id": "b", "text": "4.00 GiB" },
+        { "id": "c", "text": "16.00 GiB" },
+        { "id": "d", "text": "64.00 GiB" }
+      ],
+      "answer": ["c"],
+      "explanation": "2 * 32 * 8 * 128 * 8192 * 16 * 2 bytes = 17,179,869,184 bytes = 16.00 GiB."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "How much smaller is the KV cache when switching from 64 KV heads (MHA) to 8 KV heads (GQA)?",
+      "options": [
+        { "id": "a", "text": "2x smaller" },
+        { "id": "b", "text": "4x smaller" },
+        { "id": "c", "text": "16x smaller" },
+        { "id": "d", "text": "8x smaller" }
+      ],
+      "answer": ["d"],
+      "explanation": "KV-cache memory is directly proportional to n_kv_heads, so 64 -> 8 reduces KV memory by 8x."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Which inference phase primarily determines Time To First Token (TTFT)?",
+      "options": [
+        { "id": "a", "text": "Prefill (parallel processing of all prompt tokens)" },
+        { "id": "b", "text": "Autoregressive decode" },
+        { "id": "c", "text": "LoRA weight merging" },
+        { "id": "d", "text": "DPO preference alignment" }
+      ],
+      "answer": ["a"],
+      "explanation": "Prefill processes the entire input prompt in parallel before the first output token can be sampled."
+    },
+    {
+      "id": "q6",
+      "type": "truefalse",
+      "text": "True or False: Setting temperature=0 guarantees 100% bit-identical outputs across all GPU batch sizes and hardware.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Floating-point non-associativity in parallel reductions and MoE routing can still introduce minor non-determinism."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "How does top-p (nucleus) sampling differ from top-k sampling?",
+      "options": [
+        { "id": "a", "text": "Top-p only works during prefill" },
+        { "id": "b", "text": "Top-p dynamically selects the smallest set of top tokens whose cumulative probability reaches p" },
+        { "id": "c", "text": "Top-p always keeps a fixed number of tokens" },
+        { "id": "d", "text": "Top-p disables softmax" }
+      ],
+      "answer": ["b"],
+      "explanation": "Top-p adapts the candidate pool size to the sharpness of the distribution, unlike fixed-count top-k."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "How does speculative decoding speed up generation without altering the target model's distribution?",
+      "options": [
+        { "id": "a", "text": "It skips attention layers during decode" },
+        { "id": "b", "text": "It trains a smaller model on user prompts at runtime" },
+        { "id": "c", "text": "A fast draft model proposes k tokens that the target model verifies in parallel via rejection sampling" },
+        { "id": "d", "text": "It caches all possible future sentences" }
+      ],
+      "answer": ["c"],
+      "explanation": "Parallel verification turns k sequential memory-bound steps into 1 forward pass while preserving exact target probabilities."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "When should you choose RAG over SFT/LoRA?",
+      "options": [
+        { "id": "a", "text": "When you need to change the model's output JSON formatting" },
+        { "id": "b", "text": "When you want to align tone and refusal style" },
+        { "id": "c", "text": "When you have no external documents" },
+        { "id": "d", "text": "When the assistant needs fresh, mutable, or per-tenant private facts with citations" }
+      ],
+      "answer": ["d"],
+      "explanation": "RAG injects dynamic, access-controlled knowledge at query time without retraining weights."
+    },
+    {
+      "id": "q10",
+      "type": "truefalse",
+      "text": "True or False: In KV-cache sizing, the leading factor of 2 accounts for storing both Key and Value tensors at every layer.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Every transformer layer caches both K and V tensors for prior tokens."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What advantage does LoRA provide over full-parameter SFT?",
+      "options": [
+        { "id": "a", "text": "Freezes base weights and trains small low-rank adapters, drastically cutting optimizer VRAM" },
+        { "id": "b", "text": "Eliminates the need for training data" },
+        { "id": "c", "text": "Doubles the context window automatically" },
+        { "id": "d", "text": "Replaces attention with BM25" }
+      ],
+      "answer": ["a"],
+      "explanation": "LoRA trains low-rank matrices B and A while keeping base weights frozen, slashing memory and enabling multi-adapter serving."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Why does RoPE (Rotary Position Embeddings) generalize better than fixed absolute positional embeddings?",
+      "options": [
+        { "id": "a", "text": "It removes all positional information" },
+        { "id": "b", "text": "It encodes relative token offsets m - n via 2D subspace rotations" },
+        { "id": "c", "text": "It runs on CPU instead of GPU" },
+        { "id": "d", "text": "It requires no dot products" }
+      ],
+      "answer": ["b"],
+      "explanation": "Rotating Q and K by position-dependent angles makes their inner product depend on relative distance m - n."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What problem does PagedAttention (vLLM) solve in LLM serving?",
+      "options": [
+        { "id": "a", "text": "Slow tokenizer downloads" },
+        { "id": "b", "text": "Prompt injection in PDFs" },
+        { "id": "c", "text": "KV-cache memory fragmentation from pre-allocating contiguous max-length buffers" },
+        { "id": "d", "text": "Lack of Markdown rendering" }
+      ],
+      "answer": ["c"],
+      "explanation": "PagedAttention allocates KV cache in non-contiguous fixed-size blocks, eliminating wasted reserved VRAM."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Which post-training method aligns a model using (prompt, chosen, rejected) triplets without training a separate reward model?",
+      "options": [
+        { "id": "a", "text": "BM25" },
+        { "id": "b", "text": "Pretraining" },
+        { "id": "c", "text": "Quantization" },
+        { "id": "d", "text": "DPO (Direct Preference Optimization)" }
+      ],
+      "answer": ["d"],
+      "explanation": "DPO optimizes preference pairs directly with a closed-form objective derived from the RLHF reward relationship."
+    },
+    {
+      "id": "q15",
+      "type": "truefalse",
+      "text": "True or False: Weight quantization (e.g., FP16 to INT4) speeds up memory-bandwidth-bound decode by reducing bytes read per step.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Reading 4-bit weights instead of 16-bit weights cuts HBM traffic per decode step by up to ~4x."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "In `lesson01_transformer_math.py`, what happened when causal=True was set for token 0?",
+      "options": [
+        { "id": "a", "text": "Token 0 placed 1.0 attention weight on itself and 0.0 on future tokens 1 and 2" },
+        { "id": "b", "text": "Token 0 attended equally to all future tokens" },
+        { "id": "c", "text": "Softmax returned NaN" },
+        { "id": "d", "text": "KV cache size doubled" }
+      ],
+      "answer": ["a"],
+      "explanation": "Causal masking sets future logits (j > i) to -1e9 so token 0 cannot attend to future positions."
+    }
+  ]
+}

@@ -1,0 +1,211 @@
+{
+  "title": "GenAI Track 29 — 03: Agent and Tool-Use Questions",
+  "topic": "genai",
+  "difficulty": "intermediate",
+  "module": "genai/29-ai-engineer-interview-prep/03-agent-and-tool-use-questions/README.md",
+  "description": "Workflows vs autonomous agents, bounded ReAct loops, schema validation, idempotency keys, excessive agency defenses, and trajectory evals.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "When should you choose a fixed workflow (DAG) over an autonomous ReAct agent loop?",
+      "options": [
+        { "id": "a", "text": "Whenever the step sequence is known ahead of time, to minimize latency, cost, and variance" },
+        { "id": "b", "text": "Only when you have no Python runtime" },
+        { "id": "c", "text": "Never—multi-agent loops are always better" },
+        { "id": "d", "text": "Only when temperature is 2.0" }
+      ],
+      "answer": ["a"],
+      "explanation": "Fixed workflows are faster, cheaper, deterministic, and easier to test when control flow is predictable."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Which four hard bounds should wrap every production agent loop?",
+      "options": [
+        { "id": "a", "text": "CSS width, font size, temperature, and top-p" },
+        { "id": "b", "text": "max_steps, token_budget, per-tool timeouts, and cycle/loop detection" },
+        { "id": "c", "text": "BM25 k1, RRF k, nDCG, and MRR" },
+        { "id": "d", "text": "RoPE base, head_dim, batch size, and LoRA rank" }
+      ],
+      "answer": ["b"],
+      "explanation": "Bounding steps, tokens, timeouts, and repeated identical tool calls prevents runaway cost and infinite loops."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Why must `user_id` or `tenant_id` NEVER be an LLM-supplied tool argument?",
+      "options": [
+        { "id": "a", "text": "LLMs cannot generate integers" },
+        { "id": "b", "text": "JSON schemas do not support strings" },
+        { "id": "c", "text": "Prompt injection could spoof another user's ID; identity must be injected server-side from the verified session" },
+        { "id": "d", "text": "It slows down softmax" }
+      ],
+      "answer": ["c"],
+      "explanation": "Server-side identity injection ensures untrusted prompt tokens cannot impersonate another tenant."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What does an `idempotency_key` prevent in side-effecting agent tools like `issue_refund`?",
+      "options": [
+        { "id": "a", "text": "Tokenization errors" },
+        { "id": "b", "text": "KV-cache fragmentation" },
+        { "id": "c", "text": "Position bias in LLM judges" },
+        { "id": "d", "text": "Duplicate execution (double refunds or duplicate emails) when timeouts or retries re-submit the call" }
+      ],
+      "answer": ["d"],
+      "explanation": "Idempotency keys let the downstream API replay the original result instead of executing a second side effect."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What should an agent runtime do when the model proposes a tool call with an invalid argument type (e.g., string '45' instead of int 45)?",
+      "options": [
+        { "id": "a", "text": "Reject execution at the Tool Gate and return a concise schema error so the model can self-correct" },
+        { "id": "b", "text": "Execute the API call anyway with raw strings" },
+        { "id": "c", "text": "Crash the server with HTTP 500" },
+        { "id": "d", "text": "Disable all future schema checks" }
+      ],
+      "answer": ["a"],
+      "explanation": "Returning actionable validation errors lets the model fix its arguments on the next step without unsafe execution."
+    },
+    {
+      "id": "q6",
+      "type": "truefalse",
+      "text": "True or False: Passing 40+ tool schemas into every prompt improves tool-selection accuracy.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Too many tools bloat input tokens, increase TTFT, and confuse tool selection; retrieve or scope to 3–8 relevant tools."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "In `lesson03_agent_runtime.py`, what status was returned when `lookup_order` was called twice with identical arguments?",
+      "options": [
+        { "id": "a", "text": "COMPLETED" },
+        { "id": "b", "text": "STOPPED_LOOP" },
+        { "id": "c", "text": "STOPPED_MAX_STEPS" },
+        { "id": "d", "text": "STOPPED_POLICY" }
+      ],
+      "answer": ["b"],
+      "explanation": "The cycle detector tracks `(tool_name, args)` in `seen_calls` and halts with `STOPPED_LOOP`."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "How should an agent exit cleanly if it hits `max_steps` before reaching a final answer?",
+      "options": [
+        { "id": "a", "text": "Loop infinitely until the client disconnects" },
+        { "id": "b", "text": "Return an empty string" },
+        { "id": "c", "text": "Exit the loop, log the trajectory, and run a final tool-disabled synthesis summarizing progress and next steps" },
+        { "id": "d", "text": "Double max_steps automatically" }
+      ],
+      "answer": ["c"],
+      "explanation": "Graceful degradation gives the user a helpful partial summary while preserving cost and latency bounds."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Why is returning a raw 50KB JSON API payload directly into the agent context harmful?",
+      "options": [
+        { "id": "a", "text": "JSON cannot be tokenized" },
+        { "id": "b", "text": "It speeds up prefill too much" },
+        { "id": "c", "text": "It disables idempotency" },
+        { "id": "d", "text": "It wastes token budget, spikes latency, and buries critical fields in noise" }
+      ],
+      "answer": ["d"],
+      "explanation": "Projecting and summarizing tool outputs to essential fields keeps the context compact and focused."
+    },
+    {
+      "id": "q10",
+      "type": "truefalse",
+      "text": "True or False: An agent that passes 1 out of 3 tries (`pass@3` high) is reliable enough for unattended production workflows.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Production reliability requires consistent single-run and consecutive-run success (`pass@1` and `pass^k`), not lucky retries."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "How do you test an agent in CI without hitting live external APIs?",
+      "options": [
+        { "id": "a", "text": "Use a deterministic Tool Sandbox / Mock Environment that replays responses and simulates failures" },
+        { "id": "b", "text": "Run tests against production Stripe endpoints" },
+        { "id": "c", "text": "Skip CI testing for agents" },
+        { "id": "d", "text": "Only unit test CSS" }
+      ],
+      "answer": ["a"],
+      "explanation": "Mock sandboxes let CI assert both final state and trajectory constraints deterministically at zero external risk."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "When does splitting a single agent into multiple subagents actually pay off?",
+      "options": [
+        { "id": "a", "text": "On every simple 1-step lookup" },
+        { "id": "b", "text": "When tasks need isolated contexts, smaller per-agent toolsets, or parallel read-only research" },
+        { "id": "c", "text": "To increase token spend" },
+        { "id": "d", "text": "Whenever you want higher latency" }
+      ],
+      "answer": ["b"],
+      "explanation": "Subagents help isolate polluted contexts or parallelize independent read-only work; otherwise single-agent loops are simpler."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "In `lesson03_agent_runtime.py`, what happened when the plan requested `drop_database`?",
+      "options": [
+        { "id": "a", "text": "It executed `drop_database`" },
+        { "id": "b", "text": "It retried 5 times" },
+        { "id": "c", "text": "It halted immediately with `STOPPED_POLICY` because `drop_database` was not in the tool allowlist" },
+        { "id": "d", "text": "It switched to `lookup_order`" }
+      ],
+      "answer": ["c"],
+      "explanation": "Explicit allowlisting blocks any hallucinated or injected tool name before execution."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What two dimensions should an agent evaluation suite measure beyond final answer text?",
+      "options": [
+        { "id": "a", "text": "Font family and color contrast" },
+        { "id": "b", "text": "HBM bandwidth and RoPE angle" },
+        { "id": "c", "text": "BM25 IDF and cosine norm" },
+        { "id": "d", "text": "Trajectory correctness (tool/arg accuracy) and operational efficiency (steps, tokens, policy compliance)" }
+      ],
+      "answer": ["d"],
+      "explanation": "Evaluating trajectories and budgets ensures the agent reached the right state safely and efficiently."
+    },
+    {
+      "id": "q15",
+      "type": "truefalse",
+      "text": "True or False: High-risk, irreversible write actions (like large refunds or external emails) should require a Human-in-the-Loop (HITL) gate.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "HITL confirmation limits blast radius if prompt injection or model error proposes a high-impact write."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "In the quantitative drill, why does input token cost grow faster than linearly with agent step count?",
+      "options": [
+        { "id": "a", "text": "Each step re-sends the growing conversation history and prior tool observations, causing quadratic cumulative input tokens" },
+        { "id": "b", "text": "Model weights double on every step" },
+        { "id": "c", "text": "Tokenizers double string length each turn" },
+        { "id": "d", "text": "Idempotency keys are 10k tokens long" }
+      ],
+      "answer": ["a"],
+      "explanation": "Appending ~500 tokens per step means step k re-processes all prior steps, making cumulative input cost O(k^2)."
+    }
+  ]
+}

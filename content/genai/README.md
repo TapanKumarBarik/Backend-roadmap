@@ -82,6 +82,13 @@ Go in order within a group. The groups build on each other: you cannot reason we
 | 26 | [LLMOps in Production](26-llmops-in-production/README.md) | Versioning, release gates, rollouts, cost controls, monitoring and incident response for LLM applications |
 | 27 | [AI-Assisted Development and Python for AI](27-ai-assisted-development-and-python-for-ai/README.md) | Using coding assistants well, Python habits for AI work, and serving a model with FastAPI |
 
+### Case studies and interviews
+
+| # | Track | What it covers |
+|---|-------|-----------------|
+| 28 | [AI System Design Case Studies and the Design Document](28-ai-system-design-case-studies/README.md) | Worked designs of complete AI features and a written design document |
+| 29 | [AI Engineer Interview Prep](29-ai-engineer-interview-prep/README.md) | The questions AI-engineer interviews ask, and a mock interview |
+
 ### Coming next
 
 These tracks have their outline and lesson list, and the lessons are being written one at a time.
@@ -91,8 +98,6 @@ These tracks have their outline and lesson list, and the lessons are being writt
 | 20 | [Inference Performance: Kernels and Compilers](20-inference-performance-kernels-and-compilers/README.md) | Where inference time goes inside a GPU, fused attention kernels, CUDA graphs, Triton and compilers |
 | 21 | [Serving at Scale: Parallelism and Routing](21-serving-at-scale-parallelism-and-routing/README.md) | Splitting a model across GPUs, separating prefill from decode, caching across machines, routing, latency targets and cost per token |
 | 22 | [Model Compression and On-Device Inference](22-model-compression-and-on-device-inference/README.md) | Quantisation in depth, pruning, distillation, and running models on a laptop, a phone or in the browser |
-| 28 | [AI System Design Case Studies and the Design Document](28-ai-system-design-case-studies/README.md) | Worked designs of complete AI features and a written design document |
-| 29 | [AI Engineer Interview Prep](29-ai-engineer-interview-prep/README.md) | The questions AI-engineer interviews ask, and a mock interview |
 
 ## How a lesson works
 

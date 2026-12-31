@@ -1,0 +1,211 @@
+{
+  "title": "GenAI Track 29 — 02: Retrieval and RAG Questions",
+  "topic": "genai",
+  "difficulty": "intermediate",
+  "module": "genai/29-ai-engineer-interview-prep/02-retrieval-and-rag-questions/README.md",
+  "description": "Hybrid BM25 + dense retrieval, Reciprocal Rank Fusion, cross-encoder reranking, structure-aware chunking, pre-retrieval ACLs, and RAG evaluation.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Why do pure dense embeddings often miss queries containing exact error codes like ERR_4091?",
+      "options": [
+        { "id": "a", "text": "Dense models compress text into semantic concepts and treat rare alphanumeric IDs poorly compared to BM25" },
+        { "id": "b", "text": "Vector databases cannot index strings" },
+        { "id": "c", "text": "Cosine similarity only works on integers" },
+        { "id": "d", "text": "BM25 uses GPU Tensor Cores" }
+      ],
+      "answer": ["a"],
+      "explanation": "Sparse lexical search (BM25) excels at exact token/identifier matching where dense semantic embeddings blur rare codes."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Why is Reciprocal Rank Fusion (RRF) preferred over naively adding raw BM25 and cosine scores?",
+      "options": [
+        { "id": "a", "text": "RRF requires training a neural network" },
+        { "id": "b", "text": "BM25 scores are unbounded while cosine scores lie in [-1, 1]; RRF uses scale-invariant ranks" },
+        { "id": "c", "text": "RRF eliminates the need for an index" },
+        { "id": "d", "text": "Cosine similarity is always negative" }
+      ],
+      "answer": ["b"],
+      "explanation": "RRF sums 1 / (k + rank) across lists, avoiding uncalibrated score-scale mismatches."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "In a two-stage RAG pipeline, what role does the cross-encoder play?",
+      "options": [
+        { "id": "a", "text": "Splitting PDFs into chunks" },
+        { "id": "b", "text": "Generating the final user answer" },
+        { "id": "c", "text": "Reranking top-30–50 candidates down to top-5 with full query-document cross-attention" },
+        { "id": "d", "text": "Enforcing rate limits" }
+      ],
+      "answer": ["c"],
+      "explanation": "Cross-encoders are too slow to scan millions of docs, but highly accurate at reranking a small candidate pool."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "If the gold chunk is in Top-50 but NOT in Top-5, what part of the RAG pipeline needs fixing?",
+      "options": [
+        { "id": "a", "text": "System prompt tone" },
+        { "id": "b", "text": "Token-bucket rate limiter" },
+        { "id": "c", "text": "Decoding temperature" },
+        { "id": "d", "text": "The ranking/reranking stage (e.g., cross-encoder or RRF tuning)" }
+      ],
+      "answer": ["d"],
+      "explanation": "Retrieval found the chunk in Top-50, so the failure is ranking precision rather than recall or generation."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Where must tenant/role access control (ACL) filtering be applied in a multi-tenant RAG system?",
+      "options": [
+        { "id": "a", "text": "Pre-retrieval inside the search/index query predicate" },
+        { "id": "b", "text": "Inside the LLM system prompt ('do not quote other tenants')" },
+        { "id": "c", "text": "After the LLM generates the response" },
+        { "id": "d", "text": "In browser CSS" }
+      ],
+      "answer": ["a"],
+      "explanation": "Pre-retrieval ACL filtering prevents unauthorized chunks from ever entering the model context or collapsing top-k results."
+    },
+    {
+      "id": "q6",
+      "type": "truefalse",
+      "text": "True or False: Increasing top-k from 5 to 30 always improves RAG answer quality.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Extra low-relevance chunks increase noise, latency, cost, and lost-in-the-middle distraction."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Which metric specifically measures how high the *first* relevant document appears in the ranking?",
+      "options": [
+        { "id": "a", "text": "Perplexity" },
+        { "id": "b", "text": "MRR (Mean Reciprocal Rank)" },
+        { "id": "c", "text": "BLEU" },
+        { "id": "d", "text": "TTFT" }
+      ],
+      "answer": ["b"],
+      "explanation": "MRR computes 1 / rank of the first relevant document."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Why should you prepend `[Doc Title > Section Heading]` to each chunk before embedding?",
+      "options": [
+        { "id": "a", "text": "It compresses vector dimensions" },
+        { "id": "b", "text": "It disables BM25" },
+        { "id": "c", "text": "It preserves parent context so chunks remain unambiguous when separated from the full document" },
+        { "id": "d", "text": "It encrypts the chunk" }
+      ],
+      "answer": ["c"],
+      "explanation": "Contextual prefixes prevent generic sections (e.g., 'Step 2: Restart') from colliding across different services."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "In the RAG evaluation split, what does 'Faithfulness' measure?",
+      "options": [
+        { "id": "a", "text": "How fast the vector DB responds" },
+        { "id": "b", "text": "Whether the answer uses polite grammar" },
+        { "id": "c", "text": "How many tokens were cached" },
+        { "id": "d", "text": "Whether every claim in the generated answer is entailed by the retrieved chunks" }
+      ],
+      "answer": ["d"],
+      "explanation": "Faithfulness (groundedness) detects hallucinations that contradict or go beyond the retrieved evidence."
+    },
+    {
+      "id": "q10",
+      "type": "truefalse",
+      "text": "True or False: In `lesson02_rag_eval.py`, combining BM25 and dense rankings via RRF achieved Recall@2 = 1.00.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Both relevant documents (`doc_auth` and `doc_err`) landed in the top 2 of the RRF-fused list."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What is the 'lost in the middle' phenomenon in long-context RAG?",
+      "options": [
+        { "id": "a", "text": "LLMs attend less reliably to chunks placed in the middle of a long context than at the start or end" },
+        { "id": "b", "text": "Vector indexes drop every second document" },
+        { "id": "c", "text": "BM25 ignores middle words in a sentence" },
+        { "id": "d", "text": "JSON parsers skip middle keys" }
+      ],
+      "answer": ["a"],
+      "explanation": "Position bias causes models to under-attend to evidence buried in the middle of many retrieved chunks."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "How does a RAG system handle multi-hop questions like 'Compare the SLA of Service A and Service B'?",
+      "options": [
+        { "id": "a", "text": "Lower temperature to 0" },
+        { "id": "b", "text": "Query decomposition or iterative retrieval to fetch evidence for each entity separately" },
+        { "id": "c", "text": "Remove BM25 from the pipeline" },
+        { "id": "d", "text": "Use smaller chunk overlap" }
+      ],
+      "answer": ["b"],
+      "explanation": "Decomposing into sub-queries ensures both Service A and Service B documents are retrieved."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What happens if an ingestion pipeline updates a document without deleting old chunk IDs (tombstones)?",
+      "options": [
+        { "id": "a", "text": "The index refuses to boot" },
+        { "id": "b", "text": "Tokenization speeds up" },
+        { "id": "c", "text": "Stale chunks remain searchable and cause the assistant to cite outdated policies" },
+        { "id": "d", "text": "nDCG automatically improves" }
+      ],
+      "answer": ["c"],
+      "explanation": "Without tombstones/deletes on update, superseded chunks compete with new versions."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What is the main risk of using HyDE (Hypothetical Document Embeddings)?",
+      "options": [
+        { "id": "a", "text": "It removes all punctuation" },
+        { "id": "b", "text": "It cannot work with cosine similarity" },
+        { "id": "c", "text": "It disables ACLs" },
+        { "id": "d", "text": "Extra TTFT latency and potential hallucinated entities in the hypothetical doc steering retrieval off-topic" }
+      ],
+      "answer": ["d"],
+      "explanation": "HyDE adds an LLM call before retrieval and can drift if the hypothetical answer invents wrong terms."
+    },
+    {
+      "id": "q15",
+      "type": "truefalse",
+      "text": "True or False: nDCG@k rewards placing higher-relevance-grade documents earlier in the top-k list.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "nDCG discounts gains logarithmically by rank position, rewarding ideal ordering of graded relevance."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Why does post-filtering ACLs on a shared HNSW vector index fail for smaller tenants?",
+      "options": [
+        { "id": "a", "text": "Global top-k may be filled by larger tenants, leaving zero results after filtering" },
+        { "id": "b", "text": "HNSW cannot store float32 vectors" },
+        { "id": "c", "text": "Post-filtering increases BM25 IDF" },
+        { "id": "d", "text": "It violates JSON schema" }
+      ],
+      "answer": ["a"],
+      "explanation": "When global neighbors belong to other tenants, post-retrieval filtering collapses recall."
+    }
+  ]
+}

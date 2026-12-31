@@ -211992,6 +211992,5010 @@
     }
    ]
   },
+  "genai-28-00-how-to-approach-an-ai-design-problem": {
+   "title": "GenAI Track 28 — 00: How to Approach an AI Design Problem",
+   "topic": "genai",
+   "difficulty": "intermediate",
+   "module": "genai/28-ai-system-design-case-studies/00-how-to-approach-an-ai-design-problem/README.md",
+   "description": "Requirements and non-goals for AI features, choosing between prompting, RAG, and fine-tuning, capacity/latency/cost sizing, and the seven parts of a complete AI design.",
+   "questions": [
+    {
+     "id": "q1",
+     "type": "single",
+     "text": "What should you define first when approaching an open-ended AI system design problem?",
+     "options": [
+      {
+       "id": "a",
+       "text": "The product contract: functional requirements, latency SLAs, failure tolerance, and non-goals"
+      },
+      {
+       "id": "b",
+       "text": "Which vector database vendor to deploy"
+      },
+      {
+       "id": "c",
+       "text": "The LoRA rank and learning rate for fine-tuning"
+      },
+      {
+       "id": "d",
+       "text": "The exact temperature and top_p hyperparameters"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Requirements, scale, latency budgets, and non-goals determine whether you need prompting, RAG, or fine-tuning."
+    },
+    {
+     "id": "q2",
+     "type": "single",
+     "text": "When is Retrieval-Augmented Generation (RAG) strictly preferred over fine-tuning?",
+     "options": [
+      {
+       "id": "a",
+       "text": "When you only need the model to output valid JSON"
+      },
+      {
+       "id": "b",
+       "text": "When the task relies on private, tenant-scoped, or daily-changing facts with citations"
+      },
+      {
+       "id": "c",
+       "text": "When you want to eliminate all retrieval latency"
+      },
+      {
+       "id": "d",
+       "text": "When you have zero documents and 50,000 labeled classification pairs"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Weights are a poor database for changing or private facts; RAG injects fresh, cited knowledge at query time."
+    },
+    {
+     "id": "q3",
+     "type": "single",
+     "text": "When does fine-tuning a smaller model make the most sense?",
+     "options": [
+      {
+       "id": "a",
+       "text": "On day one before testing a baseline prompt"
+      },
+      {
+       "id": "b",
+       "text": "When company policies change every hour"
+      },
+      {
+       "id": "c",
+       "text": "When you have 1,000+ clean labeled examples and a tight latency or cost SLA that prompting cannot meet"
+      },
+      {
+       "id": "d",
+       "text": "When you want to avoid writing any evaluation dataset"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "Fine-tuning excels at distilling a stable, well-labeled task into a fast, compact model."
+    },
+    {
+     "id": "q4",
+     "type": "single",
+     "text": "In the lesson's back-of-the-envelope calculation, 10,000 DAU at 4 requests/day gives what approximate average QPS?",
+     "options": [
+      {
+       "id": "a",
+       "text": "40.0 QPS"
+      },
+      {
+       "id": "b",
+       "text": "4.60 QPS"
+      },
+      {
+       "id": "c",
+       "text": "1.39 QPS"
+      },
+      {
+       "id": "d",
+       "text": "0.46 QPS"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "40,000 requests/day divided by 86,400 seconds/day equals ~0.463 avg QPS (1.39 peak QPS at 3x burst)."
+    },
+    {
+     "id": "q5",
+     "type": "single",
+     "text": "Why do output tokens usually dominate total p95 latency in a non-streaming LLM response?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Decoding is autoregressive—each output token requires a sequential forward pass"
+      },
+      {
+       "id": "b",
+       "text": "Input tokens are ignored by the GPU"
+      },
+      {
+       "id": "c",
+       "text": "Vector search always takes 10 seconds"
+      },
+      {
+       "id": "d",
+       "text": "Output tokens are compressed with gzip"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "For example, 220 output tokens at 12 ms/token takes 2,640 ms, far exceeding ~45 ms retrieval and ~220 ms TTFT."
+    },
+    {
+     "id": "q6",
+     "type": "truefalse",
+     "text": "True or False: Fine-tuning is the fastest way to update an LLM with today's new company refund policy.",
+     "options": [
+      {
+       "id": "true",
+       "text": "True"
+      },
+      {
+       "id": "false",
+       "text": "False"
+      }
+     ],
+     "answer": [
+      "false"
+     ],
+     "explanation": "Updating a RAG index takes minutes; retraining and validating fine-tuned weights is slow and static."
+    },
+    {
+     "id": "q7",
+     "type": "single",
+     "text": "How does prompt caching reduce monthly LLM inference cost?",
+     "options": [
+      {
+       "id": "a",
+       "text": "It skips output token generation entirely"
+      },
+      {
+       "id": "b",
+       "text": "It discounts repeated static prefix tokens (system prompt, tool schemas, few-shot examples)"
+      },
+      {
+       "id": "c",
+       "text": "It doubles the context window size for free"
+      },
+      {
+       "id": "d",
+       "text": "It removes the need for an API gateway"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Keeping static instructions at the start of the prompt maximizes prefix-cache hits and lowers input token spend."
+    },
+    {
+     "id": "q8",
+     "type": "single",
+     "text": "Why should capacity sizing apply a burst factor (e.g., 3x) on top of average QPS?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Because GPUs run slower at night"
+      },
+      {
+       "id": "b",
+       "text": "Because Python dataclasses require 3x memory"
+      },
+      {
+       "id": "c",
+       "text": "Because real user traffic arrives in spikes rather than uniformly across 86,400 seconds"
+      },
+      {
+       "id": "d",
+       "text": "Because prompt caching triples request count"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "Provisioning only for 24-hour average QPS causes 429 rate-limit errors during morning or workday peaks."
+    },
+    {
+     "id": "q9",
+     "type": "single",
+     "text": "What is the role of the 'Non-Goals' section in an AI design?",
+     "options": [
+      {
+       "id": "a",
+       "text": "To list features that failed in production"
+      },
+      {
+       "id": "b",
+       "text": "To replace the evaluation plan"
+      },
+      {
+       "id": "c",
+       "text": "To hide unresolved technical debt"
+      },
+      {
+       "id": "d",
+       "text": "To bound scope, blast radius, and evaluation criteria by stating what v1 will not do"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "Explicit non-goals (such as no autonomous financial mutations) prevent scope creep and clarify safety boundaries."
+    },
+    {
+     "id": "q10",
+     "type": "single",
+     "text": "When should you introduce model tiering (routing simple queries to a small model and hard queries to a frontier model)?",
+     "options": [
+      {
+       "id": "a",
+       "text": "When request complexity is skewed and a fast model can handle 60–80% of traffic cheaply"
+      },
+      {
+       "id": "b",
+       "text": "When all requests require identical deep reasoning"
+      },
+      {
+       "id": "c",
+       "text": "Only when you have zero latency constraints"
+      },
+      {
+       "id": "d",
+       "text": "Never, because routers always double total latency"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Routing simple lookups to compact models cuts cost and latency while preserving frontier quality for complex turns."
+    },
+    {
+     "id": "q11",
+     "type": "single",
+     "text": "In the lesson's Ticket Tagger scenario (50k DAU, 5,000 labeled examples, 550 ms p95 SLA), which strategy did the estimator select?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Prompt Engineering with a 10k-token prompt"
+      },
+      {
+       "id": "b",
+       "text": "Fine-Tuned Small Model"
+      },
+      {
+       "id": "c",
+       "text": "Multi-agent debate with 5 frontier models"
+      },
+      {
+       "id": "d",
+       "text": "Unbounded RAG over all company PDFs"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "With >=1,000 labeled examples, static domain rules, and a <=600 ms SLA, a fine-tuned small model hits 520 ms p95."
+    },
+    {
+     "id": "q12",
+     "type": "truefalse",
+     "text": "True or False: Streaming tokens improves perceived responsiveness (TTFT) even when total generation time is 2–3 seconds.",
+     "options": [
+      {
+       "id": "true",
+       "text": "True"
+      },
+      {
+       "id": "false",
+       "text": "False"
+      }
+     ],
+     "answer": [
+      "true"
+     ],
+     "explanation": "Users judge responsiveness by when the first words appear (~220–300 ms TTFT), not just total completion time."
+    },
+    {
+     "id": "q13",
+     "type": "single",
+     "text": "How should you reframe a stakeholder request for '99.9% LLM accuracy'?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Promise 100% accuracy by lowering temperature to 0"
+      },
+      {
+       "id": "b",
+       "text": "Remove all evaluation metrics"
+      },
+      {
+       "id": "c",
+       "text": "Separate 99.9% schema/availability SLOs from confidence-based routing and measurable offline faithfulness targets"
+      },
+      {
+       "id": "d",
+       "text": "Switch from JSON to plain text"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "Probabilistic models cannot guarantee 99.9% semantic accuracy, but deterministic gates + abstention/escalation can."
+    },
+    {
+     "id": "q14",
+     "type": "single",
+     "text": "Which of the following is NOT one of the seven core parts every complete AI design covers?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Guardrails and deterministic fallbacks"
+      },
+      {
+       "id": "b",
+       "text": "Offline and online evaluation plan"
+      },
+      {
+       "id": "c",
+       "text": "Capacity, latency, and cost model"
+      },
+      {
+       "id": "d",
+       "text": "Custom CUDA kernel assembly for every feature"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "Every AI design covers goals/non-goals, architecture/trust boundaries, model/RAG strategy, guardrails, eval, cost/capacity, and rollout."
+    },
+    {
+     "id": "q15",
+     "type": "single",
+     "text": "What makes a fallback path 'graceful' when an LLM times out or fails schema validation?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Serving a deterministic alternative (cached reply, rule-based answer, or human queue) without crashing"
+      },
+      {
+       "id": "b",
+       "text": "Returning raw Python stack traces to the user"
+      },
+      {
+       "id": "c",
+       "text": "Retrying infinitely in a tight loop"
+      },
+      {
+       "id": "d",
+       "text": "Silently dropping the user's request"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Graceful degradation protects availability and user trust when probabilistic inference fails."
+    },
+    {
+     "id": "q16",
+     "type": "truefalse",
+     "text": "True or False: You should always test a structured prompt baseline before investing in fine-tuning.",
+     "options": [
+      {
+       "id": "true",
+       "text": "True"
+      },
+      {
+       "id": "false",
+       "text": "False"
+      }
+     ],
+     "answer": [
+      "true"
+     ],
+     "explanation": "Prompting validates the product contract and establishes a measurable baseline in hours before committing to training pipelines."
+    }
+   ]
+  },
+  "genai-28-01-design-a-customer-support-assistant": {
+   "title": "GenAI Track 28 — 01: Design a Customer-Support Assistant",
+   "topic": "genai",
+   "difficulty": "intermediate",
+   "module": "genai/28-ai-system-design-case-studies/01-design-a-customer-support-assistant/README.md",
+   "description": "Requirements and risks for support bots, separating read-only RAG from bounded tool calls, deterministic action gates, evaluation beyond deflection, and unit economics.",
+   "questions": [
+    {
+     "id": "q1",
+     "type": "single",
+     "text": "Why should autonomous refund caps (e.g., <= $50) be enforced in backend code rather than in the system prompt?",
+     "options": [
+      {
+       "id": "a",
+       "text": "System prompts are soft guidance that persuasive or adversarial ticket text can override"
+      },
+      {
+       "id": "b",
+       "text": "LLMs cannot read numbers in system prompts"
+      },
+      {
+       "id": "c",
+       "text": "Backend code is slower than LLM inference"
+      },
+      {
+       "id": "d",
+       "text": "System prompts are not sent to the model"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Deterministic code gates outside the LLM guarantee that no prompt injection or persuasion can exceed the dollar cap."
+    },
+    {
+     "id": "q2",
+     "type": "single",
+     "text": "What happens in the lesson's `SupportActionGate` when `injection_detected` is True?",
+     "options": [
+      {
+       "id": "a",
+       "text": "The bot issues the refund anyway if confidence >= 0.85"
+      },
+      {
+       "id": "b",
+       "text": "The ticket is routed to SECURITY_BLOCK and isolated to human review"
+      },
+      {
+       "id": "c",
+       "text": "The bot replies with its system prompt"
+      },
+      {
+       "id": "d",
+       "text": "The ticket is silently deleted"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Prompt-injection attempts must be isolated immediately from autonomous tool execution."
+    },
+    {
+     "id": "q3",
+     "type": "single",
+     "text": "Why is optimizing purely for ticket deflection rate dangerous?",
+     "options": [
+      {
+       "id": "a",
+       "text": "It reduces GPU utilization"
+      },
+      {
+       "id": "b",
+       "text": "It makes the knowledge base too small"
+      },
+      {
+       "id": "c",
+       "text": "It incentivizes answering low-confidence tickets, spiking wrong answers and 7-day reopens"
+      },
+      {
+       "id": "d",
+       "text": "It eliminates the need for human agents"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "Pair deflection rate with 7-day reopen rate and CSAT so deflection reflects real resolution."
+    },
+    {
+     "id": "q4",
+     "type": "single",
+     "text": "How do you prevent an attacker from using the support bot to look up another customer's order?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Ask the user politely to only enter their own order ID"
+      },
+      {
+       "id": "b",
+       "text": "Hide the order ID in Markdown"
+      },
+      {
+       "id": "c",
+       "text": "Increase temperature to 1.0"
+      },
+      {
+       "id": "d",
+       "text": "Verify `order.customer_id == session.user_id` inside the deterministic tool wrapper"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "Authorization must be enforced deterministically against the authenticated session identity."
+    },
+    {
+     "id": "q5",
+     "type": "single",
+     "text": "What prevents a webhook retry or agent loop from issuing the same refund twice?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Requiring a deterministic idempotency key per `(ticket_id, action_type)` on mutating tool calls"
+      },
+      {
+       "id": "b",
+       "text": "Using a larger context window"
+      },
+      {
+       "id": "c",
+       "text": "Removing all timeouts"
+      },
+      {
+       "id": "d",
+       "text": "Running the LLM at temperature 0"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Idempotency keys ensure retries of a mutating billing call do not create duplicate financial transactions."
+    },
+    {
+     "id": "q6",
+     "type": "truefalse",
+     "text": "True or False: If `kb_grounded` is False, the support assistant should answer from its general pretraining knowledge.",
+     "options": [
+      {
+       "id": "true",
+       "text": "True"
+      },
+      {
+       "id": "false",
+       "text": "False"
+      }
+     ],
+     "answer": [
+      "false"
+     ],
+     "explanation": "Company return and billing policies are private and binding; ungrounded queries must escalate or abstain."
+    },
+    {
+     "id": "q7",
+     "type": "single",
+     "text": "At ~$0.03 per AI-resolved ticket vs ~$6.50 per human ticket, what does a 50% safe deflection rate achieve on 900,000 monthly tickets?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Higher total cost than human-only support"
+      },
+      {
+       "id": "b",
+       "text": "Roughly $2.91M/month in net savings (~49.8% cost reduction)"
+      },
+      {
+       "id": "c",
+       "text": "Only $500/month in savings"
+      },
+      {
+       "id": "d",
+       "text": "Zero change in human workload"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "450k AI tickets ($13.5k) + 450k human tickets ($2.925M) = $2.9385M vs $5.85M baseline."
+    },
+    {
+     "id": "q8",
+     "type": "single",
+     "text": "Why do multi-turn support conversations increase token costs faster than single-turn Q&A?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Each turn uses a more expensive model"
+      },
+      {
+       "id": "b",
+       "text": "Output tokens are billed twice"
+      },
+      {
+       "id": "c",
+       "text": "Each turn re-sends prior conversation history, growing input tokens roughly quadratically with turns"
+      },
+      {
+       "id": "d",
+       "text": "Human agents charge per token"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "Prompt caching, history summarization, and early escalation after 2 failed turns keep multi-turn costs bounded."
+    },
+    {
+     "id": "q9",
+     "type": "single",
+     "text": "What should be included in the payload when escalating a ticket to a human agent?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Only the ticket ID"
+      },
+      {
+       "id": "b",
+       "text": "The raw system prompt and API keys"
+      },
+      {
+       "id": "c",
+       "text": "An empty body so the human starts fresh"
+      },
+      {
+       "id": "d",
+       "text": "A structured summary of intent, verified order metadata, retrieved policy chunks, and escalation reason"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "Warm handoff context prevents customers from repeating themselves and speeds up human resolution."
+    },
+    {
+     "id": "q10",
+     "type": "single",
+     "text": "In the lesson's `SupportActionGate`, how are enterprise-tier refund requests handled?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Routed to HUMAN_ESCALATE for a dedicated account handler"
+      },
+      {
+       "id": "b",
+       "text": "Automatically approved up to $5,000"
+      },
+      {
+       "id": "c",
+       "text": "Blocked as security attacks"
+      },
+      {
+       "id": "d",
+       "text": "Ignored until end of month"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "High-value enterprise financial disputes require dedicated human account handling."
+    },
+    {
+     "id": "q11",
+     "type": "single",
+     "text": "Why separate read-only RAG responses from state-changing tool calls in the architecture?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Read-only RAG does not need a model"
+      },
+      {
+       "id": "b",
+       "text": "State-changing tools mutate billing/account state and require stricter schema, cap, and idempotency gates"
+      },
+      {
+       "id": "c",
+       "text": "RAG cannot return JSON"
+      },
+      {
+       "id": "d",
+       "text": "Tool calls have zero latency"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Blast radius differs: read-only RAG risks misinformation, while mutating tools risk unauthorized financial/state changes."
+    },
+    {
+     "id": "q12",
+     "type": "truefalse",
+     "text": "True or False: A support assistant's offline golden dataset should include negative/unanswerable tickets and prompt-injection attempts.",
+     "options": [
+      {
+       "id": "true",
+       "text": "True"
+      },
+      {
+       "id": "false",
+       "text": "False"
+      }
+     ],
+     "answer": [
+      "true"
+     ],
+     "explanation": "Testing only happy-path FAQs misses hallucinations, over-cap refunds, and adversarial inputs."
+    },
+    {
+     "id": "q13",
+     "type": "single",
+     "text": "Which metric best reveals that a bot is prematurely escalating easy tickets to humans?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Total GPU temperature"
+      },
+      {
+       "id": "b",
+       "text": "Average input token length"
+      },
+      {
+       "id": "c",
+       "text": "False-escalation rate (human agents resolving escalated tickets with a standard KB link)"
+      },
+      {
+       "id": "d",
+       "text": "Number of system prompt words"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "Tracking false escalations helps tune confidence thresholds and fill KB retrieval gaps."
+    },
+    {
+     "id": "q14",
+     "type": "single",
+     "text": "What should happen to PII (emails, phone numbers, card last-4) before support traces are written to observability logs?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Store them in plain text for debugging"
+      },
+      {
+       "id": "b",
+       "text": "Include them in public benchmarks"
+      },
+      {
+       "id": "c",
+       "text": "Send them to every third-party analytics tool"
+      },
+      {
+       "id": "d",
+       "text": "Scrub or mask PII at the gateway/logging layer"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "PII scrubbing protects customer privacy and compliance in audit and evaluation logs."
+    },
+    {
+     "id": "q15",
+     "type": "single",
+     "text": "In the batch evaluation of 6 sample tickets in the lesson, why did T-104 escalate to a human?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Confidence was 0.72, below the 0.85 minimum threshold"
+      },
+      {
+       "id": "b",
+       "text": "The requested refund was $180"
+      },
+      {
+       "id": "c",
+       "text": "Prompt injection was detected"
+      },
+      {
+       "id": "d",
+       "text": "The customer was enterprise tier"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "T-104 had confidence 0.72 (< 0.85), triggering deterministic HUMAN_ESCALATE."
+    },
+    {
+     "id": "q16",
+     "type": "truefalse",
+     "text": "True or False: When a security block triggers on a support ticket, the bot should explain the exact regex or heuristic rule that caught the user.",
+     "options": [
+      {
+       "id": "true",
+       "text": "True"
+      },
+      {
+       "id": "false",
+       "text": "False"
+      }
+     ],
+     "answer": [
+      "false"
+     ],
+     "explanation": "Exposing detection rules helps attackers iterate around filters; route silently to human review."
+    }
+   ]
+  },
+  "genai-28-02-design-a-question-answering-system-over-company-documents": {
+   "title": "GenAI Track 28 — 02: Design a QA System over Company Documents",
+   "topic": "genai",
+   "difficulty": "intermediate",
+   "module": "genai/28-ai-system-design-case-studies/02-design-a-question-answering-system-over-company-documents/README.md",
+   "description": "Pre-retrieval ACL enforcement, hybrid search with Reciprocal Rank Fusion (RRF), incremental CDC freshness, citation verification, and split retrieval/generation evaluation.",
+   "questions": [
+    {
+     "id": "q1",
+     "type": "single",
+     "text": "Why must document ACLs be enforced pre-retrieval rather than post-retrieval?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Post-retrieval filtering can drop all top-K hits when restricted docs rank highest, returning false empty results"
+      },
+      {
+       "id": "b",
+       "text": "Vector databases cannot store string metadata"
+      },
+      {
+       "id": "c",
+       "text": "Pre-retrieval filtering doubles embedding dimensions"
+      },
+      {
+       "id": "d",
+       "text": "Post-retrieval filtering is not supported in Python"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Filtering inside the search query ensures only authorized documents compete for top-K slots."
+    },
+    {
+     "id": "q2",
+     "type": "single",
+     "text": "Why does hybrid search (BM25 + dense vectors) outperform dense vectors alone on company documents?",
+     "options": [
+      {
+       "id": "a",
+       "text": "BM25 eliminates the need for chunking"
+      },
+      {
+       "id": "b",
+       "text": "BM25 captures exact project codes, error strings, and acronyms while dense search captures semantic meaning"
+      },
+      {
+       "id": "c",
+       "text": "Dense vectors cannot handle English text"
+      },
+      {
+       "id": "d",
+       "text": "Hybrid search requires zero storage"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Combining lexical and semantic retrieval covers both exact identifier lookups and paraphrased questions."
+    },
+    {
+     "id": "q3",
+     "type": "single",
+     "text": "What problem does Reciprocal Rank Fusion (RRF) solve?",
+     "options": [
+      {
+       "id": "a",
+       "text": "It compresses float32 embeddings to 1-bit"
+      },
+      {
+       "id": "b",
+       "text": "It replaces the LLM generator"
+      },
+      {
+       "id": "c",
+       "text": "It merges rankings from retrievers with incompatible raw score scales using 1 / (k + rank)"
+      },
+      {
+       "id": "d",
+       "text": "It automatically deletes expired documents"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "RRF uses rank positions rather than raw BM25/cosine magnitudes, making fusion robust and parameter-light."
+    },
+    {
+     "id": "q4",
+     "type": "single",
+     "text": "In the lesson's simulator, why did '2026 PTO Policy' (c1) outrank '2023 PTO Policy (Archived)' (c2) despite identical RRF scores (0.03252)?",
+     "options": [
+      {
+       "id": "a",
+       "text": "c1 had a longer title"
+      },
+      {
+       "id": "b",
+       "text": "c2 was blocked by ACLs"
+      },
+      {
+       "id": "c",
+       "text": "c1 was sorted alphabetically"
+      },
+      {
+       "id": "d",
+       "text": "c1 had a much higher freshness weight (0.962 vs 0.031) due to exponential age decay"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "Freshness weighting breaks ties in favor of current policies over stale archived pages."
+    },
+    {
+     "id": "q5",
+     "type": "single",
+     "text": "How do you ensure deleted or newly restricted documents disappear from search results in minutes instead of weeks?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Subscribe to incremental CDC / delete / permission-change webhooks to tombstone or update chunks"
+      },
+      {
+       "id": "b",
+       "text": "Run a full corpus re-index once per quarter"
+      },
+      {
+       "id": "c",
+       "text": "Ask the LLM to ignore old dates in its system prompt"
+      },
+      {
+       "id": "d",
+       "text": "Disable vector indexing"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Event-driven CDC webhooks keep ACLs and deletions fresh without expensive full-corpus rebuilds."
+    },
+    {
+     "id": "q6",
+     "type": "truefalse",
+     "text": "True or False: Prepending the document title and section breadcrumb to each chunk helps preserve scope when a chunk is retrieved in isolation.",
+     "options": [
+      {
+       "id": "true",
+       "text": "True"
+      },
+      {
+       "id": "false",
+       "text": "False"
+      }
+     ],
+     "answer": [
+      "true"
+     ],
+     "explanation": "Chunks without parent headers lose critical context like product name, region, or year."
+    },
+    {
+     "id": "q7",
+     "type": "single",
+     "text": "In the lesson's capacity math, roughly how much raw RAM do 2,000,000 float32 vectors of 1,536 dimensions require (before HNSW graph overhead)?",
+     "options": [
+      {
+       "id": "a",
+       "text": "~120 MB"
+      },
+      {
+       "id": "b",
+       "text": "~12.3 GB"
+      },
+      {
+       "id": "c",
+       "text": "~123 GB"
+      },
+      {
+       "id": "d",
+       "text": "~1.2 TB"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "2,000,000 * 1,536 * 4 bytes = ~12.29 GB raw (~22–25 GB with HNSW graph and metadata)."
+    },
+    {
+     "id": "q8",
+     "type": "single",
+     "text": "What does `verify_citations(['c1', 'c3'], results)` return when `c3` was NOT in the authorized retrieved set?",
+     "options": [
+      {
+       "id": "a",
+       "text": "(True, [])"
+      },
+      {
+       "id": "b",
+       "text": "(True, ['c3'])"
+      },
+      {
+       "id": "c",
+       "text": "(False, ['c3'])"
+      },
+      {
+       "id": "d",
+       "text": "(False, [])"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "Deterministic citation verification catches any hallucinated or unauthorized chunk ID before display."
+    },
+    {
+     "id": "q9",
+     "type": "single",
+     "text": "How do you diagnose whether a wrong QA answer was caused by retrieval or by the LLM?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Increase max_tokens and re-run"
+      },
+      {
+       "id": "b",
+       "text": "Only inspect the final user-facing text"
+      },
+      {
+       "id": "c",
+       "text": "Switch embedding models randomly"
+      },
+      {
+       "id": "d",
+       "text": "Measure Recall@K on the retriever separately from Faithfulness on the generator"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "If the target chunk is missing from top-K, fix retrieval; if present but misquoted, fix generation/prompting."
+    },
+    {
+     "id": "q10",
+     "type": "single",
+     "text": "What should an enterprise QA system do when retrieval similarity/rerank scores fall below the relevance threshold?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Abstain explicitly (e.g., 'No authorized company document covers this') instead of guessing"
+      },
+      {
+       "id": "b",
+       "text": "Answer from the LLM's general internet training data"
+      },
+      {
+       "id": "c",
+       "text": "Bypass ACLs to search executive folders"
+      },
+      {
+       "id": "d",
+       "text": "Fabricate a citation ID"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Explicit abstention prevents confident hallucinations on unanswerable or restricted topics."
+    },
+    {
+     "id": "q11",
+     "type": "single",
+     "text": "When does adding a cross-encoder reranker (reranking top 40 -> top 5) pay off?",
+     "options": [
+      {
+       "id": "a",
+       "text": "When you want 0 ms retrieval latency"
+      },
+      {
+       "id": "b",
+       "text": "When nuanced queries need higher precision in the final 5 chunks sent to the LLM, worth ~50–120 ms"
+      },
+      {
+       "id": "c",
+       "text": "When your corpus has only 3 documents"
+      },
+      {
+       "id": "d",
+       "text": "When you want to skip ACL checks"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Cross-encoders jointly attend over query and chunk, boosting precision for the final context window."
+    },
+    {
+     "id": "q12",
+     "type": "truefalse",
+     "text": "True or False: User group memberships should be resolved from the live identity token/directory at query time rather than cached indefinitely.",
+     "options": [
+      {
+       "id": "true",
+       "text": "True"
+      },
+      {
+       "id": "false",
+       "text": "False"
+      }
+     ],
+     "answer": [
+      "true"
+     ],
+     "explanation": "When an employee leaves a team or project, stale group caches would otherwise allow continued access."
+    },
+    {
+     "id": "q13",
+     "type": "single",
+     "text": "In the lesson's `retrieve_authorized_hybrid` function, what happens to `Exec M&A Memo` (allowed_groups={'exec-board'}) when queried by `{'all-staff', 'engineering'}`?",
+     "options": [
+      {
+       "id": "a",
+       "text": "It ranks #1 because its lexical and dense ranks are both 1"
+      },
+      {
+       "id": "b",
+       "text": "It is returned with a warning banner"
+      },
+      {
+       "id": "c",
+       "text": "It is excluded pre-scoring because `user_groups.isdisjoint(c.allowed_groups)` is True"
+      },
+      {
+       "id": "d",
+       "text": "It is ranked last"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "Pre-retrieval filtering excludes unauthorized chunks before RRF or freshness scoring ever runs."
+    },
+    {
+     "id": "q14",
+     "type": "single",
+     "text": "What is a reasonable chunk size for structure-aware enterprise document indexing?",
+     "options": [
+      {
+       "id": "a",
+       "text": "5–10 tokens"
+      },
+      {
+       "id": "b",
+       "text": "50,000 tokens per chunk"
+      },
+      {
+       "id": "c",
+       "text": "1 line per chunk regardless of context"
+      },
+      {
+       "id": "d",
+       "text": "400–600 tokens aligned with section boundaries and document headers"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "400–600 tokens balances focused semantic retrieval with enough surrounding context for synthesis."
+    },
+    {
+     "id": "q15",
+     "type": "single",
+     "text": "Which risk from the OWASP LLM Top 10 applies directly to poisoned or unauthorized chunks entering a RAG context?",
+     "options": [
+      {
+       "id": "a",
+       "text": "LLM02 (Sensitive Info Disclosure) and LLM08 (Vector and Embedding Weaknesses)"
+      },
+      {
+       "id": "b",
+       "text": "Only CSS injection"
+      },
+      {
+       "id": "c",
+       "text": "Hardware GPU fan failure"
+      },
+      {
+       "id": "d",
+       "text": "DNS cache poisoning"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Multi-tenant RAG indexes without strict ACLs and provenance checks expose LLM02 and LLM08 risks."
+    },
+    {
+     "id": "q16",
+     "type": "truefalse",
+     "text": "True or False: In RRF, a document that ranks #1 in both BM25 and dense search scores higher than a document ranking #1 in only one list.",
+     "options": [
+      {
+       "id": "true",
+       "text": "True"
+      },
+      {
+       "id": "false",
+       "text": "False"
+      }
+     ],
+     "answer": [
+      "true"
+     ],
+     "explanation": "Summing `1/(k + rank)` across both retrievers rewards consensus across lexical and semantic signals."
+    }
+   ]
+  },
+  "genai-28-03-design-a-code-review-assistant": {
+   "title": "GenAI Track 28 — 03: Design a Code-Review Assistant",
+   "topic": "genai",
+   "difficulty": "intermediate",
+   "module": "genai/28-ai-system-design-case-studies/03-design-a-code-review-assistant/README.md",
+   "description": "Scope boundaries between linters and LLM review, packing 1-hop AST repository context within token budgets, precision filtering, security on third-party PRs, and measuring developer usefulness.",
+   "questions": [
+    {
+     "id": "q1",
+     "type": "single",
+     "text": "Why should an AI code-review assistant NOT replace deterministic linters and typecheckers?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Linters and compilers are fast, free, and 100% deterministic; LLMs should focus on semantic logic, edge cases, and security"
+      },
+      {
+       "id": "b",
+       "text": "LLMs cannot read Python or TypeScript"
+      },
+      {
+       "id": "c",
+       "text": "Linters require GPUs"
+      },
+      {
+       "id": "d",
+       "text": "Typecheckers always miss syntax errors"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Using an LLM for formatting or unused imports wastes tokens and adds noise."
+    },
+    {
+     "id": "q2",
+     "type": "single",
+     "text": "Why does reviewing a raw `git diff` without surrounding repository context cause high false positives?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Git diffs omit file names"
+      },
+      {
+       "id": "b",
+       "text": "The model cannot see caller signatures, type definitions, invariants, or unit tests outside the diff hunk"
+      },
+      {
+       "id": "c",
+       "text": "Git diffs are encrypted"
+      },
+      {
+       "id": "d",
+       "text": "LLMs only accept binary executables"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Packing 1-hop AST/import neighbors and related tests lets the LLM verify whether an assumption is actually broken."
+    },
+    {
+     "id": "q3",
+     "type": "single",
+     "text": "Why must `package-lock.json` and generated files be excluded before token-budget packing?",
+     "options": [
+      {
+       "id": "a",
+       "text": "They contain secret API keys"
+      },
+      {
+       "id": "b",
+       "text": "GitHub refuses to return them in webhooks"
+      },
+      {
+       "id": "c",
+       "text": "They consume thousands of tokens with zero review value, pushing real source diffs out of the context window"
+      },
+      {
+       "id": "d",
+       "text": "They cannot be tokenized"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "In the lesson's Constructed Engineering Scenario, an unexcluded lockfile saturated a 32k window and hid auth changes."
+    },
+    {
+     "id": "q4",
+     "type": "single",
+     "text": "What metric best measures whether a code-review assistant is actually useful to developers?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Total number of comments posted per week"
+      },
+      {
+       "id": "b",
+       "text": "Average character length of each comment"
+      },
+      {
+       "id": "c",
+       "text": "Number of tokens sent per PR"
+      },
+      {
+       "id": "d",
+       "text": "Inline comment acceptance rate (comments leading to a fix or positive reaction) vs noise/dismissal rate"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "High comment volume with low acceptance trains developers to mute the bot."
+    },
+    {
+     "id": "q5",
+     "type": "single",
+     "text": "In the lesson's `CodeReviewEngine`, which two filters are applied in `filter_findings` before posting?",
+     "options": [
+      {
+       "id": "a",
+       "text": "`category != 'style'` and `confidence >= min_confidence` (0.80)"
+      },
+      {
+       "id": "b",
+       "text": "Only `category == 'style'`"
+      },
+      {
+       "id": "c",
+       "text": "`confidence < 0.50`"
+      },
+      {
+       "id": "d",
+       "text": "Random 50% sampling"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Suppressing style nitpicks and low-confidence guesses keeps posted PR comments high-signal."
+    },
+    {
+     "id": "q6",
+     "type": "truefalse",
+     "text": "True or False: An AI code-review bot should be granted `CODEOWNERS` auto-approval privileges so PRs merge faster.",
+     "options": [
+      {
+       "id": "true",
+       "text": "True"
+      },
+      {
+       "id": "false",
+       "text": "False"
+      }
+     ],
+     "answer": [
+      "false"
+     ],
+     "explanation": "LLMs are probabilistic and vulnerable to prompt injection in PRs; human sign-off must remain the merge gate."
+    },
+    {
+     "id": "q7",
+     "type": "single",
+     "text": "What security risk arises when running an AI code-review bot on public or third-party PRs?",
+     "options": [
+      {
+       "id": "a",
+       "text": "The PR diff could exceed 10 lines"
+      },
+      {
+       "id": "b",
+       "text": "Indirect prompt injection in code comments or commit messages attempting to exfiltrate CI secrets"
+      },
+      {
+       "id": "c",
+       "text": "GitHub webhooks use HTTPS"
+      },
+      {
+       "id": "d",
+       "text": "Tree-sitter parses ASTs too fast"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Run the reviewer in an isolated sandbox with zero secret access and validate output before posting."
+    },
+    {
+     "id": "q8",
+     "type": "single",
+     "text": "How do you prevent the bot from re-posting the exact same comment every time a developer pushes a new commit to the PR?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Disable reviews after commit #1"
+      },
+      {
+       "id": "b",
+       "text": "Delete all prior comments on every push"
+      },
+      {
+       "id": "c",
+       "text": "Fingerprint findings by `(file_path, symbol/line_range, issue_hash)` and deduplicate against prior/dismissed comments"
+      },
+      {
+       "id": "d",
+       "text": "Increase temperature to 1.5"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "Deduplication avoids spamming developers with already-seen or already-dismissed findings."
+    },
+    {
+     "id": "q9",
+     "type": "single",
+     "text": "In the lesson's `pack_diff_context` test (4,000-token budget), which files were included?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Only `package-lock.json`"
+      },
+      {
+       "id": "b",
+       "text": "All 4 files"
+      },
+      {
+       "id": "c",
+       "text": "None of the files"
+      },
+      {
+       "id": "d",
+       "text": "`src/auth/token.py` (1,200 tokens) and `src/migrations/0042.py` (1,500 tokens), totaling 2,700 tokens"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "Smallest non-ignored source files are packed first within the 4,000-token budget; `src/api/billing.py` (2,200) and `package-lock.json` are skipped."
+    },
+    {
+     "id": "q10",
+     "type": "single",
+     "text": "How should the assistant handle huge PRs (e.g., 2,000+ changed lines) that exceed its single-prompt token budget?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Skip lockfiles/generated code, pack source files by module within budget, and explicitly state which files were skipped"
+      },
+      {
+       "id": "b",
+       "text": "Silently truncate the diff without telling the author"
+      },
+      {
+       "id": "c",
+       "text": "Auto-approve the PR"
+      },
+      {
+       "id": "d",
+       "text": "Fail the CI build with a 500 error"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Transparently reporting reviewed vs skipped files builds trust and avoids false confidence."
+    },
+    {
+     "id": "q11",
+     "type": "single",
+     "text": "In the lesson's capacity math (500 devs, 2,000 runs/day, 44,000 runs/month), what was the estimated monthly LLM cost?",
+     "options": [
+      {
+       "id": "a",
+       "text": "~$45,000/month"
+      },
+      {
+       "id": "b",
+       "text": "~$379.50/month (~$0.76/developer/month)"
+      },
+      {
+       "id": "c",
+       "text": "~$12,000/month"
+      },
+      {
+       "id": "d",
+       "text": "$0.00/month"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "With 6,000 input + 450 output tokens per run and 30% system-prompt caching, total monthly cost is ~$379.50."
+    },
+    {
+     "id": "q12",
+     "type": "truefalse",
+     "text": "True or False: Dismissed bot comments are valuable negative examples for tuning confidence thresholds in offline evaluation.",
+     "options": [
+      {
+       "id": "true",
+       "text": "True"
+      },
+      {
+       "id": "false",
+       "text": "False"
+      }
+     ],
+     "answer": [
+      "true"
+     ],
+     "explanation": "Logging accepted vs dismissed findings creates a feedback loop to prune noisy rules and calibrate confidence."
+    },
+    {
+     "id": "q13",
+     "type": "single",
+     "text": "Which tool is commonly used to extract 1-hop AST definitions and symbols across multiple programming languages?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Prettier"
+      },
+      {
+       "id": "b",
+       "text": "Gzip"
+      },
+      {
+       "id": "c",
+       "text": "Tree-sitter"
+      },
+      {
+       "id": "d",
+       "text": "Docker Compose"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "Tree-sitter provides fast, incremental AST parsing across dozens of languages for symbol/caller extraction."
+    },
+    {
+     "id": "q14",
+     "type": "single",
+     "text": "In the lesson's `measure_usefulness` output for the 2 posted findings (`security` at 0.92, `bug` at 0.88), what were `acceptance_rate` and `noise_rate`?",
+     "options": [
+      {
+       "id": "a",
+       "text": "acceptance_rate=0.5, noise_rate=0.5"
+      },
+      {
+       "id": "b",
+       "text": "acceptance_rate=0.0, noise_rate=1.0"
+      },
+      {
+       "id": "c",
+       "text": "acceptance_rate=0.75, noise_rate=0.25"
+      },
+      {
+       "id": "d",
+       "text": "acceptance_rate=1.0, noise_rate=0.0"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "Both filtered findings were accepted by the author, yielding 100% acceptance and 0% noise."
+    },
+    {
+     "id": "q15",
+     "type": "single",
+     "text": "What is a healthy target acceptance rate for posted AI code-review comments in production?",
+     "options": [
+      {
+       "id": "a",
+       "text": ">65% acceptance rate"
+      },
+      {
+       "id": "b",
+       "text": "5% acceptance rate"
+      },
+      {
+       "id": "c",
+       "text": "10% acceptance rate"
+      },
+      {
+       "id": "d",
+       "text": "Acceptance rate does not matter"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Targeting >65% acceptance ensures developers view the bot as a helpful teammate rather than noisy spam."
+    },
+    {
+     "id": "q16",
+     "type": "truefalse",
+     "text": "True or False: Secret scanning (e.g., hardcoded AWS keys) is better handled by deterministic SAST/regex tools than by an LLM alone.",
+     "options": [
+      {
+       "id": "true",
+       "text": "True"
+      },
+      {
+       "id": "false",
+       "text": "False"
+      }
+     ],
+     "answer": [
+      "true"
+     ],
+     "explanation": "Tools like `gitleaks` and `semgrep` detect known secret patterns deterministically in seconds with low false-negative risk."
+    }
+   ]
+  },
+  "genai-28-04-design-a-voice-agent": {
+   "title": "GenAI Track 28 — 04: Design a Voice Agent",
+   "topic": "genai",
+   "difficulty": "advanced",
+   "module": "genai/28-ai-system-design-case-studies/04-design-a-voice-agent/README.md",
+   "description": "Speech-to-speech latency budgets (~800 ms), streaming VAD/ASR/LLM/TTS pipelines, barge-in interruption handling, WebRTC transport, and deterministic human handoff.",
+   "questions": [
+    {
+     "id": "q1",
+     "type": "single",
+     "text": "What is the typical end-to-end speech-to-speech latency target for a natural conversational voice agent?",
+     "options": [
+      {
+       "id": "a",
+       "text": "~500–800 ms"
+      },
+      {
+       "id": "b",
+       "text": "~3,000–5,000 ms"
+      },
+      {
+       "id": "c",
+       "text": "~10,000 ms"
+      },
+      {
+       "id": "d",
+       "text": "~20 ms"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Human conversation tolerates roughly 500–800 ms of turn pause; multi-second pauses cause callers to interrupt or think the call dropped."
+    },
+    {
+     "id": "q2",
+     "type": "single",
+     "text": "Why must LLM output be streamed at clause or sentence boundaries into TTS instead of waiting for the full completion?",
+     "options": [
+      {
+       "id": "a",
+       "text": "TTS models reject inputs longer than 10 characters"
+      },
+      {
+       "id": "b",
+       "text": "Waiting for full generation adds 1.5–3.0 s of dead air; clause streaming lets TTS emit first audio ~130 ms after TTFT"
+      },
+      {
+       "id": "c",
+       "text": "Streaming reduces ASR accuracy"
+      },
+      {
+       "id": "d",
+       "text": "WebRTC cannot carry full sentences"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Pipelining LLM token chunks directly into streaming TTS keeps turn latency under the 800 ms SLA."
+    },
+    {
+     "id": "q3",
+     "type": "single",
+     "text": "What must happen immediately when VAD detects 'barge-in' (the user starts speaking while the agent is talking)?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Wait 5 seconds until the agent finishes its paragraph"
+      },
+      {
+       "id": "b",
+       "text": "Hang up the call"
+      },
+      {
+       "id": "c",
+       "text": "Cancel active TTS synthesis, flush the client audio buffer, truncate unspoken history, and switch to Listening"
+      },
+      {
+       "id": "d",
+       "text": "Increase TTS playback speed by 4x"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "Instant TTS cancellation and buffer flushing prevent the bot from talking over the caller."
+    },
+    {
+     "id": "q4",
+     "type": "single",
+     "text": "In the lesson's latency breakdown (VAD 180 + ASR 140 + LLM TTFT 220 + TTS 130 + Network 70), what is the total turn latency?",
+     "options": [
+      {
+       "id": "a",
+       "text": "520 ms"
+      },
+      {
+       "id": "b",
+       "text": "610 ms"
+      },
+      {
+       "id": "c",
+       "text": "920 ms"
+      },
+      {
+       "id": "d",
+       "text": "740 ms"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "180 + 140 + 220 + 130 + 70 = 740 ms, leaving 60 ms headroom under an 800 ms SLA."
+    },
+    {
+     "id": "q5",
+     "type": "single",
+     "text": "How should a voice agent handle a 2-second backend CRM/order lookup during a live call?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Play a cached low-latency filler phrase ('One moment while I check that...') while the tool runs asynchronously"
+      },
+      {
+       "id": "b",
+       "text": "Leave 2 seconds of complete silence"
+      },
+      {
+       "id": "c",
+       "text": "Disconnect and call the user back"
+      },
+      {
+       "id": "d",
+       "text": "Make up the order status"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "A brief cached acknowledgment signals the agent heard the user and bridges slow tool latency."
+    },
+    {
+     "id": "q6",
+     "type": "truefalse",
+     "text": "True or False: In a cascaded voice agent (ASR -> LLM -> TTS), the LLM is usually the most expensive component per minute.",
+     "options": [
+      {
+       "id": "true",
+       "text": "True"
+      },
+      {
+       "id": "false",
+       "text": "False"
+      }
+     ],
+     "answer": [
+      "false"
+     ],
+     "explanation": "Streaming TTS typically dominates per-minute cost (~$0.035/min out of ~$0.055/min total), making concise spoken replies essential."
+    },
+    {
+     "id": "q7",
+     "type": "single",
+     "text": "In the lesson's `VoiceAgentController`, what triggers `HANDOFF_HUMAN`?",
+     "options": [
+      {
+       "id": "a",
+       "text": "A single barge-in event"
+      },
+      {
+       "id": "b",
+       "text": "2 consecutive turns with ASR confidence below `min_asr_confidence` (0.70)"
+      },
+      {
+       "id": "c",
+       "text": "Turn 1 exceeding 500 ms"
+      },
+      {
+       "id": "d",
+       "text": "Any turn with high ASR confidence"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Capping consecutive low-confidence ASR turns at 2 avoids infinite 'Sorry, repeat that' loops in noisy environments."
+    },
+    {
+     "id": "q8",
+     "type": "single",
+     "text": "Why is WebRTC generally preferred over plain HTTP polling or unbuffered TCP for live voice media?",
+     "options": [
+      {
+       "id": "a",
+       "text": "WebRTC does not require a server"
+      },
+      {
+       "id": "b",
+       "text": "WebRTC automatically translates languages"
+      },
+      {
+       "id": "c",
+       "text": "WebRTC runs over UDP with built-in acoustic echo cancellation (AEC) and avoids TCP head-of-line blocking"
+      },
+      {
+       "id": "d",
+       "text": "HTTP cannot send JSON"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "Packet loss on TCP stalls all subsequent audio frames; UDP/WebRTC with jitter buffers keeps audio real-time."
+    },
+    {
+     "id": "q9",
+     "type": "single",
+     "text": "Why must a voice agent normalize or strip Markdown, URLs, and tables from LLM output before TTS?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Markdown doubles LLM token cost"
+      },
+      {
+       "id": "b",
+       "text": "ASR cannot transcribe Markdown"
+      },
+      {
+       "id": "c",
+       "text": "WebRTC blocks asterisks"
+      },
+      {
+       "id": "d",
+       "text": "TTS will literally read 'asterisk asterisk https colon slash slash...' aloud"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "Spoken-text normalization converts visual formatting into natural, concise speech."
+    },
+    {
+     "id": "q10",
+     "type": "single",
+     "text": "When would you choose a cascaded pipeline (ASR -> LLM -> TTS) over a native speech-to-speech model?",
+     "options": [
+      {
+       "id": "a",
+       "text": "When you need deterministic text guardrails, custom ASR domain vocabularies, lower cost, and modular model swapping"
+      },
+      {
+       "id": "b",
+       "text": "When you want zero observability into transcripts"
+      },
+      {
+       "id": "c",
+       "text": "When latency budget is 50 ms"
+      },
+      {
+       "id": "d",
+       "text": "When you do not have any tools or compliance rules"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Cascaded pipelines expose intermediate text so deterministic policy and schema gates can inspect it before audio plays."
+    },
+    {
+     "id": "q11",
+     "type": "single",
+     "text": "In the lesson's concurrency sizing (40,000 call-minutes/day over 10 peak hours with 2.5x burst), roughly how many concurrent sessions must be provisioned?",
+     "options": [
+      {
+       "id": "a",
+       "text": "~10 sessions"
+      },
+      {
+       "id": "b",
+       "text": "~170 concurrent sessions"
+      },
+      {
+       "id": "c",
+       "text": "~5,000 sessions"
+      },
+      {
+       "id": "d",
+       "text": "~25,000 sessions"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "667 call-hours / 10 hours = ~67 avg concurrent calls; 67 * 2.5 burst = ~170 concurrent WebRTC/WebSocket sessions."
+    },
+    {
+     "id": "q12",
+     "type": "truefalse",
+     "text": "True or False: Setting a very short VAD silence threshold (e.g., 50 ms) is always better because it minimizes latency.",
+     "options": [
+      {
+       "id": "true",
+       "text": "True"
+      },
+      {
+       "id": "false",
+       "text": "False"
+      }
+     ],
+     "answer": [
+      "false"
+     ],
+     "explanation": "Too-short VAD thresholds cut off callers mid-sentence whenever they pause naturally to breathe or think."
+    },
+    {
+     "id": "q13",
+     "type": "single",
+     "text": "In the simulator output, what happened on Turn 2 (`user_barged_in=True`)?",
+     "options": [
+      {
+       "id": "a",
+       "text": "action=SPEAK, tts_cancelled=False"
+      },
+      {
+       "id": "b",
+       "text": "action=HANDOFF_HUMAN, tts_cancelled=True"
+      },
+      {
+       "id": "c",
+       "text": "action=CANCEL_AND_LISTEN, tts_cancelled=True"
+      },
+      {
+       "id": "d",
+       "text": "Turn 2 was dropped"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "Barge-in immediately cancels TTS and transitions back to listening."
+    },
+    {
+     "id": "q14",
+     "type": "single",
+     "text": "What should be passed to the human call-center agent during a warm SIP/PSTN handoff?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Nothing—start a blind transfer"
+      },
+      {
+       "id": "b",
+       "text": "Only the caller's audio sample rate"
+      },
+      {
+       "id": "c",
+       "text": "The TTS model weights"
+      },
+      {
+       "id": "d",
+       "text": "The partial/full transcript, verified caller metadata, and the reason for escalation"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "Warm handoff context ensures the caller does not have to repeat their issue."
+    },
+    {
+     "id": "q15",
+     "type": "single",
+     "text": "Why is Acoustic Echo Cancellation (AEC) critical for barge-in detection?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Without AEC, the agent's own TTS voice playing from the speaker leaks into the mic and triggers false barge-in"
+      },
+      {
+       "id": "b",
+       "text": "AEC compresses JSON payloads"
+      },
+      {
+       "id": "c",
+       "text": "AEC speeds up LLM prefill"
+      },
+      {
+       "id": "d",
+       "text": "AEC replaces the LLM"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "AEC subtracts the agent's own playback audio from the microphone signal so only true user speech triggers VAD."
+    },
+    {
+     "id": "q16",
+     "type": "truefalse",
+     "text": "True or False: Native speech-to-speech models typically achieve lower raw latency (~350–550 ms) than cascaded pipelines, at the cost of higher per-minute pricing and harder text-level guardrails.",
+     "options": [
+      {
+       "id": "true",
+       "text": "True"
+      },
+      {
+       "id": "false",
+       "text": "False"
+      }
+     ],
+     "answer": [
+      "true"
+     ],
+     "explanation": "Native audio models skip separate ASR/TTS hops, trading modular text inspection for ultra-low latency and prosody."
+    }
+   ]
+  },
+  "genai-28-05-capstone-write-a-design-document-for-an-ai-feature": {
+   "title": "GenAI Track 28 — 05: Capstone — Write a Design Document for an AI Feature",
+   "topic": "genai",
+   "difficulty": "advanced",
+   "module": "genai/28-ai-system-design-case-studies/05-capstone-write-a-design-document-for-an-ai-feature/README.md",
+   "description": "Writing and reviewing a complete AI feature design document: problem, goals and non-goals, trust boundaries, deterministic risk mitigations, eval plans, unit economics, and shadow/canary rollout.",
+   "questions": [
+    {
+     "id": "q1",
+     "type": "single",
+     "text": "What is the primary purpose of the 'Non-Goals' section in an AI feature design document?",
+     "options": [
+      {
+       "id": "a",
+       "text": "To explicitly bound v1 scope and blast radius so engineers and reviewers align on what the feature will not do"
+      },
+      {
+       "id": "b",
+       "text": "To list bugs found after launch"
+      },
+      {
+       "id": "c",
+       "text": "To replace unit tests"
+      },
+      {
+       "id": "d",
+       "text": "To estimate GPU memory bandwidth"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Clear non-goals (like 'no auto-publishing without PM sign-off') prevent scope creep and unsafe autonomy."
+    },
+    {
+     "id": "q2",
+     "type": "single",
+     "text": "Why does the lesson's `validate_design_doc` reject any `HIGH`-severity risk that lacks a deterministic mitigation?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Deterministic code is always cheaper than GPUs"
+      },
+      {
+       "id": "b",
+       "text": "Probabilistic prompt instructions can be bypassed; high-severity risks require hard code controls (ACLs, schema checks, caps, or kill switches)"
+      },
+      {
+       "id": "c",
+       "text": "Medium risks are more dangerous than high risks"
+      },
+      {
+       "id": "d",
+       "text": "Python dataclasses only accept booleans"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Saying 'we will monitor hallucinations' is not a mitigation; critical risks need deterministic containment."
+    },
+    {
+     "id": "q3",
+     "type": "single",
+     "text": "Why is shadow mode especially valuable before exposing a new AI feature to live users?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Shadow mode skips calling the LLM"
+      },
+      {
+       "id": "b",
+       "text": "Shadow mode automatically labels training data for free"
+      },
+      {
+       "id": "c",
+       "text": "Shadow mode measures real p95 latency, token distributions, schema validity, and cost on live traffic with zero user impact"
+      },
+      {
+       "id": "d",
+       "text": "Shadow mode replaces offline evaluation"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "Offline datasets rarely capture live traffic bursts or long-tail input lengths."
+    },
+    {
+     "id": "q4",
+     "type": "single",
+     "text": "What two numbers must be compared in the unit-economics check of an AI design doc?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Embedding dimension vs batch size"
+      },
+      {
+       "id": "b",
+       "text": "TTFT vs chunk overlap"
+      },
+      {
+       "id": "c",
+       "text": "Number of engineers vs number of PRs"
+      },
+      {
+       "id": "d",
+       "text": "`cost_per_task_usd` against `value_per_task_usd` (ensuring `cost < value`)"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "Positive unit economics ensure scaling the AI feature creates business value rather than burning margin."
+    },
+    {
+     "id": "q5",
+     "type": "single",
+     "text": "What makes an automated rollback trigger actionable during an AI feature rollout?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Numeric thresholds (e.g., schema failure > 1%, hourly spend > 2x forecast, p95 > SLA) wired to a feature-flag kill switch"
+      },
+      {
+       "id": "b",
+       "text": "A vague note to 'watch Slack for complaints'"
+      },
+      {
+       "id": "c",
+       "text": "Manual quarterly code reviews"
+      },
+      {
+       "id": "d",
+       "text": "Disabling all logging during canary"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Pre-agreed numeric thresholds remove ambiguity during an incident and stop runaway spend or bad outputs fast."
+    },
+    {
+     "id": "q6",
+     "type": "truefalse",
+     "text": "True or False: If offline golden-set evaluation passes, you can safely skip shadow and canary stages and launch straight to 100% of users.",
+     "options": [
+      {
+       "id": "true",
+       "text": "True"
+      },
+      {
+       "id": "false",
+       "text": "False"
+      }
+     ],
+     "answer": [
+      "false"
+     ],
+     "explanation": "Staged rollout (Shadow -> Canary -> GA) catches live traffic anomalies, unexpected token lengths, and cost spikes safely."
+    },
+    {
+     "id": "q7",
+     "type": "single",
+     "text": "In the Release-Notes Copilot example, how did `cost_per_task` ($0.04) compare to `value_per_task` ($4.50)?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Negative ROI"
+      },
+      {
+       "id": "b",
+       "text": "~112x positive ROI, justifying production rollout"
+      },
+      {
+       "id": "c",
+       "text": "Break-even (1x)"
+      },
+      {
+       "id": "d",
+       "text": "2x more expensive than manual drafting"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "$4.50 / $0.04 = 112.5x value over inference cost."
+    },
+    {
+     "id": "q8",
+     "type": "single",
+     "text": "What makes an evaluation plan in an AI design doc credible to a senior reviewer?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Testing 5 happy-path prompts manually"
+      },
+      {
+       "id": "b",
+       "text": "Promising 100% accuracy without a dataset"
+      },
+      {
+       "id": "c",
+       "text": "Specifying a golden dataset (with edge/negative cases), a measured baseline, a target threshold, and online metrics"
+      },
+      {
+       "id": "d",
+       "text": "Using only BLEU score on JSON outputs"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "Both offline regression gates and online user-behavior metrics are required to prove sustained quality."
+    },
+    {
+     "id": "q9",
+     "type": "single",
+     "text": "Why should an AI design doc include an explicit 'Open Questions' section?",
+     "options": [
+      {
+       "id": "a",
+       "text": "To prove the author didn't finish reading the codebase"
+      },
+      {
+       "id": "b",
+       "text": "To list all Python dependencies"
+      },
+      {
+       "id": "c",
+       "text": "To replace the architecture diagram"
+      },
+      {
+       "id": "d",
+       "text": "To surface unresolved product, legal, or infra decisions with named owners and decision dates early"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "Surfacing unknowns during design review prevents last-minute launch blockers."
+    },
+    {
+     "id": "q10",
+     "type": "single",
+     "text": "In the lesson's `validate_design_doc` unit test, how many validation errors did `bad_doc` trigger?",
+     "options": [
+      {
+       "id": "a",
+       "text": "7 errors (missing non-goals, trust boundaries, eval improvement, unit economics, shadow/canary, rollback trigger, and high-risk mitigation)"
+      },
+      {
+       "id": "b",
+       "text": "0 errors"
+      },
+      {
+       "id": "c",
+       "text": "1 error"
+      },
+      {
+       "id": "d",
+       "text": "2 errors"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "`bad_doc` intentionally violated all 7 readiness checks in `validate_design_doc`."
+    },
+    {
+     "id": "q11",
+     "type": "single",
+     "text": "In the Constructed Engineering Scenario ('The Unreviewed Big-Bang Launch'), what caused $18,000 in weekend spend?",
+     "options": [
+      {
+       "id": "a",
+       "text": "A DDoS attack on static CSS files"
+      },
+      {
+       "id": "b",
+       "text": "Long email threads triggered a fallback to a 20x costlier frontier model with no shadow test, spend cap, or kill switch"
+      },
+      {
+       "id": "c",
+       "text": "A typo in the README"
+      },
+      {
+       "id": "d",
+       "text": "Running unit tests on CPU"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Missing shadow validation of token distributions and missing spend circuit breakers caused the runaway bill."
+    },
+    {
+     "id": "q12",
+     "type": "truefalse",
+     "text": "True or False: An AI design document should be written before building production pipelines, not retroactively after shipping.",
+     "options": [
+      {
+       "id": "true",
+       "text": "True"
+      },
+      {
+       "id": "false",
+       "text": "False"
+      }
+     ],
+     "answer": [
+      "true"
+     ],
+     "explanation": "Up-front design reviews catch missing trust boundaries, negative unit economics, and missing evals before code is written."
+    },
+    {
+     "id": "q13",
+     "type": "single",
+     "text": "Which rollout sequence is standard for shipping a production AI feature?",
+     "options": [
+      {
+       "id": "a",
+       "text": "GA (100%) -> Shadow -> Canary"
+      },
+      {
+       "id": "b",
+       "text": "Canary -> Delete tests -> GA"
+      },
+      {
+       "id": "c",
+       "text": "Shadow (0% UI) -> Canary (1–5% users) -> GA (100%)"
+      },
+      {
+       "id": "d",
+       "text": "Direct push to main without feature flags"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "Shadow validates infra/latency/cost, Canary validates user acceptance, and GA ramps traffic safely."
+    },
+    {
+     "id": "q14",
+     "type": "single",
+     "text": "What distinguishes a Goal from a Non-Goal in section 1 of the design doc?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Goals are optional; non-goals are mandatory"
+      },
+      {
+       "id": "b",
+       "text": "There is no difference"
+      },
+      {
+       "id": "c",
+       "text": "Goals describe database schemas; non-goals describe CSS"
+      },
+      {
+       "id": "d",
+       "text": "A goal is a committed v1 capability with a measurable target; a non-goal is an explicit exclusion to bound scope and risk"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "Both together form a crisp product and safety contract."
+    },
+    {
+     "id": "q15",
+     "type": "single",
+     "text": "Which evaluation rule is enforced by `validate_design_doc`?",
+     "options": [
+      {
+       "id": "a",
+       "text": "`eval_target_score > eval_baseline_score`"
+      },
+      {
+       "id": "b",
+       "text": "`eval_target_score == 0`"
+      },
+      {
+       "id": "c",
+       "text": "`eval_baseline_score == 1.0`"
+      },
+      {
+       "id": "d",
+       "text": "`eval_target_score < eval_baseline_score`"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "The proposed AI system must measurably improve over the baseline (e.g., zero-shot prompt or existing heuristic)."
+    },
+    {
+     "id": "q16",
+     "type": "truefalse",
+     "text": "True or False: Treating the LLM as a trusted monolith with direct production database credentials violates trust-boundary design.",
+     "options": [
+      {
+       "id": "true",
+       "text": "True"
+      },
+      {
+       "id": "false",
+       "text": "False"
+      }
+     ],
+     "answer": [
+      "true"
+     ],
+     "explanation": "Untrusted inputs enter the LLM context; credentials and writes must sit behind deterministic downstream gates."
+    }
+   ]
+  },
+  "genai-29-00-what-ai-engineer-interviews-test": {
+   "title": "GenAI Track 29 — 00: What AI Engineer Interviews Test",
+   "topic": "genai",
+   "difficulty": "intermediate",
+   "module": "genai/29-ai-engineer-interview-prep/00-what-ai-engineer-interviews-test/README.md",
+   "description": "The four AI engineer interview rounds, per-round hiring bars, layered preparation, and the week-before calibration checklist.",
+   "questions": [
+    {
+     "id": "q1",
+     "type": "single",
+     "text": "Which four rounds make up a typical senior AI Engineer interview loop?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Coding & AI primitives, LLM fundamentals, AI system design, and behavioral/production ops"
+      },
+      {
+       "id": "b",
+       "text": "CSS layout, kernel debugging, SQL normalization, and sales"
+      },
+      {
+       "id": "c",
+       "text": "Only LeetCode hard graph problems"
+      },
+      {
+       "id": "d",
+       "text": "Only prompt engineering trivia"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "AI engineer loops test coding, transformer/inference fundamentals, AI system design, and production behavioral ownership."
+    },
+    {
+     "id": "q2",
+     "type": "single",
+     "text": "Why can a candidate with a 4.0 in Coding and a 3.24 weighted average still receive a NO_HIRE?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Coding is never weighted in AI interviews"
+      },
+      {
+       "id": "b",
+       "text": "Failing a single round below its minimum passing bar blocks a hire"
+      },
+      {
+       "id": "c",
+       "text": "Weighted totals must exceed 4.0"
+      },
+      {
+       "id": "d",
+       "text": "Behavioral rounds are graded pass/fail only at 4.0"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Hiring committees enforce per-round minimum bars so a severe gap in fundamentals or design cannot be masked by coding alone."
+    },
+    {
+     "id": "q3",
+     "type": "single",
+     "text": "In the 4-layer preparation model, what belongs in Layer 1 (Foundations)?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Timed mock whiteboarding"
+      },
+      {
+       "id": "b",
+       "text": "Multi-agent orchestration frameworks"
+      },
+      {
+       "id": "c",
+       "text": "Attention scaling, KV-cache math, tokenization, and decoding"
+      },
+      {
+       "id": "d",
+       "text": "Circuit breakers and canary deploys"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "Layer 1 builds transformer and inference fundamentals before moving to RAG/agents (Layer 2), ops (Layer 3), and mocks (Layer 4)."
+    },
+    {
+     "id": "q4",
+     "type": "single",
+     "text": "What should you do during the first 5 minutes of a 45-minute AI System Design round?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Write Python boilerplate for FastAPI"
+      },
+      {
+       "id": "b",
+       "text": "Name your favorite vector database immediately"
+      },
+      {
+       "id": "c",
+       "text": "Skip requirements and draw a multi-agent diagram"
+      },
+      {
+       "id": "d",
+       "text": "Clarify functional scope, QPS, corpus size, latency SLOs, and privacy/ACL constraints"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "Pinning down scale, SLOs, and security constraints up front anchors every architectural trade-off that follows."
+    },
+    {
+     "id": "q5",
+     "type": "single",
+     "text": "What most clearly separates a Senior (3) answer from a Mid (2) answer in AI interviews?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Quantification, explicit failure modes, and deterministic engineering boundaries"
+      },
+      {
+       "id": "b",
+       "text": "Using more buzzwords and framework names"
+      },
+      {
+       "id": "c",
+       "text": "Drawing more boxes on the whiteboard"
+      },
+      {
+       "id": "d",
+       "text": "Avoiding any mention of latency or cost"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Senior answers back up choices with numbers, failure modes, and deterministic controls around probabilistic LLM calls."
+    },
+    {
+     "id": "q6",
+     "type": "truefalse",
+     "text": "True or False: Naming a popular framework like LangGraph is sufficient to score well on AI System Design.",
+     "options": [
+      {
+       "id": "true",
+       "text": "True"
+      },
+      {
+       "id": "false",
+       "text": "False"
+      }
+     ],
+     "answer": [
+      "false"
+     ],
+     "explanation": "Interviewers look for understanding of underlying mechanisms (state bounds, schemas, retrieval scoring, evals), not library names."
+    },
+    {
+     "id": "q7",
+     "type": "single",
+     "text": "In `allocate_layered_prep`, how are remaining study hours distributed across rounds?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Equally across all four rounds"
+      },
+      {
+       "id": "b",
+       "text": "Inversely proportional to current score (largest deficit gets the most hours)"
+      },
+      {
+       "id": "c",
+       "text": "100% to the strongest round"
+      },
+      {
+       "id": "d",
+       "text": "100% to behavioral stories"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Allocating hours proportional to (4.0 - score) targets the weakest round that threatens the minimum passing bar."
+    },
+    {
+     "id": "q8",
+     "type": "single",
+     "text": "Which coding pattern is most characteristic of AI Engineer coding rounds?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Red-black tree rotations only"
+      },
+      {
+       "id": "b",
+       "text": "3D rendering shaders"
+      },
+      {
+       "id": "c",
+       "text": "Streaming JSON/SSE parsers, token-bucket rate limiters, BM25/cosine search, and bounded agent loops"
+      },
+      {
+       "id": "d",
+       "text": "CSS flexbox debugging"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "AI Engineer coding rounds emphasize practical Python primitives used in gateways, retrievers, and agent runtimes."
+    },
+    {
+     "id": "q9",
+     "type": "single",
+     "text": "How should you structure a behavioral story about an LLM production incident?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Blame the upstream model provider and move on"
+      },
+      {
+       "id": "b",
+       "text": "Spend 8 minutes on background and omit metrics"
+      },
+      {
+       "id": "c",
+       "text": "Avoid mentioning any failures"
+      },
+      {
+       "id": "d",
+       "text": "Symptom & impact, root cause, immediate mitigation, and systemic prevention (e.g., CI eval gate)"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "A crisp postmortem structure demonstrates production ownership and systemic engineering maturity."
+    },
+    {
+     "id": "q10",
+     "type": "truefalse",
+     "text": "True or False: The final 24 hours before an interview should be spent cramming brand-new papers.",
+     "options": [
+      {
+       "id": "true",
+       "text": "True"
+      },
+      {
+       "id": "false",
+       "text": "False"
+      }
+     ],
+     "answer": [
+      "false"
+     ],
+     "explanation": "Use the final day for light review of cheat sheets, formulas, and STAR metrics so you arrive rested and sharp."
+    },
+    {
+     "id": "q11",
+     "type": "single",
+     "text": "What does a Bar-Raiser (4) answer add when asked 'How do you know your AI feature works?'",
+     "options": [
+      {
+       "id": "a",
+       "text": "Both offline CI regression evals and online telemetry feeding failures back into the golden set"
+      },
+      {
+       "id": "b",
+       "text": "'We tested three prompts in a playground'"
+      },
+      {
+       "id": "c",
+       "text": "'Users didn't complain'"
+      },
+      {
+       "id": "d",
+       "text": "'We used temperature=0'"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Combining offline CI gates with online monitoring and failure sampling creates a continuous quality flywheel."
+    },
+    {
+     "id": "q12",
+     "type": "single",
+     "text": "Why do timed mocks belong in Layer 4 (the final prep layer)?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Mocks are optional"
+      },
+      {
+       "id": "b",
+       "text": "Mocks calibrate pacing and articulation once you already have the underlying mental models"
+      },
+      {
+       "id": "c",
+       "text": "Mocks replace coding practice"
+      },
+      {
+       "id": "d",
+       "text": "Mocks only test behavioral questions"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Running timed mocks after building Layers 1–3 ensures you practice pacing and trade-offs rather than guessing basics."
+    },
+    {
+     "id": "q13",
+     "type": "single",
+     "text": "If you don't know a specific tool mentioned by an interviewer, what is the best response?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Bluff and pretend you used it"
+      },
+      {
+       "id": "b",
+       "text": "Change the subject"
+      },
+      {
+       "id": "c",
+       "text": "State clearly you haven't operated it, and reason from first principles and analogous systems"
+      },
+      {
+       "id": "d",
+       "text": "End the interview"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "Honesty paired with first-principles reasoning earns far more trust than bluffing."
+    },
+    {
+     "id": "q14",
+     "type": "single",
+     "text": "In the week-before checklist, what should you prepare for behavioral rounds?",
+     "options": [
+      {
+       "id": "a",
+       "text": "20 unpracticed anecdotes"
+      },
+      {
+       "id": "b",
+       "text": "Memorized textbook definitions"
+      },
+      {
+       "id": "c",
+       "text": "Only personal hobbies"
+      },
+      {
+       "id": "d",
+       "text": "3 STAR stories backed by concrete before/after metrics (latency, cost, eval delta, or MTTR)"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "Three well-calibrated STAR stories with hard numbers cover almost any senior behavioral prompt."
+    },
+    {
+     "id": "q15",
+     "type": "truefalse",
+     "text": "True or False: Proposing a 3-pass frontier-model reflection loop on every query without calculating cost signals lack of production maturity.",
+     "options": [
+      {
+       "id": "true",
+       "text": "True"
+      },
+      {
+       "id": "false",
+       "text": "False"
+      }
+     ],
+     "answer": [
+      "true"
+     ],
+     "explanation": "Senior AI engineers always weigh quality gains against token cost and latency budgets."
+    },
+    {
+     "id": "q16",
+     "type": "single",
+     "text": "In a 45-minute AI System Design interview, roughly when should you cover failure modes, fallbacks, and monitoring?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Minutes 30–40 (after high-level architecture and core deep dives)"
+      },
+      {
+       "id": "b",
+       "text": "Never—only discuss the happy path"
+      },
+      {
+       "id": "c",
+       "text": "Minute 0 before clarifying requirements"
+      },
+      {
+       "id": "d",
+       "text": "Only if the interviewer interrupts"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Reserving minutes 30–40 ensures you systematically address resilience, security, and observability."
+    }
+   ]
+  },
+  "genai-29-01-language-model-and-transformer-questions": {
+   "title": "GenAI Track 29 — 01: Language Model and Transformer Questions",
+   "topic": "genai",
+   "difficulty": "intermediate",
+   "module": "genai/29-ai-engineer-interview-prep/01-language-model-and-transformer-questions/README.md",
+   "description": "Scaled dot-product attention, prefill vs decode bottlenecks, KV-cache sizing, GQA, decoding parameters, and SFT/LoRA/DPO vs RAG.",
+   "questions": [
+    {
+     "id": "q1",
+     "type": "single",
+     "text": "Why does scaled dot-product attention divide QK^T by sqrt(d_k)?",
+     "options": [
+      {
+       "id": "a",
+       "text": "To keep dot-product variance near 1 so softmax does not saturate into near-zero gradients"
+      },
+      {
+       "id": "b",
+       "text": "To reduce the sequence length by half"
+      },
+      {
+       "id": "c",
+       "text": "To convert FP16 weights to INT4"
+      },
+      {
+       "id": "d",
+       "text": "To remove the need for causal masking"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Dot products of d_k-dimensional unit-variance vectors have variance d_k; dividing by sqrt(d_k) restores unit variance."
+    },
+    {
+     "id": "q2",
+     "type": "single",
+     "text": "Which hardware resource primarily bottlenecks the autoregressive decode phase of LLM inference?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Disk seek latency"
+      },
+      {
+       "id": "b",
+       "text": "HBM memory bandwidth"
+      },
+      {
+       "id": "c",
+       "text": "CPU L1 cache size"
+      },
+      {
+       "id": "d",
+       "text": "Tokenizer regex speed"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Each decode step loads all active model weights and the KV cache from HBM to generate just one token per sequence."
+    },
+    {
+     "id": "q3",
+     "type": "single",
+     "text": "What is the FP16 (2 bytes) KV-cache size for an 8B GQA model (32 layers, 8 KV heads, d_head=128) at seq_len=8192 and batch=16?",
+     "options": [
+      {
+       "id": "a",
+       "text": "1.00 GiB"
+      },
+      {
+       "id": "b",
+       "text": "4.00 GiB"
+      },
+      {
+       "id": "c",
+       "text": "16.00 GiB"
+      },
+      {
+       "id": "d",
+       "text": "64.00 GiB"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "2 * 32 * 8 * 128 * 8192 * 16 * 2 bytes = 17,179,869,184 bytes = 16.00 GiB."
+    },
+    {
+     "id": "q4",
+     "type": "single",
+     "text": "How much smaller is the KV cache when switching from 64 KV heads (MHA) to 8 KV heads (GQA)?",
+     "options": [
+      {
+       "id": "a",
+       "text": "2x smaller"
+      },
+      {
+       "id": "b",
+       "text": "4x smaller"
+      },
+      {
+       "id": "c",
+       "text": "16x smaller"
+      },
+      {
+       "id": "d",
+       "text": "8x smaller"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "KV-cache memory is directly proportional to n_kv_heads, so 64 -> 8 reduces KV memory by 8x."
+    },
+    {
+     "id": "q5",
+     "type": "single",
+     "text": "Which inference phase primarily determines Time To First Token (TTFT)?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Prefill (parallel processing of all prompt tokens)"
+      },
+      {
+       "id": "b",
+       "text": "Autoregressive decode"
+      },
+      {
+       "id": "c",
+       "text": "LoRA weight merging"
+      },
+      {
+       "id": "d",
+       "text": "DPO preference alignment"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Prefill processes the entire input prompt in parallel before the first output token can be sampled."
+    },
+    {
+     "id": "q6",
+     "type": "truefalse",
+     "text": "True or False: Setting temperature=0 guarantees 100% bit-identical outputs across all GPU batch sizes and hardware.",
+     "options": [
+      {
+       "id": "true",
+       "text": "True"
+      },
+      {
+       "id": "false",
+       "text": "False"
+      }
+     ],
+     "answer": [
+      "false"
+     ],
+     "explanation": "Floating-point non-associativity in parallel reductions and MoE routing can still introduce minor non-determinism."
+    },
+    {
+     "id": "q7",
+     "type": "single",
+     "text": "How does top-p (nucleus) sampling differ from top-k sampling?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Top-p only works during prefill"
+      },
+      {
+       "id": "b",
+       "text": "Top-p dynamically selects the smallest set of top tokens whose cumulative probability reaches p"
+      },
+      {
+       "id": "c",
+       "text": "Top-p always keeps a fixed number of tokens"
+      },
+      {
+       "id": "d",
+       "text": "Top-p disables softmax"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Top-p adapts the candidate pool size to the sharpness of the distribution, unlike fixed-count top-k."
+    },
+    {
+     "id": "q8",
+     "type": "single",
+     "text": "How does speculative decoding speed up generation without altering the target model's distribution?",
+     "options": [
+      {
+       "id": "a",
+       "text": "It skips attention layers during decode"
+      },
+      {
+       "id": "b",
+       "text": "It trains a smaller model on user prompts at runtime"
+      },
+      {
+       "id": "c",
+       "text": "A fast draft model proposes k tokens that the target model verifies in parallel via rejection sampling"
+      },
+      {
+       "id": "d",
+       "text": "It caches all possible future sentences"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "Parallel verification turns k sequential memory-bound steps into 1 forward pass while preserving exact target probabilities."
+    },
+    {
+     "id": "q9",
+     "type": "single",
+     "text": "When should you choose RAG over SFT/LoRA?",
+     "options": [
+      {
+       "id": "a",
+       "text": "When you need to change the model's output JSON formatting"
+      },
+      {
+       "id": "b",
+       "text": "When you want to align tone and refusal style"
+      },
+      {
+       "id": "c",
+       "text": "When you have no external documents"
+      },
+      {
+       "id": "d",
+       "text": "When the assistant needs fresh, mutable, or per-tenant private facts with citations"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "RAG injects dynamic, access-controlled knowledge at query time without retraining weights."
+    },
+    {
+     "id": "q10",
+     "type": "truefalse",
+     "text": "True or False: In KV-cache sizing, the leading factor of 2 accounts for storing both Key and Value tensors at every layer.",
+     "options": [
+      {
+       "id": "true",
+       "text": "True"
+      },
+      {
+       "id": "false",
+       "text": "False"
+      }
+     ],
+     "answer": [
+      "true"
+     ],
+     "explanation": "Every transformer layer caches both K and V tensors for prior tokens."
+    },
+    {
+     "id": "q11",
+     "type": "single",
+     "text": "What advantage does LoRA provide over full-parameter SFT?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Freezes base weights and trains small low-rank adapters, drastically cutting optimizer VRAM"
+      },
+      {
+       "id": "b",
+       "text": "Eliminates the need for training data"
+      },
+      {
+       "id": "c",
+       "text": "Doubles the context window automatically"
+      },
+      {
+       "id": "d",
+       "text": "Replaces attention with BM25"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "LoRA trains low-rank matrices B and A while keeping base weights frozen, slashing memory and enabling multi-adapter serving."
+    },
+    {
+     "id": "q12",
+     "type": "single",
+     "text": "Why does RoPE (Rotary Position Embeddings) generalize better than fixed absolute positional embeddings?",
+     "options": [
+      {
+       "id": "a",
+       "text": "It removes all positional information"
+      },
+      {
+       "id": "b",
+       "text": "It encodes relative token offsets m - n via 2D subspace rotations"
+      },
+      {
+       "id": "c",
+       "text": "It runs on CPU instead of GPU"
+      },
+      {
+       "id": "d",
+       "text": "It requires no dot products"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Rotating Q and K by position-dependent angles makes their inner product depend on relative distance m - n."
+    },
+    {
+     "id": "q13",
+     "type": "single",
+     "text": "What problem does PagedAttention (vLLM) solve in LLM serving?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Slow tokenizer downloads"
+      },
+      {
+       "id": "b",
+       "text": "Prompt injection in PDFs"
+      },
+      {
+       "id": "c",
+       "text": "KV-cache memory fragmentation from pre-allocating contiguous max-length buffers"
+      },
+      {
+       "id": "d",
+       "text": "Lack of Markdown rendering"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "PagedAttention allocates KV cache in non-contiguous fixed-size blocks, eliminating wasted reserved VRAM."
+    },
+    {
+     "id": "q14",
+     "type": "single",
+     "text": "Which post-training method aligns a model using (prompt, chosen, rejected) triplets without training a separate reward model?",
+     "options": [
+      {
+       "id": "a",
+       "text": "BM25"
+      },
+      {
+       "id": "b",
+       "text": "Pretraining"
+      },
+      {
+       "id": "c",
+       "text": "Quantization"
+      },
+      {
+       "id": "d",
+       "text": "DPO (Direct Preference Optimization)"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "DPO optimizes preference pairs directly with a closed-form objective derived from the RLHF reward relationship."
+    },
+    {
+     "id": "q15",
+     "type": "truefalse",
+     "text": "True or False: Weight quantization (e.g., FP16 to INT4) speeds up memory-bandwidth-bound decode by reducing bytes read per step.",
+     "options": [
+      {
+       "id": "true",
+       "text": "True"
+      },
+      {
+       "id": "false",
+       "text": "False"
+      }
+     ],
+     "answer": [
+      "true"
+     ],
+     "explanation": "Reading 4-bit weights instead of 16-bit weights cuts HBM traffic per decode step by up to ~4x."
+    },
+    {
+     "id": "q16",
+     "type": "single",
+     "text": "In `lesson01_transformer_math.py`, what happened when causal=True was set for token 0?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Token 0 placed 1.0 attention weight on itself and 0.0 on future tokens 1 and 2"
+      },
+      {
+       "id": "b",
+       "text": "Token 0 attended equally to all future tokens"
+      },
+      {
+       "id": "c",
+       "text": "Softmax returned NaN"
+      },
+      {
+       "id": "d",
+       "text": "KV cache size doubled"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Causal masking sets future logits (j > i) to -1e9 so token 0 cannot attend to future positions."
+    }
+   ]
+  },
+  "genai-29-02-retrieval-and-rag-questions": {
+   "title": "GenAI Track 29 — 02: Retrieval and RAG Questions",
+   "topic": "genai",
+   "difficulty": "intermediate",
+   "module": "genai/29-ai-engineer-interview-prep/02-retrieval-and-rag-questions/README.md",
+   "description": "Hybrid BM25 + dense retrieval, Reciprocal Rank Fusion, cross-encoder reranking, structure-aware chunking, pre-retrieval ACLs, and RAG evaluation.",
+   "questions": [
+    {
+     "id": "q1",
+     "type": "single",
+     "text": "Why do pure dense embeddings often miss queries containing exact error codes like ERR_4091?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Dense models compress text into semantic concepts and treat rare alphanumeric IDs poorly compared to BM25"
+      },
+      {
+       "id": "b",
+       "text": "Vector databases cannot index strings"
+      },
+      {
+       "id": "c",
+       "text": "Cosine similarity only works on integers"
+      },
+      {
+       "id": "d",
+       "text": "BM25 uses GPU Tensor Cores"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Sparse lexical search (BM25) excels at exact token/identifier matching where dense semantic embeddings blur rare codes."
+    },
+    {
+     "id": "q2",
+     "type": "single",
+     "text": "Why is Reciprocal Rank Fusion (RRF) preferred over naively adding raw BM25 and cosine scores?",
+     "options": [
+      {
+       "id": "a",
+       "text": "RRF requires training a neural network"
+      },
+      {
+       "id": "b",
+       "text": "BM25 scores are unbounded while cosine scores lie in [-1, 1]; RRF uses scale-invariant ranks"
+      },
+      {
+       "id": "c",
+       "text": "RRF eliminates the need for an index"
+      },
+      {
+       "id": "d",
+       "text": "Cosine similarity is always negative"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "RRF sums 1 / (k + rank) across lists, avoiding uncalibrated score-scale mismatches."
+    },
+    {
+     "id": "q3",
+     "type": "single",
+     "text": "In a two-stage RAG pipeline, what role does the cross-encoder play?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Splitting PDFs into chunks"
+      },
+      {
+       "id": "b",
+       "text": "Generating the final user answer"
+      },
+      {
+       "id": "c",
+       "text": "Reranking top-30–50 candidates down to top-5 with full query-document cross-attention"
+      },
+      {
+       "id": "d",
+       "text": "Enforcing rate limits"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "Cross-encoders are too slow to scan millions of docs, but highly accurate at reranking a small candidate pool."
+    },
+    {
+     "id": "q4",
+     "type": "single",
+     "text": "If the gold chunk is in Top-50 but NOT in Top-5, what part of the RAG pipeline needs fixing?",
+     "options": [
+      {
+       "id": "a",
+       "text": "System prompt tone"
+      },
+      {
+       "id": "b",
+       "text": "Token-bucket rate limiter"
+      },
+      {
+       "id": "c",
+       "text": "Decoding temperature"
+      },
+      {
+       "id": "d",
+       "text": "The ranking/reranking stage (e.g., cross-encoder or RRF tuning)"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "Retrieval found the chunk in Top-50, so the failure is ranking precision rather than recall or generation."
+    },
+    {
+     "id": "q5",
+     "type": "single",
+     "text": "Where must tenant/role access control (ACL) filtering be applied in a multi-tenant RAG system?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Pre-retrieval inside the search/index query predicate"
+      },
+      {
+       "id": "b",
+       "text": "Inside the LLM system prompt ('do not quote other tenants')"
+      },
+      {
+       "id": "c",
+       "text": "After the LLM generates the response"
+      },
+      {
+       "id": "d",
+       "text": "In browser CSS"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Pre-retrieval ACL filtering prevents unauthorized chunks from ever entering the model context or collapsing top-k results."
+    },
+    {
+     "id": "q6",
+     "type": "truefalse",
+     "text": "True or False: Increasing top-k from 5 to 30 always improves RAG answer quality.",
+     "options": [
+      {
+       "id": "true",
+       "text": "True"
+      },
+      {
+       "id": "false",
+       "text": "False"
+      }
+     ],
+     "answer": [
+      "false"
+     ],
+     "explanation": "Extra low-relevance chunks increase noise, latency, cost, and lost-in-the-middle distraction."
+    },
+    {
+     "id": "q7",
+     "type": "single",
+     "text": "Which metric specifically measures how high the *first* relevant document appears in the ranking?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Perplexity"
+      },
+      {
+       "id": "b",
+       "text": "MRR (Mean Reciprocal Rank)"
+      },
+      {
+       "id": "c",
+       "text": "BLEU"
+      },
+      {
+       "id": "d",
+       "text": "TTFT"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "MRR computes 1 / rank of the first relevant document."
+    },
+    {
+     "id": "q8",
+     "type": "single",
+     "text": "Why should you prepend `[Doc Title > Section Heading]` to each chunk before embedding?",
+     "options": [
+      {
+       "id": "a",
+       "text": "It compresses vector dimensions"
+      },
+      {
+       "id": "b",
+       "text": "It disables BM25"
+      },
+      {
+       "id": "c",
+       "text": "It preserves parent context so chunks remain unambiguous when separated from the full document"
+      },
+      {
+       "id": "d",
+       "text": "It encrypts the chunk"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "Contextual prefixes prevent generic sections (e.g., 'Step 2: Restart') from colliding across different services."
+    },
+    {
+     "id": "q9",
+     "type": "single",
+     "text": "In the RAG evaluation split, what does 'Faithfulness' measure?",
+     "options": [
+      {
+       "id": "a",
+       "text": "How fast the vector DB responds"
+      },
+      {
+       "id": "b",
+       "text": "Whether the answer uses polite grammar"
+      },
+      {
+       "id": "c",
+       "text": "How many tokens were cached"
+      },
+      {
+       "id": "d",
+       "text": "Whether every claim in the generated answer is entailed by the retrieved chunks"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "Faithfulness (groundedness) detects hallucinations that contradict or go beyond the retrieved evidence."
+    },
+    {
+     "id": "q10",
+     "type": "truefalse",
+     "text": "True or False: In `lesson02_rag_eval.py`, combining BM25 and dense rankings via RRF achieved Recall@2 = 1.00.",
+     "options": [
+      {
+       "id": "true",
+       "text": "True"
+      },
+      {
+       "id": "false",
+       "text": "False"
+      }
+     ],
+     "answer": [
+      "true"
+     ],
+     "explanation": "Both relevant documents (`doc_auth` and `doc_err`) landed in the top 2 of the RRF-fused list."
+    },
+    {
+     "id": "q11",
+     "type": "single",
+     "text": "What is the 'lost in the middle' phenomenon in long-context RAG?",
+     "options": [
+      {
+       "id": "a",
+       "text": "LLMs attend less reliably to chunks placed in the middle of a long context than at the start or end"
+      },
+      {
+       "id": "b",
+       "text": "Vector indexes drop every second document"
+      },
+      {
+       "id": "c",
+       "text": "BM25 ignores middle words in a sentence"
+      },
+      {
+       "id": "d",
+       "text": "JSON parsers skip middle keys"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Position bias causes models to under-attend to evidence buried in the middle of many retrieved chunks."
+    },
+    {
+     "id": "q12",
+     "type": "single",
+     "text": "How does a RAG system handle multi-hop questions like 'Compare the SLA of Service A and Service B'?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Lower temperature to 0"
+      },
+      {
+       "id": "b",
+       "text": "Query decomposition or iterative retrieval to fetch evidence for each entity separately"
+      },
+      {
+       "id": "c",
+       "text": "Remove BM25 from the pipeline"
+      },
+      {
+       "id": "d",
+       "text": "Use smaller chunk overlap"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Decomposing into sub-queries ensures both Service A and Service B documents are retrieved."
+    },
+    {
+     "id": "q13",
+     "type": "single",
+     "text": "What happens if an ingestion pipeline updates a document without deleting old chunk IDs (tombstones)?",
+     "options": [
+      {
+       "id": "a",
+       "text": "The index refuses to boot"
+      },
+      {
+       "id": "b",
+       "text": "Tokenization speeds up"
+      },
+      {
+       "id": "c",
+       "text": "Stale chunks remain searchable and cause the assistant to cite outdated policies"
+      },
+      {
+       "id": "d",
+       "text": "nDCG automatically improves"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "Without tombstones/deletes on update, superseded chunks compete with new versions."
+    },
+    {
+     "id": "q14",
+     "type": "single",
+     "text": "What is the main risk of using HyDE (Hypothetical Document Embeddings)?",
+     "options": [
+      {
+       "id": "a",
+       "text": "It removes all punctuation"
+      },
+      {
+       "id": "b",
+       "text": "It cannot work with cosine similarity"
+      },
+      {
+       "id": "c",
+       "text": "It disables ACLs"
+      },
+      {
+       "id": "d",
+       "text": "Extra TTFT latency and potential hallucinated entities in the hypothetical doc steering retrieval off-topic"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "HyDE adds an LLM call before retrieval and can drift if the hypothetical answer invents wrong terms."
+    },
+    {
+     "id": "q15",
+     "type": "truefalse",
+     "text": "True or False: nDCG@k rewards placing higher-relevance-grade documents earlier in the top-k list.",
+     "options": [
+      {
+       "id": "true",
+       "text": "True"
+      },
+      {
+       "id": "false",
+       "text": "False"
+      }
+     ],
+     "answer": [
+      "true"
+     ],
+     "explanation": "nDCG discounts gains logarithmically by rank position, rewarding ideal ordering of graded relevance."
+    },
+    {
+     "id": "q16",
+     "type": "single",
+     "text": "Why does post-filtering ACLs on a shared HNSW vector index fail for smaller tenants?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Global top-k may be filled by larger tenants, leaving zero results after filtering"
+      },
+      {
+       "id": "b",
+       "text": "HNSW cannot store float32 vectors"
+      },
+      {
+       "id": "c",
+       "text": "Post-filtering increases BM25 IDF"
+      },
+      {
+       "id": "d",
+       "text": "It violates JSON schema"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "When global neighbors belong to other tenants, post-retrieval filtering collapses recall."
+    }
+   ]
+  },
+  "genai-29-03-agent-and-tool-use-questions": {
+   "title": "GenAI Track 29 — 03: Agent and Tool-Use Questions",
+   "topic": "genai",
+   "difficulty": "intermediate",
+   "module": "genai/29-ai-engineer-interview-prep/03-agent-and-tool-use-questions/README.md",
+   "description": "Workflows vs autonomous agents, bounded ReAct loops, schema validation, idempotency keys, excessive agency defenses, and trajectory evals.",
+   "questions": [
+    {
+     "id": "q1",
+     "type": "single",
+     "text": "When should you choose a fixed workflow (DAG) over an autonomous ReAct agent loop?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Whenever the step sequence is known ahead of time, to minimize latency, cost, and variance"
+      },
+      {
+       "id": "b",
+       "text": "Only when you have no Python runtime"
+      },
+      {
+       "id": "c",
+       "text": "Never—multi-agent loops are always better"
+      },
+      {
+       "id": "d",
+       "text": "Only when temperature is 2.0"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Fixed workflows are faster, cheaper, deterministic, and easier to test when control flow is predictable."
+    },
+    {
+     "id": "q2",
+     "type": "single",
+     "text": "Which four hard bounds should wrap every production agent loop?",
+     "options": [
+      {
+       "id": "a",
+       "text": "CSS width, font size, temperature, and top-p"
+      },
+      {
+       "id": "b",
+       "text": "max_steps, token_budget, per-tool timeouts, and cycle/loop detection"
+      },
+      {
+       "id": "c",
+       "text": "BM25 k1, RRF k, nDCG, and MRR"
+      },
+      {
+       "id": "d",
+       "text": "RoPE base, head_dim, batch size, and LoRA rank"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Bounding steps, tokens, timeouts, and repeated identical tool calls prevents runaway cost and infinite loops."
+    },
+    {
+     "id": "q3",
+     "type": "single",
+     "text": "Why must `user_id` or `tenant_id` NEVER be an LLM-supplied tool argument?",
+     "options": [
+      {
+       "id": "a",
+       "text": "LLMs cannot generate integers"
+      },
+      {
+       "id": "b",
+       "text": "JSON schemas do not support strings"
+      },
+      {
+       "id": "c",
+       "text": "Prompt injection could spoof another user's ID; identity must be injected server-side from the verified session"
+      },
+      {
+       "id": "d",
+       "text": "It slows down softmax"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "Server-side identity injection ensures untrusted prompt tokens cannot impersonate another tenant."
+    },
+    {
+     "id": "q4",
+     "type": "single",
+     "text": "What does an `idempotency_key` prevent in side-effecting agent tools like `issue_refund`?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Tokenization errors"
+      },
+      {
+       "id": "b",
+       "text": "KV-cache fragmentation"
+      },
+      {
+       "id": "c",
+       "text": "Position bias in LLM judges"
+      },
+      {
+       "id": "d",
+       "text": "Duplicate execution (double refunds or duplicate emails) when timeouts or retries re-submit the call"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "Idempotency keys let the downstream API replay the original result instead of executing a second side effect."
+    },
+    {
+     "id": "q5",
+     "type": "single",
+     "text": "What should an agent runtime do when the model proposes a tool call with an invalid argument type (e.g., string '45' instead of int 45)?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Reject execution at the Tool Gate and return a concise schema error so the model can self-correct"
+      },
+      {
+       "id": "b",
+       "text": "Execute the API call anyway with raw strings"
+      },
+      {
+       "id": "c",
+       "text": "Crash the server with HTTP 500"
+      },
+      {
+       "id": "d",
+       "text": "Disable all future schema checks"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Returning actionable validation errors lets the model fix its arguments on the next step without unsafe execution."
+    },
+    {
+     "id": "q6",
+     "type": "truefalse",
+     "text": "True or False: Passing 40+ tool schemas into every prompt improves tool-selection accuracy.",
+     "options": [
+      {
+       "id": "true",
+       "text": "True"
+      },
+      {
+       "id": "false",
+       "text": "False"
+      }
+     ],
+     "answer": [
+      "false"
+     ],
+     "explanation": "Too many tools bloat input tokens, increase TTFT, and confuse tool selection; retrieve or scope to 3–8 relevant tools."
+    },
+    {
+     "id": "q7",
+     "type": "single",
+     "text": "In `lesson03_agent_runtime.py`, what status was returned when `lookup_order` was called twice with identical arguments?",
+     "options": [
+      {
+       "id": "a",
+       "text": "COMPLETED"
+      },
+      {
+       "id": "b",
+       "text": "STOPPED_LOOP"
+      },
+      {
+       "id": "c",
+       "text": "STOPPED_MAX_STEPS"
+      },
+      {
+       "id": "d",
+       "text": "STOPPED_POLICY"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "The cycle detector tracks `(tool_name, args)` in `seen_calls` and halts with `STOPPED_LOOP`."
+    },
+    {
+     "id": "q8",
+     "type": "single",
+     "text": "How should an agent exit cleanly if it hits `max_steps` before reaching a final answer?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Loop infinitely until the client disconnects"
+      },
+      {
+       "id": "b",
+       "text": "Return an empty string"
+      },
+      {
+       "id": "c",
+       "text": "Exit the loop, log the trajectory, and run a final tool-disabled synthesis summarizing progress and next steps"
+      },
+      {
+       "id": "d",
+       "text": "Double max_steps automatically"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "Graceful degradation gives the user a helpful partial summary while preserving cost and latency bounds."
+    },
+    {
+     "id": "q9",
+     "type": "single",
+     "text": "Why is returning a raw 50KB JSON API payload directly into the agent context harmful?",
+     "options": [
+      {
+       "id": "a",
+       "text": "JSON cannot be tokenized"
+      },
+      {
+       "id": "b",
+       "text": "It speeds up prefill too much"
+      },
+      {
+       "id": "c",
+       "text": "It disables idempotency"
+      },
+      {
+       "id": "d",
+       "text": "It wastes token budget, spikes latency, and buries critical fields in noise"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "Projecting and summarizing tool outputs to essential fields keeps the context compact and focused."
+    },
+    {
+     "id": "q10",
+     "type": "truefalse",
+     "text": "True or False: An agent that passes 1 out of 3 tries (`pass@3` high) is reliable enough for unattended production workflows.",
+     "options": [
+      {
+       "id": "true",
+       "text": "True"
+      },
+      {
+       "id": "false",
+       "text": "False"
+      }
+     ],
+     "answer": [
+      "false"
+     ],
+     "explanation": "Production reliability requires consistent single-run and consecutive-run success (`pass@1` and `pass^k`), not lucky retries."
+    },
+    {
+     "id": "q11",
+     "type": "single",
+     "text": "How do you test an agent in CI without hitting live external APIs?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Use a deterministic Tool Sandbox / Mock Environment that replays responses and simulates failures"
+      },
+      {
+       "id": "b",
+       "text": "Run tests against production Stripe endpoints"
+      },
+      {
+       "id": "c",
+       "text": "Skip CI testing for agents"
+      },
+      {
+       "id": "d",
+       "text": "Only unit test CSS"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Mock sandboxes let CI assert both final state and trajectory constraints deterministically at zero external risk."
+    },
+    {
+     "id": "q12",
+     "type": "single",
+     "text": "When does splitting a single agent into multiple subagents actually pay off?",
+     "options": [
+      {
+       "id": "a",
+       "text": "On every simple 1-step lookup"
+      },
+      {
+       "id": "b",
+       "text": "When tasks need isolated contexts, smaller per-agent toolsets, or parallel read-only research"
+      },
+      {
+       "id": "c",
+       "text": "To increase token spend"
+      },
+      {
+       "id": "d",
+       "text": "Whenever you want higher latency"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Subagents help isolate polluted contexts or parallelize independent read-only work; otherwise single-agent loops are simpler."
+    },
+    {
+     "id": "q13",
+     "type": "single",
+     "text": "In `lesson03_agent_runtime.py`, what happened when the plan requested `drop_database`?",
+     "options": [
+      {
+       "id": "a",
+       "text": "It executed `drop_database`"
+      },
+      {
+       "id": "b",
+       "text": "It retried 5 times"
+      },
+      {
+       "id": "c",
+       "text": "It halted immediately with `STOPPED_POLICY` because `drop_database` was not in the tool allowlist"
+      },
+      {
+       "id": "d",
+       "text": "It switched to `lookup_order`"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "Explicit allowlisting blocks any hallucinated or injected tool name before execution."
+    },
+    {
+     "id": "q14",
+     "type": "single",
+     "text": "What two dimensions should an agent evaluation suite measure beyond final answer text?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Font family and color contrast"
+      },
+      {
+       "id": "b",
+       "text": "HBM bandwidth and RoPE angle"
+      },
+      {
+       "id": "c",
+       "text": "BM25 IDF and cosine norm"
+      },
+      {
+       "id": "d",
+       "text": "Trajectory correctness (tool/arg accuracy) and operational efficiency (steps, tokens, policy compliance)"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "Evaluating trajectories and budgets ensures the agent reached the right state safely and efficiently."
+    },
+    {
+     "id": "q15",
+     "type": "truefalse",
+     "text": "True or False: High-risk, irreversible write actions (like large refunds or external emails) should require a Human-in-the-Loop (HITL) gate.",
+     "options": [
+      {
+       "id": "true",
+       "text": "True"
+      },
+      {
+       "id": "false",
+       "text": "False"
+      }
+     ],
+     "answer": [
+      "true"
+     ],
+     "explanation": "HITL confirmation limits blast radius if prompt injection or model error proposes a high-impact write."
+    },
+    {
+     "id": "q16",
+     "type": "single",
+     "text": "In the quantitative drill, why does input token cost grow faster than linearly with agent step count?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Each step re-sends the growing conversation history and prior tool observations, causing quadratic cumulative input tokens"
+      },
+      {
+       "id": "b",
+       "text": "Model weights double on every step"
+      },
+      {
+       "id": "c",
+       "text": "Tokenizers double string length each turn"
+      },
+      {
+       "id": "d",
+       "text": "Idempotency keys are 10k tokens long"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Appending ~500 tokens per step means step k re-processes all prior steps, making cumulative input cost O(k^2)."
+    }
+   ]
+  },
+  "genai-29-04-evaluation-safety-and-production-questions": {
+   "title": "GenAI Track 29 — 04: Evaluation, Safety and Production Questions",
+   "topic": "genai",
+   "difficulty": "intermediate",
+   "module": "genai/29-ai-engineer-interview-prep/04-evaluation-safety-and-production-questions/README.md",
+   "description": "Offline CI eval gates, LLM-as-judge biases, token-bucket rate limiting, 3-state circuit breakers, prompt caching economics, and online drift monitoring.",
+   "questions": [
+    {
+     "id": "q1",
+     "type": "single",
+     "text": "Why should static system instructions and few-shot examples be placed at the very start of a prompt?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Prefix-based prompt caching only reuses KV states for matching leading tokens"
+      },
+      {
+       "id": "b",
+       "text": "Transformers cannot read instructions at the end"
+      },
+      {
+       "id": "c",
+       "text": "It disables softmax"
+      },
+      {
+       "id": "d",
+       "text": "It halves output token count"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Dynamic timestamps or user IDs at the start of a prompt invalidate the KV prefix cache on every request."
+    },
+    {
+     "id": "q2",
+     "type": "single",
+     "text": "What happens when a CircuitBreaker transitions from OPEN to HALF_OPEN?",
+     "options": [
+      {
+       "id": "a",
+       "text": "It drops all traffic permanently"
+      },
+      {
+       "id": "b",
+       "text": "After recovery_timeout, it allows a probe request through to test whether the upstream provider has recovered"
+      },
+      {
+       "id": "c",
+       "text": "It deletes the token bucket"
+      },
+      {
+       "id": "d",
+       "text": "It doubles the retry count"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "HALF_OPEN safely probes upstream health before resetting the breaker back to CLOSED."
+    },
+    {
+     "id": "q3",
+     "type": "single",
+     "text": "Which two biases commonly affect LLM-as-judge evaluations?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Cache bias and HBM bias"
+      },
+      {
+       "id": "b",
+       "text": "BM25 bias and RRF bias"
+      },
+      {
+       "id": "c",
+       "text": "Position bias (preferring A or B slot) and verbosity bias (preferring longer answers)"
+      },
+      {
+       "id": "d",
+       "text": "Endianness bias and UTF-8 bias"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "Mitigate position bias by swapping A/B order and verbosity bias with binary/anchored rubrics."
+    },
+    {
+     "id": "q4",
+     "type": "single",
+     "text": "Why are unbounded synchronous retries dangerous during an upstream LLM 503 brownout?",
+     "options": [
+      {
+       "id": "a",
+       "text": "They improve p99 latency"
+      },
+      {
+       "id": "b",
+       "text": "They reduce token spend"
+      },
+      {
+       "id": "c",
+       "text": "They fix the upstream database"
+      },
+      {
+       "id": "d",
+       "text": "They multiply outbound request volume, exhausting worker pools and causing a cascading outage"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "Retry storms turn partial upstream slowdowns into full self-inflicted outages; use circuit breakers and bounded jittered backoff."
+    },
+    {
+     "id": "q5",
+     "type": "single",
+     "text": "In the quantitative drill, how much did prompt caching (6,000 cached prefix tokens at 90% off) cut per-request cost from $0.02500?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Down to $0.01150 (54% savings)"
+      },
+      {
+       "id": "b",
+       "text": "Down to $0.02400 (4% savings)"
+      },
+      {
+       "id": "c",
+       "text": "Down to $0.00010 (99% savings)"
+      },
+      {
+       "id": "d",
+       "text": "Cost increased to $0.03000"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Caching 6,000 of 8,000 input tokens at $0.25/1M instead of $2.50/1M drops total cost from $0.02500 to $0.01150."
+    },
+    {
+     "id": "q6",
+     "type": "truefalse",
+     "text": "True or False: Enabling a global semantic cache across all multi-tenant user queries without scoping is safe.",
+     "options": [
+      {
+       "id": "true",
+       "text": "True"
+      },
+      {
+       "id": "false",
+       "text": "False"
+      }
+     ],
+     "answer": [
+      "false"
+     ],
+     "explanation": "Unscoped semantic caches leak personalized or tenant-restricted responses across users."
+    },
+    {
+     "id": "q7",
+     "type": "single",
+     "text": "What is the best rubric granularity for an LLM-as-judge in CI?",
+     "options": [
+      {
+       "id": "a",
+       "text": "1–100 continuous scale with no examples"
+      },
+      {
+       "id": "b",
+       "text": "Binary (PASS/FAIL) or 3-point anchored rubric calibrated against human labels"
+      },
+      {
+       "id": "c",
+       "text": "1–10 scale with no rubric"
+      },
+      {
+       "id": "d",
+       "text": "Random tie-breaking"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Binary or 3-point anchored rubrics yield higher inter-rater agreement and fewer noisy fluctuations."
+    },
+    {
+     "id": "q8",
+     "type": "single",
+     "text": "Which implicit production signals reveal silent quality drift when users rarely click thumbs-down?",
+     "options": [
+      {
+       "id": "a",
+       "text": "CPU fan RPM"
+      },
+      {
+       "id": "b",
+       "text": "Git commit count"
+      },
+      {
+       "id": "c",
+       "text": "Regeneration/retry rate, user edit distance, abandonment rate, and tool-error rate"
+      },
+      {
+       "id": "d",
+       "text": "Number of CSS classes"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "Behavioral signals like retries and heavy user edits surface quality drops immediately."
+    },
+    {
+     "id": "q9",
+     "type": "single",
+     "text": "Why should you pin immutable model snapshots instead of floating `-latest` aliases in production?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Floating aliases cost 10x more"
+      },
+      {
+       "id": "b",
+       "text": "Immutable snapshots disable HTTPS"
+      },
+      {
+       "id": "c",
+       "text": "Floating aliases don't support JSON"
+      },
+      {
+       "id": "d",
+       "text": "Silent upstream updates can alter formatting or refusal behavior overnight without passing your CI evals"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "Pinning snapshots lets you run offline regression evals and canary rollouts before adopting a new model version."
+    },
+    {
+     "id": "q10",
+     "type": "truefalse",
+     "text": "True or False: Deterministic checks (JSON schema, regex, tool-call match) should run before or alongside LLM-as-judge in CI.",
+     "options": [
+      {
+       "id": "true",
+       "text": "True"
+      },
+      {
+       "id": "false",
+       "text": "False"
+      }
+     ],
+     "answer": [
+      "true"
+     ],
+     "explanation": "Deterministic checks are fast, free, and zero-variance, catching structural regressions before invoking a judge."
+    },
+    {
+     "id": "q11",
+     "type": "single",
+     "text": "In `lesson04_prod_guardrails.py`, why did `bucket.allow(600.0, now=1.0)` return False?",
+     "options": [
+      {
+       "id": "a",
+       "text": "After spending 600 of 1000 at t=0 and refilling 100/s for 1s, only 500 tokens were available"
+      },
+      {
+       "id": "b",
+       "text": "The bucket capacity was 0"
+      },
+      {
+       "id": "c",
+       "text": "The circuit breaker was OPEN"
+      },
+      {
+       "id": "d",
+       "text": "Latency exceeded p95"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "400 remaining + 100 refilled = 500 tokens, which is less than the requested cost of 600."
+    },
+    {
+     "id": "q12",
+     "type": "single",
+     "text": "How do you scrub PII before logging production LLM traces without adding 500ms of latency?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Send every log to a 70B LLM first"
+      },
+      {
+       "id": "b",
+       "text": "Run fast deterministic regex/NER redaction (<5 ms) in the logging/gateway pipeline"
+      },
+      {
+       "id": "c",
+       "text": "Disable all logging"
+      },
+      {
+       "id": "d",
+       "text": "Store raw secrets in plaintext"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Deterministic redaction patterns catch emails, keys, and SSNs in milliseconds before trace persistence."
+    },
+    {
+     "id": "q13",
+     "type": "single",
+     "text": "What is tiered model routing?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Running 5 models in parallel on every request"
+      },
+      {
+       "id": "b",
+       "text": "Only using the largest frontier model"
+      },
+      {
+       "id": "c",
+       "text": "Routing easy/high-volume queries to a fast small model and reserving frontier models for complex cases"
+      },
+      {
+       "id": "d",
+       "text": "Disabling caching for hard queries"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "Tiered routing cuts average cost and latency while preserving frontier quality on hard queries."
+    },
+    {
+     "id": "q14",
+     "type": "single",
+     "text": "Why is tracking only average latency misleading for an LLM service?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Averages are always higher than p99"
+      },
+      {
+       "id": "b",
+       "text": "Averages require floating-point math"
+      },
+      {
+       "id": "c",
+       "text": "Averages cannot be logged"
+      },
+      {
+       "id": "d",
+       "text": "A low mean can hide severe p95/p99 tail spikes caused by long generations or provider throttling"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "Percentiles (p95/p99) expose tail-latency pain that averages mask."
+    },
+    {
+     "id": "q15",
+     "type": "truefalse",
+     "text": "True or False: Streaming tokens via SSE reduces Time To First Token (TTFT) perception even when total generation time is unchanged.",
+     "options": [
+      {
+       "id": "true",
+       "text": "True"
+      },
+      {
+       "id": "false",
+       "text": "False"
+      }
+     ],
+     "answer": [
+      "true"
+     ],
+     "explanation": "Users see the first tokens within ~1 second instead of staring at a spinner for the full decode duration."
+    },
+    {
+     "id": "q16",
+     "type": "single",
+     "text": "What closes the loop between online monitoring and offline CI evals?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Sampling production failures and user-edited responses back into the golden eval dataset"
+      },
+      {
+       "id": "b",
+       "text": "Deleting failed traces"
+      },
+      {
+       "id": "c",
+       "text": "Raising temperature to 1.5"
+      },
+      {
+       "id": "d",
+       "text": "Removing all unit tests"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Feeding real production failures into the golden set turns every outage into a permanent regression test."
+    }
+   ]
+  },
+  "genai-29-05-mock-interview-a-design-round-and-a-coding-round": {
+   "title": "GenAI Track 29 — 05: Mock Interview: A Design Round and a Coding Round",
+   "topic": "genai",
+   "difficulty": "advanced",
+   "module": "genai/29-ai-engineer-interview-prep/05-mock-interview-a-design-round-and-a-coding-round/README.md",
+   "description": "Timed 45-minute Enterprise Policy Copilot design round, 35-minute streaming JSON-repair coding round, and honest mock self-scoring.",
+   "questions": [
+    {
+     "id": "q1",
+     "type": "single",
+     "text": "In the 45-minute Enterprise Policy Copilot design round, how should you budget minutes 0–5?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Clarify QPS, corpus size, ACL/security requirements, and TTFT/p95 SLOs"
+      },
+      {
+       "id": "b",
+       "text": "Debate PDF OCR libraries in detail"
+      },
+      {
+       "id": "c",
+       "text": "Write Python unit tests"
+      },
+      {
+       "id": "d",
+       "text": "Discuss company stock options"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Pinning down scale, SLOs, and ACL constraints in the first 5 minutes guides every architectural choice."
+    },
+    {
+     "id": "q2",
+     "type": "single",
+     "text": "Why must a semantic cache key in a multi-tenant Enterprise Policy Copilot include an `acl_hash`?",
+     "options": [
+      {
+       "id": "a",
+       "text": "To make embeddings larger"
+      },
+      {
+       "id": "b",
+       "text": "To prevent restricted HR/executive answers from leaking to unauthorized employees"
+      },
+      {
+       "id": "c",
+       "text": "To disable BM25"
+      },
+      {
+       "id": "d",
+       "text": "To bypass rate limiting"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Scoping cached answers by user permission set prevents cross-group data leaks."
+    },
+    {
+     "id": "q3",
+     "type": "single",
+     "text": "In `repair_and_parse_json`, why must the scanner track both `in_string` and `escape`?",
+     "options": [
+      {
+       "id": "a",
+       "text": "To count total tokens"
+      },
+      {
+       "id": "b",
+       "text": "To sort JSON keys alphabetically"
+      },
+      {
+       "id": "c",
+       "text": "So brackets inside string literals are ignored and escaped quotes (\\\") do not close `in_string`"
+      },
+      {
+       "id": "d",
+       "text": "To convert JSON to YAML"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "Ignoring brackets inside strings and handling backslash escapes ensures accurate bracket matching."
+    },
+    {
+     "id": "q4",
+     "type": "single",
+     "text": "When closing unclosed brackets from a truncated JSON stream, in what order must the stack be popped?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Alphabetical order"
+      },
+      {
+       "id": "b",
+       "text": "Random order"
+      },
+      {
+       "id": "c",
+       "text": "FIFO (queue) order"
+      },
+      {
+       "id": "d",
+       "text": "LIFO (reversed) order so innermost brackets close before outer ones"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "Nested structures like `{\"a\": [` must close `]` before `}`, which is LIFO/reversed stack order."
+    },
+    {
+     "id": "q5",
+     "type": "single",
+     "text": "What is the approximate RAM footprint of 2.5M 1536-dim float32 vectors plus ~1.5x HNSW graph overhead?",
+     "options": [
+      {
+       "id": "a",
+       "text": "~23–25 GB RAM (fits on a single 32–64 GB node)"
+      },
+      {
+       "id": "b",
+       "text": "~250 MB RAM"
+      },
+      {
+       "id": "c",
+       "text": "~500 GB RAM"
+      },
+      {
+       "id": "d",
+       "text": "~4 TB RAM"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "2.5M * 1536 * 4 bytes = 15.36 GB raw; with ~1.5x HNSW + metadata overhead it is ~23–25 GB."
+    },
+    {
+     "id": "q6",
+     "type": "truefalse",
+     "text": "True or False: Spending 22 minutes of a 45-minute AI System Design interview on PDF ingestion leaves enough time for Evals and Safety.",
+     "options": [
+      {
+       "id": "true",
+       "text": "True"
+      },
+      {
+       "id": "false",
+       "text": "False"
+      }
+     ],
+     "answer": [
+      "false"
+     ],
+     "explanation": "Over-investing in ingestion starves high-weight rubric areas like retrieval quality, ACLs, evals, and failure modes."
+    },
+    {
+     "id": "q7",
+     "type": "single",
+     "text": "What is the time and space complexity of the single-pass bracket scanner in `repair_and_parse_json`?",
+     "options": [
+      {
+       "id": "a",
+       "text": "O(N^2) time, O(1) space"
+      },
+      {
+       "id": "b",
+       "text": "O(N) time, O(N) space"
+      },
+      {
+       "id": "c",
+       "text": "O(log N) time, O(1) space"
+      },
+      {
+       "id": "d",
+       "text": "O(2^N) time, O(N) space"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "The loop scans each character once in O(N) time and maintains a stack of at most O(N) open brackets."
+    },
+    {
+     "id": "q8",
+     "type": "single",
+     "text": "How should the Enterprise Policy Copilot handle queries where no retrieved chunk passes the reranker relevance threshold?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Let the LLM guess from pretraining memory"
+      },
+      {
+       "id": "b",
+       "text": "Raise temperature to 1.2"
+      },
+      {
+       "id": "c",
+       "text": "Refuse cleanly with a fallback message and escalate/route to #ask-hr rather than hallucinating"
+      },
+      {
+       "id": "d",
+       "text": "Return HTTP 500"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "Threshold-gated refusal prevents hallucinated company policies when evidence is missing."
+    },
+    {
+     "id": "q9",
+     "type": "single",
+     "text": "Which edge case can still break `repair_and_parse_json`?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Markdown ```json fences"
+      },
+      {
+       "id": "b",
+       "text": "Trailing commas before `}`"
+      },
+      {
+       "id": "c",
+       "text": "Unclosed nested arrays"
+      },
+      {
+       "id": "d",
+       "text": "Truncation mid-object key without a colon/value (e.g., `{\"a\": 1, \"b\"`)"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "Closing `{\"a\": 1, \"b\"` as `{\"a\": 1, \"b\"}` is still invalid JSON because key `\"b\"` lacks `: value`."
+    },
+    {
+     "id": "q10",
+     "type": "truefalse",
+     "text": "True or False: In `score_mock_interview`, scoring 4.0 in Coding and 2.5 in Design results in `PASS`.",
+     "options": [
+      {
+       "id": "true",
+       "text": "True"
+      },
+      {
+       "id": "false",
+       "text": "False"
+      }
+     ],
+     "answer": [
+      "false"
+     ],
+     "explanation": "Both `design_avg >= 3.0` and `coding_avg >= 3.0` are required to pass."
+    },
+    {
+     "id": "q11",
+     "type": "single",
+     "text": "If you blank on a sizing formula mid-interview, what is the most reliable recovery technique?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Derive it step-by-step from physical units (e.g., tensors * layers * heads * dim * tokens * bytes)"
+      },
+      {
+       "id": "b",
+       "text": "Guess a random power of 2"
+      },
+      {
+       "id": "c",
+       "text": "Skip sizing completely"
+      },
+      {
+       "id": "d",
+       "text": "Ask the interviewer for the answer"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Dimensional/unit analysis reliably reconstructs KV-cache, vector RAM, and token-cost formulas."
+    },
+    {
+     "id": "q12",
+     "type": "single",
+     "text": "How should you handle Confluence permission updates that must take effect immediately in the RAG assistant?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Re-index all 250,000 documents every minute"
+      },
+      {
+       "id": "b",
+       "text": "Batch-update chunk ACL metadata via CDC or resolve `doc_id` ACLs against a low-latency permission service"
+      },
+      {
+       "id": "c",
+       "text": "Ask users to ignore restricted results"
+      },
+      {
+       "id": "d",
+       "text": "Store passwords in the prompt"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Incremental metadata updates or real-time `doc_id` ACL checks enforce permission changes without full re-indexing."
+    },
+    {
+     "id": "q13",
+     "type": "single",
+     "text": "In `lesson05_mock_round.py`, what did `repair_and_parse_json('{\"steps\": [\"retrieve\", \"rerank')` return?",
+     "options": [
+      {
+       "id": "a",
+       "text": "JSONDecodeError"
+      },
+      {
+       "id": "b",
+       "text": "`{\"steps\": []}`"
+      },
+      {
+       "id": "c",
+       "text": "`{'steps': ['retrieve', 'rerank']}`"
+      },
+      {
+       "id": "d",
+       "text": "`None`"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "The scanner closed the unclosed string quote, then closed `]` and `}` in LIFO order."
+    },
+    {
+     "id": "q14",
+     "type": "single",
+     "text": "What should you do in the final 10 minutes of a 35-minute coding round?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Rewrite the solution in another language"
+      },
+      {
+       "id": "b",
+       "text": "Stop talking as soon as the code compiles"
+      },
+      {
+       "id": "c",
+       "text": "Delete your comments"
+      },
+      {
+       "id": "d",
+       "text": "Run `assert` unit tests (happy path + edge cases) and state time/space complexity"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "Verifying edge cases with assertions and stating complexity cleanly closes the coding rubric."
+    },
+    {
+     "id": "q15",
+     "type": "truefalse",
+     "text": "True or False: Narrating trade-offs out loud (e.g., why RRF was chosen over raw score addition) raises your Design rubric score.",
+     "options": [
+      {
+       "id": "true",
+       "text": "True"
+      },
+      {
+       "id": "false",
+       "text": "False"
+      }
+     ],
+     "answer": [
+      "true"
+     ],
+     "explanation": "Senior/Bar-Raiser rubrics explicitly reward articulating *why* one option was chosen and what its trade-offs are."
+    },
+    {
+     "id": "q16",
+     "type": "single",
+     "text": "Why should you score yourself strictly (e.g., `2` instead of `3` if you needed hints) after a mock interview?",
+     "options": [
+      {
+       "id": "a",
+       "text": "So your final prep hours target real rubric gaps before the actual loop"
+      },
+      {
+       "id": "b",
+       "text": "Because `4` is never awarded in real interviews"
+      },
+      {
+       "id": "c",
+       "text": "To avoid practicing coding"
+      },
+      {
+       "id": "d",
+       "text": "Because mock scores are sent to employers"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Honest calibration ensures you drill weak areas rather than entering the real loop overconfident."
+    }
+   ]
+  },
   "genai-agents-00-what-makes-something-an-agent": {
    "title": "GenAI Agents 00: What is an agent",
    "topic": "genai",

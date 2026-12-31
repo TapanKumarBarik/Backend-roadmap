@@ -1,0 +1,211 @@
+{
+  "title": "GenAI Track 29 — 00: What AI Engineer Interviews Test",
+  "topic": "genai",
+  "difficulty": "intermediate",
+  "module": "genai/29-ai-engineer-interview-prep/00-what-ai-engineer-interviews-test/README.md",
+  "description": "The four AI engineer interview rounds, per-round hiring bars, layered preparation, and the week-before calibration checklist.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Which four rounds make up a typical senior AI Engineer interview loop?",
+      "options": [
+        { "id": "a", "text": "Coding & AI primitives, LLM fundamentals, AI system design, and behavioral/production ops" },
+        { "id": "b", "text": "CSS layout, kernel debugging, SQL normalization, and sales" },
+        { "id": "c", "text": "Only LeetCode hard graph problems" },
+        { "id": "d", "text": "Only prompt engineering trivia" }
+      ],
+      "answer": ["a"],
+      "explanation": "AI engineer loops test coding, transformer/inference fundamentals, AI system design, and production behavioral ownership."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Why can a candidate with a 4.0 in Coding and a 3.24 weighted average still receive a NO_HIRE?",
+      "options": [
+        { "id": "a", "text": "Coding is never weighted in AI interviews" },
+        { "id": "b", "text": "Failing a single round below its minimum passing bar blocks a hire" },
+        { "id": "c", "text": "Weighted totals must exceed 4.0" },
+        { "id": "d", "text": "Behavioral rounds are graded pass/fail only at 4.0" }
+      ],
+      "answer": ["b"],
+      "explanation": "Hiring committees enforce per-round minimum bars so a severe gap in fundamentals or design cannot be masked by coding alone."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "In the 4-layer preparation model, what belongs in Layer 1 (Foundations)?",
+      "options": [
+        { "id": "a", "text": "Timed mock whiteboarding" },
+        { "id": "b", "text": "Multi-agent orchestration frameworks" },
+        { "id": "c", "text": "Attention scaling, KV-cache math, tokenization, and decoding" },
+        { "id": "d", "text": "Circuit breakers and canary deploys" }
+      ],
+      "answer": ["c"],
+      "explanation": "Layer 1 builds transformer and inference fundamentals before moving to RAG/agents (Layer 2), ops (Layer 3), and mocks (Layer 4)."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What should you do during the first 5 minutes of a 45-minute AI System Design round?",
+      "options": [
+        { "id": "a", "text": "Write Python boilerplate for FastAPI" },
+        { "id": "b", "text": "Name your favorite vector database immediately" },
+        { "id": "c", "text": "Skip requirements and draw a multi-agent diagram" },
+        { "id": "d", "text": "Clarify functional scope, QPS, corpus size, latency SLOs, and privacy/ACL constraints" }
+      ],
+      "answer": ["d"],
+      "explanation": "Pinning down scale, SLOs, and security constraints up front anchors every architectural trade-off that follows."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What most clearly separates a Senior (3) answer from a Mid (2) answer in AI interviews?",
+      "options": [
+        { "id": "a", "text": "Quantification, explicit failure modes, and deterministic engineering boundaries" },
+        { "id": "b", "text": "Using more buzzwords and framework names" },
+        { "id": "c", "text": "Drawing more boxes on the whiteboard" },
+        { "id": "d", "text": "Avoiding any mention of latency or cost" }
+      ],
+      "answer": ["a"],
+      "explanation": "Senior answers back up choices with numbers, failure modes, and deterministic controls around probabilistic LLM calls."
+    },
+    {
+      "id": "q6",
+      "type": "truefalse",
+      "text": "True or False: Naming a popular framework like LangGraph is sufficient to score well on AI System Design.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Interviewers look for understanding of underlying mechanisms (state bounds, schemas, retrieval scoring, evals), not library names."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "In `allocate_layered_prep`, how are remaining study hours distributed across rounds?",
+      "options": [
+        { "id": "a", "text": "Equally across all four rounds" },
+        { "id": "b", "text": "Inversely proportional to current score (largest deficit gets the most hours)" },
+        { "id": "c", "text": "100% to the strongest round" },
+        { "id": "d", "text": "100% to behavioral stories" }
+      ],
+      "answer": ["b"],
+      "explanation": "Allocating hours proportional to (4.0 - score) targets the weakest round that threatens the minimum passing bar."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Which coding pattern is most characteristic of AI Engineer coding rounds?",
+      "options": [
+        { "id": "a", "text": "Red-black tree rotations only" },
+        { "id": "b", "text": "3D rendering shaders" },
+        { "id": "c", "text": "Streaming JSON/SSE parsers, token-bucket rate limiters, BM25/cosine search, and bounded agent loops" },
+        { "id": "d", "text": "CSS flexbox debugging" }
+      ],
+      "answer": ["c"],
+      "explanation": "AI Engineer coding rounds emphasize practical Python primitives used in gateways, retrievers, and agent runtimes."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "How should you structure a behavioral story about an LLM production incident?",
+      "options": [
+        { "id": "a", "text": "Blame the upstream model provider and move on" },
+        { "id": "b", "text": "Spend 8 minutes on background and omit metrics" },
+        { "id": "c", "text": "Avoid mentioning any failures" },
+        { "id": "d", "text": "Symptom & impact, root cause, immediate mitigation, and systemic prevention (e.g., CI eval gate)" }
+      ],
+      "answer": ["d"],
+      "explanation": "A crisp postmortem structure demonstrates production ownership and systemic engineering maturity."
+    },
+    {
+      "id": "q10",
+      "type": "truefalse",
+      "text": "True or False: The final 24 hours before an interview should be spent cramming brand-new papers.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Use the final day for light review of cheat sheets, formulas, and STAR metrics so you arrive rested and sharp."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What does a Bar-Raiser (4) answer add when asked 'How do you know your AI feature works?'",
+      "options": [
+        { "id": "a", "text": "Both offline CI regression evals and online telemetry feeding failures back into the golden set" },
+        { "id": "b", "text": "'We tested three prompts in a playground'" },
+        { "id": "c", "text": "'Users didn't complain'" },
+        { "id": "d", "text": "'We used temperature=0'" }
+      ],
+      "answer": ["a"],
+      "explanation": "Combining offline CI gates with online monitoring and failure sampling creates a continuous quality flywheel."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Why do timed mocks belong in Layer 4 (the final prep layer)?",
+      "options": [
+        { "id": "a", "text": "Mocks are optional" },
+        { "id": "b", "text": "Mocks calibrate pacing and articulation once you already have the underlying mental models" },
+        { "id": "c", "text": "Mocks replace coding practice" },
+        { "id": "d", "text": "Mocks only test behavioral questions" }
+      ],
+      "answer": ["b"],
+      "explanation": "Running timed mocks after building Layers 1–3 ensures you practice pacing and trade-offs rather than guessing basics."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "If you don't know a specific tool mentioned by an interviewer, what is the best response?",
+      "options": [
+        { "id": "a", "text": "Bluff and pretend you used it" },
+        { "id": "b", "text": "Change the subject" },
+        { "id": "c", "text": "State clearly you haven't operated it, and reason from first principles and analogous systems" },
+        { "id": "d", "text": "End the interview" }
+      ],
+      "answer": ["c"],
+      "explanation": "Honesty paired with first-principles reasoning earns far more trust than bluffing."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "In the week-before checklist, what should you prepare for behavioral rounds?",
+      "options": [
+        { "id": "a", "text": "20 unpracticed anecdotes" },
+        { "id": "b", "text": "Memorized textbook definitions" },
+        { "id": "c", "text": "Only personal hobbies" },
+        { "id": "d", "text": "3 STAR stories backed by concrete before/after metrics (latency, cost, eval delta, or MTTR)" }
+      ],
+      "answer": ["d"],
+      "explanation": "Three well-calibrated STAR stories with hard numbers cover almost any senior behavioral prompt."
+    },
+    {
+      "id": "q15",
+      "type": "truefalse",
+      "text": "True or False: Proposing a 3-pass frontier-model reflection loop on every query without calculating cost signals lack of production maturity.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Senior AI engineers always weigh quality gains against token cost and latency budgets."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "In a 45-minute AI System Design interview, roughly when should you cover failure modes, fallbacks, and monitoring?",
+      "options": [
+        { "id": "a", "text": "Minutes 30–40 (after high-level architecture and core deep dives)" },
+        { "id": "b", "text": "Never—only discuss the happy path" },
+        { "id": "c", "text": "Minute 0 before clarifying requirements" },
+        { "id": "d", "text": "Only if the interviewer interrupts" }
+      ],
+      "answer": ["a"],
+      "explanation": "Reserving minutes 30–40 ensures you systematically address resilience, security, and observability."
+    }
+  ]
+}

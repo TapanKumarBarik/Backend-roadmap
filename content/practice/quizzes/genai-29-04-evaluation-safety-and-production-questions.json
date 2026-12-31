@@ -1,0 +1,211 @@
+{
+  "title": "GenAI Track 29 — 04: Evaluation, Safety and Production Questions",
+  "topic": "genai",
+  "difficulty": "intermediate",
+  "module": "genai/29-ai-engineer-interview-prep/04-evaluation-safety-and-production-questions/README.md",
+  "description": "Offline CI eval gates, LLM-as-judge biases, token-bucket rate limiting, 3-state circuit breakers, prompt caching economics, and online drift monitoring.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Why should static system instructions and few-shot examples be placed at the very start of a prompt?",
+      "options": [
+        { "id": "a", "text": "Prefix-based prompt caching only reuses KV states for matching leading tokens" },
+        { "id": "b", "text": "Transformers cannot read instructions at the end" },
+        { "id": "c", "text": "It disables softmax" },
+        { "id": "d", "text": "It halves output token count" }
+      ],
+      "answer": ["a"],
+      "explanation": "Dynamic timestamps or user IDs at the start of a prompt invalidate the KV prefix cache on every request."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What happens when a CircuitBreaker transitions from OPEN to HALF_OPEN?",
+      "options": [
+        { "id": "a", "text": "It drops all traffic permanently" },
+        { "id": "b", "text": "After recovery_timeout, it allows a probe request through to test whether the upstream provider has recovered" },
+        { "id": "c", "text": "It deletes the token bucket" },
+        { "id": "d", "text": "It doubles the retry count" }
+      ],
+      "answer": ["b"],
+      "explanation": "HALF_OPEN safely probes upstream health before resetting the breaker back to CLOSED."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Which two biases commonly affect LLM-as-judge evaluations?",
+      "options": [
+        { "id": "a", "text": "Cache bias and HBM bias" },
+        { "id": "b", "text": "BM25 bias and RRF bias" },
+        { "id": "c", "text": "Position bias (preferring A or B slot) and verbosity bias (preferring longer answers)" },
+        { "id": "d", "text": "Endianness bias and UTF-8 bias" }
+      ],
+      "answer": ["c"],
+      "explanation": "Mitigate position bias by swapping A/B order and verbosity bias with binary/anchored rubrics."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Why are unbounded synchronous retries dangerous during an upstream LLM 503 brownout?",
+      "options": [
+        { "id": "a", "text": "They improve p99 latency" },
+        { "id": "b", "text": "They reduce token spend" },
+        { "id": "c", "text": "They fix the upstream database" },
+        { "id": "d", "text": "They multiply outbound request volume, exhausting worker pools and causing a cascading outage" }
+      ],
+      "answer": ["d"],
+      "explanation": "Retry storms turn partial upstream slowdowns into full self-inflicted outages; use circuit breakers and bounded jittered backoff."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "In the quantitative drill, how much did prompt caching (6,000 cached prefix tokens at 90% off) cut per-request cost from $0.02500?",
+      "options": [
+        { "id": "a", "text": "Down to $0.01150 (54% savings)" },
+        { "id": "b", "text": "Down to $0.02400 (4% savings)" },
+        { "id": "c", "text": "Down to $0.00010 (99% savings)" },
+        { "id": "d", "text": "Cost increased to $0.03000" }
+      ],
+      "answer": ["a"],
+      "explanation": "Caching 6,000 of 8,000 input tokens at $0.25/1M instead of $2.50/1M drops total cost from $0.02500 to $0.01150."
+    },
+    {
+      "id": "q6",
+      "type": "truefalse",
+      "text": "True or False: Enabling a global semantic cache across all multi-tenant user queries without scoping is safe.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Unscoped semantic caches leak personalized or tenant-restricted responses across users."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What is the best rubric granularity for an LLM-as-judge in CI?",
+      "options": [
+        { "id": "a", "text": "1–100 continuous scale with no examples" },
+        { "id": "b", "text": "Binary (PASS/FAIL) or 3-point anchored rubric calibrated against human labels" },
+        { "id": "c", "text": "1–10 scale with no rubric" },
+        { "id": "d", "text": "Random tie-breaking" }
+      ],
+      "answer": ["b"],
+      "explanation": "Binary or 3-point anchored rubrics yield higher inter-rater agreement and fewer noisy fluctuations."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Which implicit production signals reveal silent quality drift when users rarely click thumbs-down?",
+      "options": [
+        { "id": "a", "text": "CPU fan RPM" },
+        { "id": "b", "text": "Git commit count" },
+        { "id": "c", "text": "Regeneration/retry rate, user edit distance, abandonment rate, and tool-error rate" },
+        { "id": "d", "text": "Number of CSS classes" }
+      ],
+      "answer": ["c"],
+      "explanation": "Behavioral signals like retries and heavy user edits surface quality drops immediately."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Why should you pin immutable model snapshots instead of floating `-latest` aliases in production?",
+      "options": [
+        { "id": "a", "text": "Floating aliases cost 10x more" },
+        { "id": "b", "text": "Immutable snapshots disable HTTPS" },
+        { "id": "c", "text": "Floating aliases don't support JSON" },
+        { "id": "d", "text": "Silent upstream updates can alter formatting or refusal behavior overnight without passing your CI evals" }
+      ],
+      "answer": ["d"],
+      "explanation": "Pinning snapshots lets you run offline regression evals and canary rollouts before adopting a new model version."
+    },
+    {
+      "id": "q10",
+      "type": "truefalse",
+      "text": "True or False: Deterministic checks (JSON schema, regex, tool-call match) should run before or alongside LLM-as-judge in CI.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Deterministic checks are fast, free, and zero-variance, catching structural regressions before invoking a judge."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "In `lesson04_prod_guardrails.py`, why did `bucket.allow(600.0, now=1.0)` return False?",
+      "options": [
+        { "id": "a", "text": "After spending 600 of 1000 at t=0 and refilling 100/s for 1s, only 500 tokens were available" },
+        { "id": "b", "text": "The bucket capacity was 0" },
+        { "id": "c", "text": "The circuit breaker was OPEN" },
+        { "id": "d", "text": "Latency exceeded p95" }
+      ],
+      "answer": ["a"],
+      "explanation": "400 remaining + 100 refilled = 500 tokens, which is less than the requested cost of 600."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "How do you scrub PII before logging production LLM traces without adding 500ms of latency?",
+      "options": [
+        { "id": "a", "text": "Send every log to a 70B LLM first" },
+        { "id": "b", "text": "Run fast deterministic regex/NER redaction (<5 ms) in the logging/gateway pipeline" },
+        { "id": "c", "text": "Disable all logging" },
+        { "id": "d", "text": "Store raw secrets in plaintext" }
+      ],
+      "answer": ["b"],
+      "explanation": "Deterministic redaction patterns catch emails, keys, and SSNs in milliseconds before trace persistence."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What is tiered model routing?",
+      "options": [
+        { "id": "a", "text": "Running 5 models in parallel on every request" },
+        { "id": "b", "text": "Only using the largest frontier model" },
+        { "id": "c", "text": "Routing easy/high-volume queries to a fast small model and reserving frontier models for complex cases" },
+        { "id": "d", "text": "Disabling caching for hard queries" }
+      ],
+      "answer": ["c"],
+      "explanation": "Tiered routing cuts average cost and latency while preserving frontier quality on hard queries."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Why is tracking only average latency misleading for an LLM service?",
+      "options": [
+        { "id": "a", "text": "Averages are always higher than p99" },
+        { "id": "b", "text": "Averages require floating-point math" },
+        { "id": "c", "text": "Averages cannot be logged" },
+        { "id": "d", "text": "A low mean can hide severe p95/p99 tail spikes caused by long generations or provider throttling" }
+      ],
+      "answer": ["d"],
+      "explanation": "Percentiles (p95/p99) expose tail-latency pain that averages mask."
+    },
+    {
+      "id": "q15",
+      "type": "truefalse",
+      "text": "True or False: Streaming tokens via SSE reduces Time To First Token (TTFT) perception even when total generation time is unchanged.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Users see the first tokens within ~1 second instead of staring at a spinner for the full decode duration."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What closes the loop between online monitoring and offline CI evals?",
+      "options": [
+        { "id": "a", "text": "Sampling production failures and user-edited responses back into the golden eval dataset" },
+        { "id": "b", "text": "Deleting failed traces" },
+        { "id": "c", "text": "Raising temperature to 1.5" },
+        { "id": "d", "text": "Removing all unit tests" }
+      ],
+      "answer": ["a"],
+      "explanation": "Feeding real production failures into the golden set turns every outage into a permanent regression test."
+    }
+  ]
+}
