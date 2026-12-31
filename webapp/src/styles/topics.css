@@ -72,3 +72,13 @@
   .tp-lesson { flex-wrap: wrap; gap: 4px 8px; }
   .tp-scene-hold { height: 220px; margin: 16px 0; }
 }
+
+.tp-retry { max-width: 680px; padding: 16px; border: 1px solid var(--border); border-radius: var(--r-lg); background: var(--bg-raised); font-size: 14px; font-variant-numeric: tabular-nums; }
+.tp-retry-controls { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 155px), 1fr)); gap: 12px; }
+.tp-retry-controls label > span { display: flex; justify-content: space-between; }
+.tp-retry input { width: 100%; margin: 0; accent-color: var(--accent); min-height: 32px; }
+.tp-retry ol { padding: 0; }
+.tp-retry li { display: grid; grid-template-columns: auto 1fr 6em; gap: 10px; align-items: center; margin-block: 6px; }
+.tp-retry li span { background: var(--border); }
+.tp-retry li i { display: block; height: 9px; background: var(--accent); }
+.tp-retry p:last-child { margin-bottom: 0; }

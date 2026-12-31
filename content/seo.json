@@ -285,5 +285,21 @@
   "genai/13-model-context-protocol-mcp/18-build-your-own-mcp-server/README.md": {
     "title": "Build an MCP Server in Python with Tools and Resources",
     "description": "Implement a Model Context Protocol server for a library. Test tools, prompts and resources with a Python client, then practise safe retries in the lab."
+  },
+  "knowledge-graphs/00-environment-setup/02-install-and-configure-neo4j/README.md": {
+    "title": "How to Install Neo4j Desktop and Run Your First Query",
+    "description": "Start Neo4j locally or use Aura Free. Verify the connection with RETURN 1, connect Python over Bolt and troubleshoot common setup errors."
+  },
+  "system-design/03-api-design/18-retries-exponential-backoff-jitter/README.md": {
+    "title": "Exponential Backoff with Jitter: Formula and Example",
+    "description": "Calculate full jitter for three retries, handle Retry-After and prevent a retry storm with timeouts, idempotency keys and a shared deadline."
+  },
+  "backend/11-advanced-api-paradigms/01-grpc-fundamentals/README.md": {
+    "title": "gRPC Fundamentals: Protobuf, RPC Types and Deadlines",
+    "description": "Trace a gRPC call from a .proto definition to a server. Compare unary and streaming calls and explain deadlines in a backend interview."
+  },
+  "system-design/06-load-balancing/03-round-robin-vs-weighted-round-robin/README.md": {
+    "title": "Weighted Round Robin vs Smooth Weighted Round Robin",
+    "description": "Follow the request order for servers with different weights. Compare bursts, fairness and what happens when one backend slows down."
   }
 }

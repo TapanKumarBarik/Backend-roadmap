@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { pageData } from '../lib/pageData.js';
 import { groupByModule, isPublic, nextRelease } from '../lib/curriculum/videos.js';
 
 // The channel's videos, resolved at build time into videos.json (scripts/build/gen-videos.mjs) from content/videos.json.
@@ -20,9 +21,13 @@ function load() {
  * `{ videos, playlists, byFile, next }`: every public video in the order the playlists list them, the playlists, the videos of
  * each module keyed by the module's README.md, and the video that goes public next (or null).
  */
-export function useVideos() {
+export function useVideos(enabled = true, file = null, watchId = null) {
+  const [initial] = useState(() => pageData('video-data'));
+  const matches = initial && ((file && initial.file === file) || (watchId && initial.watchId === watchId));
+  const fetchCatalog = enabled && !matches;
   const [data, setData] = useState(undefined);
   useEffect(() => {
+    if (!fetchCatalog) return;
     let cancelled = false;
     load().then((d) => {
       if (cancelled) return;
@@ -34,9 +39,10 @@ export function useVideos() {
       setData(live.length ? { ...d, videos: live, next: nextRelease(d.videos, now) } : null);
     });
     return () => { cancelled = true; };
-  }, []);
+  }, [fetchCatalog]);
+  const catalog = data || (matches ? initial : data);
   return useMemo(
-    () => (data ? { videos: data.videos, playlists: data.playlists || [], byFile: groupByModule(data.videos), next: data.next || null } : data),
-    [data]
+    () => (catalog ? { videos: catalog.videos, playlists: catalog.playlists || [], byFile: groupByModule(catalog.videos), next: catalog.next || null } : catalog),
+    [catalog]
   );
 }

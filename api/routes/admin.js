@@ -19,7 +19,7 @@ const admin = createRouter();
 
 const DAILY_WINDOW = 30;
 const RECENT_SCAN = 2000;
-const CONVERSION_EVENTS = new Set(['sign_in_started', 'learning_path_opened', 'practice_started']);
+const CONVERSION_EVENTS = new Set(['sign_in_started', 'learning_path_opened', 'practice_started', 'youtube_arrival', 'youtube_pdf_click']);
 
 /* ---------------------------------------------------------------- track */
 

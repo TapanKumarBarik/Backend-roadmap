@@ -29,6 +29,8 @@ test('only the named anonymous start events are stored, without reader identity'
 
 test('conversion totals require an admin and count only events from the recent window', async () => {
   await track('sign_in_started', '/');
+  await track('youtube_arrival', '/videos/OmFjKWBPmX4/');
+  await track('youtube_pdf_click', '/videos/OmFjKWBPmX4/');
   env.DB.raw.prepare('INSERT INTO conversion_events (id, event, path, created_at) VALUES (?, ?, ?, ?)')
     .run('old-event', 'sign_in_started', '/', new Date(Date.now() - 31 * 24 * 60 * 60 * 1000).toISOString());
   assert.equal((await app.request('/api/manage/conversions', {}, env)).status, 401);
@@ -38,6 +40,8 @@ test('conversion totals require an admin and count only events from the recent w
   assert.deepEqual((await res.json()).counts, {
     sign_in_started: 1,
     learning_path_opened: 0,
-    practice_started: 0
+    practice_started: 0,
+    youtube_arrival: 1,
+    youtube_pdf_click: 1
   });
 });

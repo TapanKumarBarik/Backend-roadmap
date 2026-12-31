@@ -9,6 +9,7 @@
 //   - A submission is private to its author. Once submitted, its author may share it; only then can others read it.
 //   - Admins review submissions, write announcements and read the audit log; each of those is guarded on the server.
 
+import { publicProblem, publicQuiz } from '../../webapp/src/lib/publicPractice.js';
 import { createRouter } from '../lib/router.js';
 import { all, batch, first, run } from '../lib/d1.js';
 import { getSession, requireAdmin } from '../lib/admin.js';
@@ -38,7 +39,6 @@ const SUBMITTABLE = 'exercise'; // the one kind of practice item people hand wor
 // The coding problems (kind "code"): solved in the reader's browser, in Python, against the tests the file carries (public/runner/). The model
 // solution and its explanation stay on the server until they are asked for.
 const codeProblemsOf = () => /** @type {Record<string, any>} */ (practice.code || {});
-const WITHHELD = new Set(['solution', 'explanation']);
 
 const unauthenticated = (c) => c.json({ error: 'unauthenticated' }, 401);
 const notFound = (c) => c.json({ error: 'not found' }, 404);
@@ -73,10 +73,7 @@ router.get('/practice/catalog', (c) => c.json({
 router.get('/practice/quizzes/:slug', (c) => {
   const quiz = practice.quizzes[c.req.param('slug')];
   if (!quiz) return notFound(c);
-  return c.json({
-    slug: c.req.param('slug'), title: quiz.title, topic: quiz.topic, difficulty: quiz.difficulty, description: quiz.description, module: quiz.module || null,
-    questions: quiz.questions.map((q) => ({ id: q.id, type: q.type, text: q.text, options: q.options, choose: q.type === 'multiple' ? 'any' : 'one' }))
-  });
+  return c.json(publicQuiz(c.req.param('slug'), quiz));
 });
 
 router.get('/practice/exercises/:slug', (c) => {
@@ -90,8 +87,7 @@ router.get('/practice/code/:slug', (c) => {
   const slug = c.req.param('slug');
   const problem = codeProblemsOf()[slug];
   if (!problem) return notFound(c);
-  const data = problem.language === 'sql' ? { data: /** @type {Record<string, string>} */ (practice.sqlData || {})[problem.dataset] } : {};
-  return c.json({ slug, language: problem.language || 'python', ...Object.fromEntries(Object.entries(problem).filter(([field]) => !WITHHELD.has(field))), ...data });
+  return c.json(publicProblem(slug, problem, practice.sqlData));
 });
 
 router.get('/practice/code/:slug/solution', (c) => {

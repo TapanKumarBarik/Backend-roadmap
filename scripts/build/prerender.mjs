@@ -21,7 +21,9 @@ import { resolvePath } from '../../webapp/src/lib/markdown/rewriteLinks.js';
 import { buildPageTitles } from '../../webapp/src/lib/curriculum/pageTitle.js';
 import { neighbourModules, shortTitle } from '../../webapp/src/lib/curriculum/curriculumPosition.js';
 import { isModule } from '../../webapp/src/lib/curriculum/nodeKind.js';
-import { formatClock, groupByModule, isoDuration, isPublic } from '../../webapp/src/lib/curriculum/videos.js';
+import { publicProblem, publicQuiz } from '../../webapp/src/lib/publicPractice.js';
+import { VIDEO } from '../../webapp/src/config/landing.js';
+import { nextVideo, totals, formatClock, groupByModule, isoDuration, isPublic } from '../../webapp/src/lib/curriculum/videos.js';
 import { thumbnailUrl, watchUrl } from '../../webapp/src/lib/markdown/video.js';
 import { ROOT, CONTENT_DIR, config, SITE_URL, isPlaceholderText } from '../lib/config.mjs';
 import { courseCandidate, descriptionCandidates, textOf, videoCandidates } from '../lib/describe.mjs';
@@ -33,6 +35,7 @@ import { faqFromLesson } from '../lib/faqFromLesson.mjs';
 import { llmsTxt } from '../lib/llmsTxt.mjs';
 import { shareImagePath, shareImageUrl } from '../lib/shareImage.mjs';
 import { listingPages } from '../lib/listingPages.mjs';
+import { guidesForLesson } from '../../webapp/src/config/topics.js';
 import { loadTopics, resolveTopics } from '../lib/topics.mjs';
 import { LEARNING_PATHS } from '../../webapp/src/config/paths.js';
 import { resolvePaths } from '../../webapp/src/lib/curriculum/learningPaths.js';
@@ -156,6 +159,10 @@ const isWorthIndexing = (node) => isModule(node) || Boolean(videosByFile[node.fi
 
 // What a crawler or a reader without JavaScript needs to walk on from a page: the modules inside a track, and the
 // modules on either side of this one (the app shows the same two things as the sidebar and the pager).
+function guideLinks(file) {
+  return guidesForLesson(file).map((g) => `<p>Study guide · ${link('/topics/' + g.id + '/', g.title)}</p>`).join('');
+}
+
 function walkOn(node) {
   let html = '';
   const inside = (node.children || []).filter((c) => c.file && moduleUrl(c.file) && (!c.planned || isWorthIndexing(c)));
@@ -280,12 +287,12 @@ for (const { node, ancestors } of modules) {
       ]
     },
     // the day the lesson last changed, in the text itself (the structured data and the meta tags say it too): an answer engine weighs a dated page above an undated one
-    body: `<nav aria-label="Breadcrumb">${nav}</nav>${when ? `<p><small>Last updated <time datetime="${when.modified}">${when.modified}</time></small></p>` : ''}${clips.map(videoHtml).join('')}<article>${html}</article>${walkOn(node)}`
+    body: `<nav aria-label="Breadcrumb">${nav}</nav>${when ? `<p><small>Last updated <time datetime="${when.modified}">${when.modified}</time></small></p>` : ''}${clips.map(videoHtml).join('')}<article>${html}</article>${guideLinks(node.file)}${walkOn(node)}`
   });
 
   const dir = path.join(DIST, ...decodeURIComponent(url).split('/').filter(Boolean));
   fs.mkdirSync(dir, { recursive: true });
-  fs.writeFileSync(path.join(dir, 'index.html'), out);
+  fs.writeFileSync(path.join(dir, 'index.html'), withVideos(out, { file: node.file }, clips));
   if (!thin) urls.push({ url, lastmod: when && when.modified });
   written++;
   if (thin) skipped++;
@@ -325,10 +332,40 @@ const home = page({
     ]
   }
 });
-fs.writeFileSync(path.join(DIST, 'index.html'), home);
+// Escape even literal closing script tags in question text. Use a callback so code containing $& is preserved.
+function withData(html, id, data) {
+  const json = JSON.stringify(data).replace(/</g, '\\u003c');
+  return html.replace('</head>', () => '<script type="application/json" id="' + id + '">' + json + '</script></head>');
+}
+
+// Include the current recordings and their immediate successors for the Up next links.
+// Navigation to the video library or another lesson loads the complete catalog.
+function withVideos(html, address, clips) {
+  const videos = [...new Set([...clips, ...clips.map((v) => nextVideo(videoList, v)).filter(Boolean)])];
+  const playlists = videosData.playlists.filter((p) => clips.some((v) => v.playlist === p.id));
+  return withData(html, 'video-data', { ...address, videos, playlists });
+}
+
+// The hero needs totals immediately, but the full chapter catalog is only needed inside the library.
+const videoPreview = {
+  totals: totals(videoList),
+  videos: [...videoList].sort((a, b) => a.published < b.published ? 1 : -1).slice(0, VIDEO.shown)
+    .map(({ id, title, published, seconds, file, shared }) => ({ id, title, published, seconds, file, shared }))
+};
+fs.writeFileSync(path.join(DIST, 'index.html'), withData(home, 'home-data', { ...stats, videoPreview }));
 
 // The learning paths and the video lectures have pages of their own (/paths/, /paths/<id>/, /videos/): the same facts the app shows,
 // drawn by scripts/lib/listingPages.mjs. Each is written like a module's page, and the sitemap lists it.
+const practice = JSON.parse(fs.readFileSync(path.join(ROOT, 'api/generated/practice-content.json'), 'utf8'));
+function practicePage(html, url) {
+  const match = /^\/practice\/(code|quiz|interview)\/([^/]+)\/$/.exec(url);
+  if (!match) return html;
+  const [, kind, slug] = match;
+  const item = kind === 'code' ? publicProblem(slug, practice.code[slug], practice.sqlData)
+    : kind === 'quiz' ? publicQuiz(slug, practice.quizzes[slug])
+      : { slug, ...practice.interview[slug] };
+  return withData(html, 'practice-data', { kind, item });
+}
 const listings = listingPages({
   paths: resolvePaths(LEARNING_PATHS, dirIndex, nodeByFile, tree),
   videos: videoList,
@@ -338,7 +375,7 @@ const listings = listingPages({
   site: SITE,
   siteName: SITE_NAME,
   author,
-  practice: JSON.parse(fs.readFileSync(path.join(ROOT, 'api/generated/practice-content.json'), 'utf8')),
+  practice,
   topics: resolveTopics(loadTopics(), nodeByFile),
   // A practice page's own share card (scripts/build/gen-share-images.mjs), when one was drawn for it.
   cardOf: (url, alt) => (fs.existsSync(path.join(DIST, shareImagePath(SHARE_CARD.dir, url)))
@@ -359,7 +396,7 @@ for (const listing of listings) {
   });
   const dir = path.join(DIST, ...listing.url.split('/').filter(Boolean));
   fs.mkdirSync(dir, { recursive: true });
-  fs.writeFileSync(path.join(dir, 'index.html'), out);
+  fs.writeFileSync(path.join(dir, 'index.html'), practicePage(out, listing.url));
   if (!listing.noindex) urls.push({ url: listing.url });
 }
 
@@ -369,7 +406,7 @@ for (const video of watchable) {
   const options = watchPage(video, { site: SITE, siteName: SITE_NAME, author, publisher, videos: videoList, notes: config.content.notes });
   const dir = path.join(DIST, options.url);
   fs.mkdirSync(dir, { recursive: true });
-  fs.writeFileSync(path.join(dir, 'index.html'), page(options));
+  fs.writeFileSync(path.join(dir, 'index.html'), withVideos(page(options), { watchId: video.id }, [video]));
   urls.push({ url: options.url });
 }
 fs.writeFileSync(path.join(DIST, 'sitemap-videos.xml'), videoSitemap(watchable, SITE));

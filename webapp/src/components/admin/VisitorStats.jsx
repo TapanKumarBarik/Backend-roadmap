@@ -70,6 +70,8 @@ export default function VisitorStats({ onOpenFile }) {
                 <div className="kpi"><div className="kpi-n">{conversions.counts.sign_in_started.toLocaleString()}</div><div className="kpi-l">sign-in starts</div></div>
                 <div className="kpi"><div className="kpi-n">{conversions.counts.learning_path_opened.toLocaleString()}</div><div className="kpi-l">learning paths opened</div></div>
                 <div className="kpi"><div className="kpi-n">{conversions.counts.practice_started.toLocaleString()}</div><div className="kpi-l">practice starts</div></div>
+                <div className="kpi"><div className="kpi-n">{(conversions.counts.youtube_arrival ?? 0).toLocaleString()}</div><div className="kpi-l">YouTube lesson visits</div></div>
+                <div className="kpi"><div className="kpi-n">{(conversions.counts.youtube_pdf_click ?? 0).toLocaleString()}</div><div className="kpi-l">YouTube visits with PDF clicks</div></div>
               </div>
               <p className="analytics-note">These count starts, not completed sign-ins or finished practice. Events are anonymous and do not include an email address or referrer.</p>
               {conversions.capped && <p className="analytics-note">The event scan reached its {conversions.total.toLocaleString()}-event cap, so older starts in this period may be missing.</p>}

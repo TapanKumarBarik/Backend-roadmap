@@ -1,6 +1,7 @@
 // The Practice Center and the notices, as the screens use them (api/routes/practice.js). Every failure is an
 // ApiError (lib/errors.js), so a screen can say what really happened.
 
+import { pageData } from './pageData.js';
 import { apiError } from './errors.js';
 
 async function answer(res, fallback) {
@@ -24,8 +25,13 @@ export const fetchPracticeCatalog = () => {
   return catalog;
 };
 
+function initialItem(kind, slug) {
+  const initial = pageData('practice-data');
+  return initial?.kind === kind && initial.item?.slug === slug ? initial.item : null;
+}
+
 /** A quiz without its answers. */
-export const fetchQuiz = async (slug) => answer(await fetch(`/api/practice/quizzes/${encodeURIComponent(slug)}`), 'failed to load the quiz');
+export const fetchQuiz = async (slug) => initialItem('quiz', slug) || answer(await fetch(`/api/practice/quizzes/${encodeURIComponent(slug)}`), 'failed to load the quiz');
 
 /** Scores a try: { score, max, saved, results: [{ id, chosen, correct, answer, explanation }] }. `answers` is { questionId: [optionId] }. */
 /** Scores a try. `only` (question ids) scores just those, as a retry of the ones missed: it is not kept. */
@@ -59,12 +65,12 @@ export const fetchWeakAreas = async () => answer(await fetch('/api/practice/weak
 export const fetchQuizAttempts = async () => answer(await fetch('/api/practice/attempts'), 'failed to load your attempts');
 
 /** A coding problem without its solution: { slug, title, topic, difficulty, description, statement, starter, tests, hints, module }. */
-export const fetchCodeProblem = async (slug) => answer(await fetch(`/api/practice/code/${encodeURIComponent(slug)}`), 'failed to load the problem');
+export const fetchCodeProblem = async (slug) => initialItem('code', slug) || answer(await fetch(`/api/practice/code/${encodeURIComponent(slug)}`), 'failed to load the problem');
 /** The model solution of a coding problem and how it works: { solution, explanation }. */
 export const fetchCodeSolution = async (slug) => answer(await fetch(`/api/practice/code/${encodeURIComponent(slug)}/solution`), 'failed to load the solution');
 
 export const fetchExercise = async (slug) => answer(await fetch(`/api/practice/exercises/${encodeURIComponent(slug)}`), 'failed to load the exercise');
-export const fetchInterviewSet = async (slug) => answer(await fetch(`/api/practice/interview/${encodeURIComponent(slug)}`), 'failed to load the questions');
+export const fetchInterviewSet = async (slug) => initialItem('interview', slug) || answer(await fetch(`/api/practice/interview/${encodeURIComponent(slug)}`), 'failed to load the questions');
 
 /** The reader's work on an exercise (kind "exercise"): the submission, or null. */
 export const fetchMySubmission = async (kind, slug) => (await answer(await fetch(`/api/practice/submissions/${kind}/${encodeURIComponent(slug)}`), 'failed to load your work')).submission;

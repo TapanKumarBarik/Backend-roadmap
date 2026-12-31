@@ -1,3 +1,4 @@
+import { pageData } from '../lib/pageData.js';
 import { useEffect, useState } from 'react';
 
 // Build-time numbers for the landing page (scripts/gen-site-stats.mjs writes dist/site-stats.json).
@@ -14,12 +15,13 @@ function load() {
   return pending;
 }
 
-export function useSiteStats() {
-  const [stats, setStats] = useState(null);
+export function useSiteStats(enabled = true) {
+  const [stats, setStats] = useState(() => pageData('home-data'));
   useEffect(() => {
+    if (!enabled || stats) return;
     let cancelled = false;
     load().then((s) => { if (!cancelled) setStats(s); });
     return () => { cancelled = true; };
-  }, []);
+  }, [enabled, stats]);
   return stats;
 }

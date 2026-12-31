@@ -5,6 +5,9 @@ import { renderMermaidDiagrams } from '../../lib/markdown/mermaidRender.js';
 import { rewriteLinks } from '../../lib/markdown/rewriteLinks.js';
 import { completeNav } from '../../lib/markdown/lectureNext.js';
 import { routeUrl } from '../../lib/curriculum/moduleUrl.js';
+import { observeVideoVisit } from '../../lib/youtubeTraffic.js';
+import { guidesForLesson } from '../../config/topics.js';
+import { pageUrl, TOPIC_ROUTE } from '../../lib/appPages.js';
 import { topicOf } from '../../lib/curriculum/pageTitle.js';
 import { isPlaceholder, reportUrl } from '../../lib/curriculum/contribute.js';
 import { inlineTitleHtml, readTimeStats, slugify, splitTitle } from '../../lib/markdown/markdown.js';
@@ -78,6 +81,7 @@ export default function ArticleView({
   onTocChange, onActiveHeadingChange, mainRef, user, onLogin,
   isBookmarked, onToggleBookmark, showNotesInArticle, videos, playlists, allVideos, practice
 }) {
+  useEffect(() => observeVideoVisit(routeUrl(path)), [path]);
   const { html, rawText, loading, error, reload: reloadDoc } = useMarkdownDoc(path);
   const contentRef = useRef(null);
   const observerRef = useRef(null);
@@ -349,6 +353,7 @@ export default function ArticleView({
               {status === 'done' ? 'Completed' : 'In progress'}
             </span>
           )}
+          {loading && <span aria-hidden="true" className="meta-pill" style={{ visibility: 'hidden' }}>00 min read · 0,000 words</span>}
           {readTime && (
             <span className="meta-pill" id="readTime">
               <ClockIcon /><span>{readTime.minutes} min read · {readTime.words.toLocaleString()} words</span>
@@ -497,6 +502,10 @@ export default function ArticleView({
         </>
       )}
       </>}
+
+      {!loading && !error && guidesForLesson(path).map((guide) => (
+        <p className="pr-note" key={guide.id}>Study guide · <a href={pageUrl(TOPIC_ROUTE, guide.id)}>{guide.title}</a></p>
+      ))}
 
       {/* The same two cards as the end of a lesson's own text (lib/markdown/lectureNext.js, styles/lecture-next.css), so every page of the site says where
           to go next in one way. A page whose text already ends with them does not show this one (the CSS hides it; the text's cards are completed from

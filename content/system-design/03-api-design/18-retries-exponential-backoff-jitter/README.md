@@ -1,7 +1,21 @@
-# Lesson 18: Retries, Exponential Backoff & Jitter — How Retries Cause Outages
+# Lesson 18: Exponential Backoff with Jitter and Safe Retries
 
 <!-- hero: hld -->
 **Track 03: API Design · Lesson 18 of 23** · Prerequisites: [Lesson 11: API Error Handling](../11-api-error-handling/README.md), [Lesson 17: API Gateway Explained](../17-api-gateway-explained/README.md), and [API Design Overview](../README.md) · Estimated Reading Time: 30–35 minutes · Target Audience: Backend engineers wiring HTTP/gRPC clients, SREs fighting thundering-herd retries, and interview candidates who must explain why “just retry” can take down a dependency.
+
+**Exponential backoff** increases the wait after each failed attempt. **Full jitter** picks a new random delay between zero and that attempt’s limit. This spreads out clients that all failed at once.
+
+## Calculate three retries by hand
+
+Use a 100 ms base, a 250 ms cap and retry numbers starting at 1. The upper limit is `min(250, 100 × 2^(retry − 1))` milliseconds.
+
+| Retry | Upper limit | Example random draw | Wait | Total waiting |
+| --- | ---: | ---: | ---: | ---: |
+| 1 | 100 ms | 0.40 | 40 ms | 40 ms |
+| 2 | 200 ms | 0.75 | 150 ms | 190 ms |
+| 3 | 250 ms | 0.60 | 150 ms | 340 ms |
+
+Suppose only 180 ms remain before retry 3 and the call needs 80 ms. Waiting 150 ms would leave 30 ms. **Stop here.** The table shows possible waits, and the caller’s deadline decides which ones fit. If the server gives a minimum wait, respect it or stop.
 
 > [!sixty]
 > 1. **Retry only transient failures on safe operations.** Retry `502`/`503`/`504`, connection errors, timeouts, and `429` (after `Retry-After`)—never `400`/`401`/`403`/`404`/`422`, and never non-idempotent writes without an idempotency key.

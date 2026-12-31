@@ -60,9 +60,7 @@ import { Skeleton } from './components/ui/Skeleton.jsx';
 // admin screens, so none of them is in the first download. The GitHub-commit content editor and its admin-only
 // siblings are the extreme case: dead weight for everyone but the site admin.
 //
-// The small ones (a few KB each) are fetched once the page has settled, so by the time anyone opens one it is already
-// here and still opens if the connection drops; the two heavy ones (the admin screens, the workspace editor) are
-// fetched only when opened.
+// Fetch each screen when it opens. A reader of one lesson need not download every other screen.
 const smallScreens = {
   saved: () => import('./components/saved/SavedView.jsx'),
   explore: () => import('./components/explore/ExploreView.jsx'),
@@ -237,7 +235,24 @@ export default function App() {
   const filter = pickedFilter === 'path' && outsidePath && filterPinnedAt !== currentFile ? 'all' : pickedFilter;
   const setFilter = useCallback((key) => { setFilterChoice(key); setFilterPinnedAt(currentFile); }, [currentFile]);
   // The paths and the videos have addresses of their own (/paths/<id>/, /videos/), each served with its own <title>; keep it right.
-  const videoData = useVideos();
+  // Over the modules you can study, not every page: overview READMEs and modules still waiting for an author are
+  // not something to finish (see lib/curriculum/curriculumPosition.js isModule).
+  const counts = useMemo(() => globalCounts(learnFiles, statusMap), [learnFiles, statusMap]);
+
+  // The front door is only for the bare root URL. Keying on `path` rather than `currentFile` matters: on a
+  // deep link currentFile is null until the module index has loaded, which would flash this page first.
+  const siteStats = useSiteStats(!path && !isSpecialRoute);
+  const { showLanding, dismiss: dismissLanding } = useLanding({
+    started: counts.done + counts.wip > 0,
+    hasOpenFile: !!path,
+    isSpecialRoute
+  });
+
+  const videoData = useVideos(
+    isVideosRoute || (!isSpecialRoute && (!showLanding || !siteStats?.videoPreview)),
+    isSpecialRoute ? null : path,
+    isVideosRoute ? heading : null
+  );
   const listingTitle = isPathRoute ? (heading ? paths.find((p) => p.id === heading)?.title : LISTING_COPY.pathsTitle) : isVideosRoute && !heading ? LISTING_COPY.videosTitle : null;
 
   useEffect(() => {
@@ -252,15 +267,6 @@ export default function App() {
     else delete document.body.dataset.area;
     return () => { delete document.body.dataset.area; };
   }, [lessonArea]);
-
-  // Once the page has settled, fetch the small screens (see smallScreens). A failure here is not an error: the
-  // screen is simply fetched when someone opens it, and says so if that fails too (ScreenBoundary).
-  useEffect(() => {
-    const whenIdle = window.requestIdleCallback || ((run) => setTimeout(run, 2000));
-    const cancel = window.cancelIdleCallback || clearTimeout;
-    const handle = whenIdle(() => Object.values(smallScreens).forEach((load) => load().catch(() => {})));
-    return () => cancel(handle);
-  }, []);
 
   useEffect(() => {
     if (!currentFile) return;
@@ -336,19 +342,6 @@ export default function App() {
     const reading = areaOf(currentFile, AREAS);
     if (reading) setAreaPick((pick) => (pick && pick !== 'all' && pick !== reading ? reading : pick));
   }, [currentFile]);
-
-  // Over the modules you can study, not every page: overview READMEs and modules still waiting for an author are
-  // not something to finish (see lib/curriculum/curriculumPosition.js isModule).
-  const counts = useMemo(() => globalCounts(learnFiles, statusMap), [learnFiles, statusMap]);
-
-  // The front door is only for the bare root URL. Keying on `path` rather than `currentFile` matters: on a
-  // deep link currentFile is null until the module index has loaded, which would flash this page first.
-  const siteStats = useSiteStats();
-  const { showLanding, dismiss: dismissLanding } = useLanding({
-    started: counts.done + counts.wip > 0,
-    hasOpenFile: !!path,
-    isSpecialRoute
-  });
 
   // The tree belongs to a page you are reading or exploring. It stays visible on Explore so
   // learners can navigate the curriculum tree and roadmap paths side by side.
@@ -546,7 +539,7 @@ export default function App() {
       { label: 'Mock interview', keywords: 'practice mock interview timed scorecard backend genai sql algorithms', run: () => openPractice('mock') },
       { label: 'Find your level', keywords: 'practice level check test where to start placement', run: () => openPractice('level') },
       { label: 'Review what you missed', keywords: 'practice review spaced repetition missed questions revise', run: () => openPractice('review') },
-      ...(videoData ? [{ label: 'Watch the videos', keywords: 'videos youtube lectures watch course channel', run: () => navigate(VIDEOS_ROUTE) }] : []),
+      ...(videoData !== null ? [{ label: 'Watch the videos', keywords: 'videos youtube lectures watch course channel', run: () => navigate(VIDEOS_ROUTE) }] : []),
       { label: 'Blogs', keywords: 'articles posts community writing read', run: () => navigate(BLOG_ROUTE) },
       ...COMMUNITY.tabs.map((tab) => ({ label: `${COMMUNITY.title} — ${tab.label.toLowerCase()}`, keywords: tab.words, run: () => navigate(tab.route) })),
       { label: 'Your curriculum', keywords: 'home progress paths', run: goHome },
@@ -651,7 +644,7 @@ export default function App() {
           onOpenVideos={openVideos}
           onOpenPractice={openPractice}
           onOpenMe={openMe}
-          hasVideos={!!videoData}
+          hasVideos={videoData !== null}
           onOpenAdmin={openAdmin}
           communityBadge={communityActivity.questions.badgeVisible || communityActivity.posts.badgeVisible}
         />

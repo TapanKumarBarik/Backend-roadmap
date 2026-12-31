@@ -50,9 +50,13 @@ export function pagesOf(dist) {
 
 /** The files at the top of dist/ that are addresses of their own (the sitemap, robots.txt, the video list): { '/videos.json': true }. */
 export function filesOf(dist) {
+  // Some old lesson URLs point to PDF notes in nested study packs. Only count files that exist.
+  const notes = path.join(dist, 'notes');
+  const pdfs = fs.existsSync(notes) ? walk(notes).filter((name) => name.endsWith('.pdf')) : [];
   return Object.fromEntries(fs.readdirSync(dist, { withFileTypes: true })
     .filter((entry) => entry.isFile() && !entry.name.endsWith('.html') && !entry.name.startsWith('_'))
-    .map((entry) => [`/${entry.name}`, true]));
+    .map((entry) => [`/${entry.name}`, true])
+    .concat(pdfs.map((name) => [`/notes/${name}`, true])));
 }
 
 /** The addresses a sitemap lists, as paths. */

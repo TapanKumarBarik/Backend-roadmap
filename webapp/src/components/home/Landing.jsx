@@ -55,9 +55,9 @@ export default function Landing({ stats, videoData, nodeByFile, user, onLogin, o
   const heroPath = paths.find((p) => p.id === HERO.startPath) || displayPaths[0];
 
   // The newest videos, and what they add up to. Without them (they could not be loaded) the page says less.
-  const videos = videoData?.videos || [];
+  const videos = videoData?.videos || stats?.videoPreview?.videos || [];
   const newest = [...videos].sort((a, b) => (a.published < b.published ? 1 : -1)).slice(0, VIDEO.shown);
-  const videoTotals = totals(videos);
+  const videoTotals = (videoData ? null : stats?.videoPreview?.totals) || totals(videos);
 
   return (
     <div className="lp-page">

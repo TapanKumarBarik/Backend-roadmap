@@ -1,10 +1,32 @@
-# 0.2 · Installing and Configuring Neo4j Desktop and Aura Free
+# 0.2 · How to Install Neo4j Desktop or Connect to Aura Free
 
 <!-- hero: hld -->
 **Track 00: Environment Setup · Lesson 2 of 7** · Prerequisites: [Lesson 0.1: Course Roadmap, Learning Tracks, and Guided Project Overview](../01-course-roadmap-and-guided-project/README.md)
 
+**For a local database**, install [Neo4j Desktop](https://neo4j.com/docs/desktop/current/operations/instance-management/), create a local instance, set a password and start it. **For a hosted database**, create an Aura Free instance and save the connection details it provides. Choose one route for this lesson.
+
+## Verify your first query
+
+Open Query for the running instance. Run these two statements separately in the same database.
+
+```cypher
+RETURN 1 AS ready
+```
+
+```cypher
+MATCH (n) RETURN count(n) AS nodes
+```
+
+The first result should be **1**. The second can be **0** on a fresh database. That zero means the query worked and the database has no nodes yet.
+
+| What you see | Check first |
+| --- | --- |
+| Connection refused | Check that the local instance is running and copy its Bolt address. The browser HTTP port is a different service. |
+| Authentication failed | Use the database credentials for this instance. Your Aura account login is separate. |
+| Query works in the browser but Python fails | Compare the URI, encryption scheme and database name. For Aura, copy the supplied URI including `neo4j+s://`. |
+
 > [!sixty]
-> 1. **Index-free adjacency beats multi-hop SQL `JOIN`s.** Neo4j stores direct physical pointers to adjacent relationships on each node, keeping hop traversal time independent of total graph size.
+> 1. **Start with a connection test.** Run `RETURN 1 AS ready` before loading data. A result of `1` confirms that this session can execute Cypher.
 > 2. **Use the official `neo4j` 6.x Python driver.** Legacy `neo4j-driver` and `py2neo` are deprecated; connect over Bolt (`bolt://localhost:7687` locally or `neo4j+s://...` for Aura Free).
 > 3. **Know your plugin boundaries.** Docker (`neo4j:5-community`) and Neo4j Desktop support full APOC and GDS; Aura Free includes APOC Core only (use our NetworkX fallbacks for GDS).
 > 4. **Keep secrets in `.env` and gitignored.** Never commit database passwords or Aura credentials to Git.
@@ -26,7 +48,7 @@ After this lesson, you will be able to:
 - Execute an idempotent `MERGE` write with uniqueness constraints and `$parameter` binding using `neo4j` 6.x.
 
 > [!key]
-> Neo4j's **index-free adjacency** makes multi-hop traversals $O(1)$ per hop with respect to graph size; always pair uniqueness constraints with parameterized `MERGE` writes via the official `neo4j` 6.x driver.
+> Use a uniqueness constraint for a stable identifier. A repeated import should match the existing person even when their display name changes.
 
 ---
 
@@ -51,7 +73,7 @@ After this lesson, you will be able to:
 - **Edition Note:** **Neo4j Aura Free** includes **APOC Core** out of the box, **but does not include GDS or APOC Extended**. Whenever a later lesson uses GDS, we will provide both the Neo4j GDS version (local Desktop/Docker) **and** a pure-Python **NetworkX** fallback for Aura Free learners.
 
 > [!model]
-> **Index-Free Adjacency vs. Index Joins:** In a relational database, every hop probes a global B-Tree index (`O(log N)` per hop). In Neo4j, each node stores direct physical pointers to its incident relationships, so following an edge is a pointer dereference (`O(1)` relative to total graph size).
+> **Traversal cost.** A graph can follow relationships from a known starting node. The work still depends on how many edges the query visits. A single celebrity with millions of followers can make one hop expensive. Compare actual plans with `PROFILE`.
 
 > [!pitfall]
 > **Unconstrained `MERGE` + String Interpolation:** Running `MERGE` without a uniqueness constraint falls back to full label scans and can create duplicate nodes under concurrent writes. Likewise, interpolating Python f-strings into Cypher disables query-plan caching and opens Cypher injection—always use `$param` binding.
@@ -290,7 +312,7 @@ sequenceDiagram
   end
 ```
 
-*Caption: Parameterized `MERGE` backed by a uniqueness constraint performs an O(1) index lookup before creating or matching the node.*
+*Caption: A uniqueness constraint lets Neo4j use an index to find a node by its identifier before deciding whether to create it.*
 
 ### In-Page Guided Labs
 
@@ -394,7 +416,7 @@ Suppose you load **10x** more papers (**1,000,000 `Work` nodes**) **without** a 
 1. **Without Constraint:** Every `MERGE (w:Work {openalex_id: $oid})` performs a `NodeByLabelScan` across all existing `:Work` nodes.
    - At **100k nodes**, 100k `MERGE`s scan ~5 billion node checks (~50k avg × 100k) -> minutes.
    - At **1M nodes** (10x), 1M `MERGE`s scan **~500 billion** node checks (`O(N^2)`) -> hours/timeouts, plus concurrent writers create duplicate `:Work` nodes!
-2. **With Uniqueness Constraint:** Each `MERGE` does an `O(1)` / `O(log N)` unique index seek (~20 operations per row) -> **~20M** operations total, completing in seconds with zero duplicates.
+2. **With a uniqueness constraint:** Check the plan for a unique index seek. Time the same import twice and compare row counts. The index reduces lookup work, while batching, storage and transaction size still affect elapsed time.
 3. **Trace:** `No Constraint -> NodeByLabelScan per MERGE -> O(N^2) CPU & Page-Cache Thrash -> Timeouts + Duplicate Nodes`.
 
 ### When to Use vs. When NOT to Use Neo4j (LPG)
@@ -517,7 +539,7 @@ Without a constraint/index, `MERGE` falls back to full label scans and risks dup
 ---
 
 ## Glossary
-- **Index-Free Adjacency:** A physical storage property where each node directly stores pointers to its connected relationships, making hop traversal $O(1)$ with respect to total graph size.
+- **Index-Free Adjacency:** Once the starting node is known, a traversal can follow its relationships directly. The number of matching paths still matters.
 - **Bolt Protocol:** Neo4j's binary TCP protocol (default port `7687`) used by drivers to execute Cypher queries.
 - **Cypher:** Neo4j's declarative ASCII-art graph query language (e.g., `(a)-[:CITES]->(b)`).
 - **`MERGE`:** A Cypher clause that matches an existing pattern or creates it if missing, enabling idempotent writes.

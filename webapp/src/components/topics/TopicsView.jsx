@@ -11,6 +11,7 @@ import { LISTING_COPY, formatDuration } from '../../config/paths.js';
 import { SITE } from '../../config/index.js';
 import { DIFFICULTY } from '../../config/practice.js';
 import { TOPICS, TOPIC_COPY as C } from '../../config/topics.js';
+import RetryCalculator from './RetryCalculator.jsx';
 import { Button } from '../ui/Button.jsx';
 import ProgressBar from '../common/ProgressBar.jsx';
 import '../../styles/practice.css';
@@ -19,6 +20,23 @@ import '../../styles/topics.css';
 // The animated scene is a chunk of its own, and so is the scene's data: a guide without one downloads neither.
 const SceneStage = lazy(() => import('./SceneStage.jsx'));
 const SCENE_FILES = import.meta.glob('../../../../content/scenes/*.json');
+
+function ShareGuide({ topic }) {
+  const [status, setStatus] = useState('');
+  const url = SITE.url + pageUrl(TOPIC_ROUTE, topic.id);
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(url);
+      setStatus('Link copied');
+    } catch {
+      setStatus(url);
+    }
+  }
+  return <>
+    <Button onClick={copy}>Copy guide link</Button>
+    <span role="status" className="pr-note">{status}</span>
+  </>;
+}
 
 const lessonsOf = (topic) => topic.stages.flatMap((s) => s.lessons);
 const practiceItems = (topic) => Object.values(topic.practice || {}).reduce((n, list) => n + list.length, 0);
@@ -121,11 +139,14 @@ export default function TopicsView({ id, nodeByFile, statusMap, onOpenTopic, onB
         {nextFile
           ? <Button variant="primary" onClick={() => onOpenFile(nextFile)}>{started ? C.continue : C.start}</Button>
           : <span className="pr-badge">{C.finished}</span>}
+        <ShareGuide key={topic.id} topic={topic} />
         {nextFile && started && <span className="pr-note">{C.upNext(titleOf(nextFile))}</span>}
       </div>
       {started && (
         <div className="tp-progress"><ProgressBar done={progress.done} wip={progress.wip} total={progress.total} /><span className="pr-note">{C.progress(progress.done, progress.total)}</span></div>
       )}
+
+      {topic.id === 'exponential-backoff' && <RetryCalculator />}
 
       <section className="tp-sec" aria-labelledby="tp-before">
         <h3 id="tp-before">{C.before}</h3>

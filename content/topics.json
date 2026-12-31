@@ -219,6 +219,257 @@
         "code": ["precision-recall-f1", "roc-auc", "k-fold-indices", "standard-scaler", "logistic-regression-step", "linear-regression-gradient-descent", "gini-best-split", "knn-classifier", "k-means", "population-stability-index"]
       },
       "next": []
+    },
+    {
+      "id": "neo4j",
+      "title": "Neo4j setup and your first Cypher queries",
+      "short": "Neo4j and Cypher",
+      "summary": "Install Neo4j Desktop or connect to Aura, verify a local database, then write Cypher queries that can run twice without creating duplicates.",
+      "why": "Start with two people and one friendship. Run the same import twice. If you see four people, check which property identifies a person. Add a uniqueness constraint, match on that property and run the import again. Finish by checking how many relationships the query actually read.",
+      "level": "beginner",
+      "prerequisites": [],
+      "stages": [
+        {
+          "title": "Start a database and check the connection",
+          "lessons": [
+            "knowledge-graphs/00-environment-setup/02-install-and-configure-neo4j/README.md",
+            "knowledge-graphs/00-environment-setup/05-configure-python-and-dependencies/README.md"
+          ]
+        },
+        {
+          "title": "Give each person a stable identity",
+          "lessons": [
+            "knowledge-graphs/02-property-graphs-and-neo4j/01-lpg-model-nodes-relationships-properties/README.md",
+            "knowledge-graphs/02-property-graphs-and-neo4j/03-neo4j-constraints-indexes-identity/README.md"
+          ]
+        },
+        {
+          "title": "Read, repeat a write and inspect its cost",
+          "lessons": [
+            "knowledge-graphs/03-cypher-and-graph-querying/01-cypher-fundamentals-match-where-return/README.md",
+            "knowledge-graphs/03-cypher-and-graph-querying/05-merge-semantics-and-idempotent-writes/README.md",
+            "knowledge-graphs/03-cypher-and-graph-querying/09-query-tuning-explain-and-profile/README.md"
+          ]
+        },
+        {
+          "title": "Find communities in a larger network",
+          "lessons": [
+            "knowledge-graphs/09-neo4j-in-depth/03-centrality-and-community-detection/README.md"
+          ]
+        }
+      ],
+      "next": [
+        "ai-backend",
+        "docker"
+      ]
+    },
+    {
+      "id": "exponential-backoff",
+      "title": "Exponential backoff with jitter",
+      "short": "Retries and jitter",
+      "summary": "Calculate retry delays with full jitter, avoid double charges with idempotency keys and test a retry budget against a slow dependency.",
+      "why": "A checkout times out after the payment was accepted. Can you send it again? Keep the same payment key. With a 100 ms base and 250 ms cap, the first three retry windows end at 100, 200 and 250 ms. A random draw of 0.6 in the last window gives 150 ms. Stop if the delay and the next attempt would overrun the deadline.",
+      "level": "intermediate",
+      "prerequisites": [
+        {
+          "topic": "networking",
+          "need": "helpful",
+          "know": [
+            "Explain why a timeout can leave a payment outcome unknown"
+          ]
+        }
+      ],
+      "stages": [
+        {
+          "title": "Decide whether the write is safe to repeat",
+          "lessons": [
+            "system-design/03-api-design/09-idempotency-keys/README.md",
+            "backend/10-distributed-systems-patterns/01-idempotency-in-practice/README.md"
+          ]
+        },
+        {
+          "title": "Calculate the delay and limit retries",
+          "lessons": [
+            "system-design/03-api-design/18-retries-exponential-backoff-jitter/README.md",
+            "system-design/11-reliability-and-sre/05-retry-storms/README.md"
+          ]
+        }
+      ],
+      "practice": {
+        "code": [
+          "backoff-schedule",
+          "retry-with-backoff"
+        ],
+        "quizzes": [
+          "api-design-retries-backoff-jitter"
+        ],
+        "interview": [
+          "idempotency-and-retries"
+        ],
+        "exercises": [
+          "client-retries-with-backoff"
+        ]
+      },
+      "next": [
+        "load-balancing",
+        "grpc-interview"
+      ]
+    },
+    {
+      "id": "grpc-interview",
+      "title": "gRPC interview questions and worked examples",
+      "short": "gRPC interviews",
+      "summary": "Prepare for gRPC interviews with schema changes, deadlines, load balancing, health checks and benchmarks. Test your answers on a real service.",
+      "why": "What happens when an old client sends a field that the new server removed? Reserve the old field number so it cannot acquire a different meaning later. Then explain why a healthy server can still miss a deadline. Trace time spent in the queue separately from time spent executing the call.",
+      "level": "intermediate",
+      "prerequisites": [
+        {
+          "topic": "networking",
+          "need": "helpful",
+          "know": [
+            "Describe how an HTTP connection is reused"
+          ]
+        }
+      ],
+      "stages": [
+        {
+          "title": "Explain the wire format and schema changes",
+          "lessons": [
+            "backend/11-advanced-api-paradigms/01-grpc-fundamentals/README.md",
+            "backend/16-grpc-deep-dive/00-protobuf-schema-design-and-evolution/README.md"
+          ]
+        },
+        {
+          "title": "Trace an unhealthy or slow request",
+          "lessons": [
+            "backend/16-grpc-deep-dive/02-production-serving-health-lb-and-keepalive/README.md",
+            "backend/16-grpc-deep-dive/03-observability-and-testing/README.md"
+          ]
+        },
+        {
+          "title": "Defend a benchmark and build a service",
+          "lessons": [
+            "backend/16-grpc-deep-dive/05-performance-and-benchmarking/README.md",
+            "backend/16-grpc-deep-dive/06-project-build-a-grpc-microservice-system/README.md"
+          ]
+        }
+      ],
+      "practice": {
+        "quizzes": [
+          "backend-grpc-performance-and-benchmarking",
+          "backend-grpc-production-serving"
+        ]
+      },
+      "next": [
+        "exponential-backoff",
+        "load-balancing"
+      ]
+    },
+    {
+      "id": "load-balancing",
+      "title": "Load balancing algorithms and health checks",
+      "short": "Load balancing",
+      "summary": "Compare layer 4 and layer 7 routing, implement smooth weighted round robin and decide when a reverse proxy should stop sending traffic to a server.",
+      "why": "Give servers A and B weights of 3 and 1. Across eight requests, expect six assignments to A and two to B while both are healthy. Now make A take ten times longer. Count open requests on each server and decide whether the same ratio still makes sense.",
+      "level": "intermediate",
+      "prerequisites": [
+        {
+          "topic": "networking",
+          "need": "helpful",
+          "know": [
+            "Explain the roles of a TCP port and an HTTP path"
+          ]
+        }
+      ],
+      "stages": [
+        {
+          "title": "Choose where to route a request",
+          "lessons": [
+            "system-design/06-load-balancing/01-load-balancer-fundamentals/README.md",
+            "system-design/06-load-balancing/02-layer-4-vs-layer-7-load-balancing/README.md"
+          ]
+        },
+        {
+          "title": "Compare weights with observed load",
+          "lessons": [
+            "system-design/06-load-balancing/03-round-robin-vs-weighted-round-robin/README.md",
+            "system-design/06-load-balancing/04-least-connections-ewma-power-of-two-choices-explained/README.md"
+          ]
+        },
+        {
+          "title": "Drain a failing server at the proxy",
+          "lessons": [
+            "system-design/06-load-balancing/07-health-checks/README.md",
+            "system-design/06-load-balancing/09-reverse-proxy-config-in-production/README.md"
+          ]
+        }
+      ],
+      "practice": {
+        "code": [
+          "smooth-weighted-round-robin"
+        ],
+        "quizzes": [
+          "lb-health-checks"
+        ]
+      },
+      "next": [
+        "grpc-interview",
+        "caching"
+      ]
+    },
+    {
+      "id": "ai-backend",
+      "title": "AI backend engineering roadmap",
+      "short": "AI backend engineering",
+      "summary": "Follow a chatbot request from tokens to retrieval, inference and tool calls. Watch the lessons and test where a wrong answer enters the system.",
+      "why": "A customer asks for a refund. The bot quotes last year’s policy. Inspect the retrieved passages before changing the prompt. If the current policy is missing, check indexing and retrieval. If the correct text is present, test whether the answer follows it. Require confirmation before a tool issues a refund.",
+      "level": "intermediate",
+      "prerequisites": [
+        {
+          "topic": "python-refresher",
+          "need": "helpful",
+          "know": [
+            "Read a Python function and trace a dictionary lookup"
+          ]
+        }
+      ],
+      "stages": [
+        {
+          "title": "Follow a token through a transformer",
+          "lessons": [
+            "genai/01-tokens-and-language-modeling/00-what-is-a-token/README.md",
+            "genai/00-genai-foundations/06-the-transformer-moment/README.md",
+            "genai/00-genai-foundations/08-how-llms-actually-generate-text/README.md"
+          ]
+        },
+        {
+          "title": "Retrieve the right policy",
+          "lessons": [
+            "genai/09-retrieval-augmented-generation/00-why-rag-exists/README.md",
+            "genai/08-embeddings-and-vector-databases/14-hnsw-explained/README.md"
+          ]
+        },
+        {
+          "title": "Measure memory use during inference",
+          "lessons": [
+            "genai/14-inference-and-serving-vllm/03-the-kv-cache/README.md",
+            "genai/05-gpus-and-genai-hardware/08-flashattention-and-memory-efficient-kernels/README.md",
+            "genai/14-inference-and-serving-vllm/07-pagedattention/README.md"
+          ]
+        },
+        {
+          "title": "Design the service and connect tools",
+          "lessons": [
+            "system-design/20-ai-and-genai-system-design/01-llm-application-architecture/README.md",
+            "genai/10-ai-agents/18-build-an-ai-agent-from-scratch/README.md",
+            "genai/13-model-context-protocol-mcp/18-build-your-own-mcp-server/README.md"
+          ]
+        }
+      ],
+      "next": [
+        "caching",
+        "exponential-backoff"
+      ]
     }
   ]
 }

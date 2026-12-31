@@ -23,6 +23,12 @@
 
 Most roadmaps are a list of links to somebody else's tutorials. This one is the lessons themselves: in an order that builds, with the code to run and the diagram to look at right there. No sign-up to read. No install to try the code.
 
+## Try a worked example
+
+- [Calculate exponential backoff with jitter](https://backendroadmap.com/topics/exponential-backoff/). Adjust the cap and compare average and maximum waiting times.
+- [Install Neo4j and run a first query](https://backendroadmap.com/topics/neo4j/). Check the connection, then import the same data twice and look for duplicates.
+- [Trace a chatbot response](https://backendroadmap.com/topics/ai-backend/). Follow a refund question through retrieval, inference and a tool call.
+
 ## Why people stick with it
 
 - **One short lesson at a time.** Pick a [learning path](https://backendroadmap.com/paths/) and finish it, instead of facing a catalogue of 1,850+ lessons.

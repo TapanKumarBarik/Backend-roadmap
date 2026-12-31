@@ -6,6 +6,10 @@ import file from '../../../content/topics.json' with { type: 'json' };
 
 export const TOPICS = file.topics;
 
+export function guidesForLesson(file) {
+  return TOPICS.filter((topic) => topic.stages.some((stage) => stage.lessons.includes(file)));
+}
+
 export const TOPIC_COPY = {
   // The pages' own titles and descriptions (what a search result shows).
   hubTitle: 'Learn a topic',
