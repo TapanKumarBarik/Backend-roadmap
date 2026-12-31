@@ -1,0 +1,425 @@
+{
+  "title": "GenAI Track 27-04: Serving a Model with FastAPI",
+  "topic": "genai",
+  "difficulty": "intermediate",
+  "module": "genai/27-ai-assisted-development-and-python-for-ai/04-serving-a-model-with-fastapi/README.md",
+  "description": "FastAPI request/response models, dependency injection for clients and settings, health probes, and running with a production ASGI server.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What HTTP status code does FastAPI return when `ClassifyRequest` fails `min_length=3`?",
+      "options": [
+        {
+          "id": "a",
+          "text": "`422 Unprocessable Entity`"
+        },
+        {
+          "id": "b",
+          "text": "`200 OK`"
+        },
+        {
+          "id": "c",
+          "text": "`500 Internal Server Error`"
+        },
+        {
+          "id": "d",
+          "text": "`404 Not Found`"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "FastAPI automatically converts Pydantic request validation errors into `422 Unprocessable Entity` before calling the route handler."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Why use `Annotated[EchoModelClient, Depends(get_client)]` instead of instantiating `EchoModelClient()` inside the route?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It disables OpenAPI schema generation"
+        },
+        {
+          "id": "b",
+          "text": "It decouples the route from concrete clients and allows `app.dependency_overrides` in tests"
+        },
+        {
+          "id": "c",
+          "text": "It makes the route synchronous"
+        },
+        {
+          "id": "d",
+          "text": "It bypasses Pydantic validation"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Dependency injection lets production share pooled clients while tests swap in fakes cleanly."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Where should a shared `httpx.AsyncClient` connection pool be created and closed in a production FastAPI app?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Inside every `POST` route handler"
+        },
+        {
+          "id": "b",
+          "text": "Inside `BaseModel.__init__`"
+        },
+        {
+          "id": "c",
+          "text": "Inside FastAPI's `lifespan` async context manager"
+        },
+        {
+          "id": "d",
+          "text": "Inside `pytest.ini`"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Managing the client in `lifespan` reuses one connection pool across requests and closes sockets cleanly on shutdown."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What is the purpose of `response_model=ClassifyResponse` on `@app.post('/v1/classify')`?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It disables JSON serialization"
+        },
+        {
+          "id": "b",
+          "text": "It caches every response in memory forever"
+        },
+        {
+          "id": "c",
+          "text": "It allows returning arbitrary unvalidated dictionaries"
+        },
+        {
+          "id": "d",
+          "text": "It validates and filters the output against `ClassifyResponse` and documents it in OpenAPI"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "`response_model` enforces the response contract and prevents accidental field leaks."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What is the difference between `/healthz` (liveness) and `/readyz` (readiness)?",
+      "options": [
+        {
+          "id": "a",
+          "text": "`/healthz` checks that the process is alive; `/readyz` checks that dependencies/models are ready for traffic"
+        },
+        {
+          "id": "b",
+          "text": "`/healthz` restarts the server; `/readyz` deletes logs"
+        },
+        {
+          "id": "c",
+          "text": "Both endpoints must call the LLM API on every probe"
+        },
+        {
+          "id": "d",
+          "text": "`/readyz` only works in development mode"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Keeping `/healthz` lightweight avoids unnecessary restarts during transient upstream blips, while `/readyz` gates traffic."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Why should you never run `uvicorn app:app --reload` in production?",
+      "options": [
+        {
+          "id": "a",
+          "text": "`--reload` disables HTTPS"
+        },
+        {
+          "id": "b",
+          "text": "`--reload` runs a single-process file watcher meant for local dev, adding overhead and risking restarts"
+        },
+        {
+          "id": "c",
+          "text": "`--reload` blocks Pydantic models"
+        },
+        {
+          "id": "d",
+          "text": "`--reload` forces port 80"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Production deployments use multi-worker ASGI processes without file watching."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "In `demo_04.py`, what did `POST /v1/classify` with `{'text': 'API outage in eu-west'}` return?",
+      "options": [
+        {
+          "id": "a",
+          "text": "`422 string_too_short`"
+        },
+        {
+          "id": "b",
+          "text": "`502 Bad Gateway`"
+        },
+        {
+          "id": "c",
+          "text": "`200 {'model': 'demo-classifier-v1', 'label': 'urgent', 'confidence': 0.94}`"
+        },
+        {
+          "id": "d",
+          "text": "`200 {'status': 'ok'}`"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The text passed validation and matched `'outage'`, returning the typed `ClassifyResponse`."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "When should a FastAPI route be defined with plain `def` instead of `async def`?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Never; FastAPI rejects `def` routes"
+        },
+        {
+          "id": "b",
+          "text": "When awaiting `httpx.AsyncClient`"
+        },
+        {
+          "id": "c",
+          "text": "Only for `GET /healthz`"
+        },
+        {
+          "id": "d",
+          "text": "When the handler calls synchronous blocking code, so FastAPI runs it in a worker threadpool"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "FastAPI runs plain `def` endpoints in an AnyIO threadpool so synchronous blocking calls do not freeze the event loop."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What does `httpx.ASGITransport(app=app)` allow in `demo_04.py`?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Calling FastAPI endpoints in-process over ASGI without binding a TCP port"
+        },
+        {
+          "id": "b",
+          "text": "Deploying directly to Kubernetes"
+        },
+        {
+          "id": "c",
+          "text": "Bypassing all Pydantic validation"
+        },
+        {
+          "id": "d",
+          "text": "Running synchronous `requests` inside `asyncio`"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "`ASGITransport` sends async HTTP requests directly to the ASGI app in memory, ideal for fast tests."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "In `demo_04.py`, how does `get_client` receive `Settings`?",
+      "options": [
+        {
+          "id": "a",
+          "text": "By reading a global `SETTINGS` dict"
+        },
+        {
+          "id": "b",
+          "text": "Through nested dependency injection: `settings: Annotated[Settings, Depends(get_settings)]`"
+        },
+        {
+          "id": "c",
+          "text": "From a query parameter on `/v1/classify`"
+        },
+        {
+          "id": "d",
+          "text": "By parsing `sys.argv`"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "FastAPI resolves the dependency graph recursively, injecting `get_settings()` into `get_client()`."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What happens if you create a new `httpx.AsyncClient()` inside every route invocation under heavy traffic?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Requests become faster due to fresh connections"
+        },
+        {
+          "id": "b",
+          "text": "FastAPI automatically pools them for you"
+        },
+        {
+          "id": "c",
+          "text": "You lose connection pooling, add TLS handshake latency, and risk exhausting ephemeral ports"
+        },
+        {
+          "id": "d",
+          "text": "Pydantic raises `ValidationError`"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Recreating clients per request defeats keep-alive pooling and can leak sockets."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Which command runs a FastAPI app in production with 2 worker processes?",
+      "options": [
+        {
+          "id": "a",
+          "text": "`python demo_04.py --reload`"
+        },
+        {
+          "id": "b",
+          "text": "`fastapi dev demo_04.py`"
+        },
+        {
+          "id": "c",
+          "text": "`pytest demo_04.py --workers 2`"
+        },
+        {
+          "id": "d",
+          "text": "`uvicorn demo_04:app --host 0.0.0.0 --port 8000 --workers 2`"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "`uvicorn` with `--host 0.0.0.0` and `--workers 2` (without `--reload`) is standard for production ASGI serving."
+    },
+    {
+      "id": "q13",
+      "type": "truefalse",
+      "text": "True or False: Declaring a FastAPI route as `async def` automatically makes synchronous `requests.get()` calls non-blocking.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "false"
+      ],
+      "explanation": "`async def` runs on the event loop; synchronous `requests.get()` inside it blocks all other coroutines."
+    },
+    {
+      "id": "q14",
+      "type": "truefalse",
+      "text": "True or False: In `demo_04.py`, sending `{'text': 'hi'}` to `POST /v1/classify` is rejected before `EchoModelClient.classify` is called.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "true"
+      ],
+      "explanation": "Pydantic validates `ClassifyRequest(min_length=3)` during request parsing and returns `422` immediately."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Why should `/healthz` avoid calling the remote LLM provider?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Calling the LLM on every liveness probe wastes money, adds latency, and can cause cascading restarts if the provider blips"
+        },
+        {
+          "id": "b",
+          "text": "FastAPI does not allow `GET` routes to call external APIs"
+        },
+        {
+          "id": "c",
+          "text": "`/healthz` must always return `422`"
+        },
+        {
+          "id": "d",
+          "text": "Docker cannot parse JSON from `/healthz`"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Liveness probes should only verify that the process and event loop are responsive."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "In `demo_04.py`, what is the `type` of the validation error when `POST /v1/classify` receives `{'text': 'hi'}`?",
+      "options": [
+        {
+          "id": "a",
+          "text": "`missing`"
+        },
+        {
+          "id": "b",
+          "text": "`string_too_short`"
+        },
+        {
+          "id": "c",
+          "text": "`value_error`"
+        },
+        {
+          "id": "d",
+          "text": "`int_parsing`"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Pydantic v2 reports `string_too_short` for `min_length=3` violations."
+    }
+  ]
+}

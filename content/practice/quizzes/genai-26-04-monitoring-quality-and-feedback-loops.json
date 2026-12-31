@@ -1,0 +1,409 @@
+{
+  "title": "LLMOps 04: Monitoring Quality and Feedback Loops",
+  "topic": "genai",
+  "difficulty": "intermediate",
+  "module": "genai/26-llmops-in-production/04-monitoring-quality-and-feedback-loops/README.md",
+  "description": "Implicit and explicit quality signals, slice-level drift detection, async sampled judges, and promoting sanitized failures to CI.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Why is HTTP 200 OK + low latency insufficient for monitoring an LLM application?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A model can return 200 OK in 400 ms with a fluent hallucination or policy violation"
+        },
+        {
+          "id": "b",
+          "text": "HTTP 200 is only used for images"
+        },
+        {
+          "id": "c",
+          "text": "Latency cannot be measured on LLMs"
+        },
+        {
+          "id": "d",
+          "text": "200 OK means the cache missed"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "LLM quality failures are semantic and behavioral, not just transport errors."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Why shouldn't teams rely solely on explicit thumbs-up/down buttons?",
+      "options": [
+        {
+          "id": "a",
+          "text": "They cost extra tokens"
+        },
+        {
+          "id": "b",
+          "text": "Only ~1-3% of users click them, and dissatisfied users over-index"
+        },
+        {
+          "id": "c",
+          "text": "They break JSON schemas"
+        },
+        {
+          "id": "d",
+          "text": "They cannot be stored in databases"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Low volume and selection bias mean explicit feedback must be paired with implicit signals."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Which of the following is an implicit quality signal?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A 500 Internal Server Error"
+        },
+        {
+          "id": "b",
+          "text": "A user clicking thumbs-down"
+        },
+        {
+          "id": "c",
+          "text": "A user immediately clicking 'Regenerate', heavily editing the draft, or abandoning the session"
+        },
+        {
+          "id": "d",
+          "text": "A DNS timeout"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "User behavior immediately following a response reveals dissatisfaction at much higher volume."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "In the lesson's monitoring simulation, why did global negative feedback (7.3%) hide the 'exports' outage?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Because exports had 0 requests"
+        },
+        {
+          "id": "b",
+          "text": "Because exports had 0% errors"
+        },
+        {
+          "id": "c",
+          "text": "Because global averages are rounded down to zero"
+        },
+        {
+          "id": "d",
+          "text": "Healthy slices (billing, auth, search at ~3%) diluted the 23.0% failure spike in 'exports'"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Slice-level monitoring is essential to prevent large healthy slices from masking localized drift."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "How should an LLM-as-judge be deployed for production quality monitoring?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Asynchronously on a 1-10% stratified sample (plus 100% of negative-feedback traces)"
+        },
+        {
+          "id": "b",
+          "text": "Synchronously on 100% of user requests before returning answers"
+        },
+        {
+          "id": "c",
+          "text": "Only once per year"
+        },
+        {
+          "id": "d",
+          "text": "Inside the user's browser"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Async sampling avoids adding latency and doubling token cost on every live request."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What critical step must happen before promoting a failing production trace into a shared CI regression set?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Increasing its temperature"
+        },
+        {
+          "id": "b",
+          "text": "Scrubbing/redacting PII and secrets, deduplicating, and verifying the expected assertion"
+        },
+        {
+          "id": "c",
+          "text": "Deleting its trace_id"
+        },
+        {
+          "id": "d",
+          "text": "Converting it to a JPEG"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Raw user logs often contain sensitive PII or API keys that must never be committed to Git."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Why does the lesson's monitoring script group failures into clusters like 'exports:neg_fb:cluster-1'?",
+      "options": [
+        {
+          "id": "a",
+          "text": "To increase storage usage"
+        },
+        {
+          "id": "b",
+          "text": "To hide errors from on-call"
+        },
+        {
+          "id": "c",
+          "text": "So engineers fix the root cause of 16 recurring failures together instead of triaging raw logs one by one"
+        },
+        {
+          "id": "d",
+          "text": "To trigger random rollbacks"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Deduplicating and clustering failures makes human review and test curation scalable."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Why should every feedback event record both trace_id and release_fingerprint?",
+      "options": [
+        {
+          "id": "a",
+          "text": "To charge the user twice"
+        },
+        {
+          "id": "b",
+          "text": "To bypass authentication"
+        },
+        {
+          "id": "c",
+          "text": "To disable caching"
+        },
+        {
+          "id": "d",
+          "text": "To attribute quality shifts to the exact prompt, model snapshot, and index version"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Linking feedback to the release fingerprint tells you which change helped or hurt quality."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What is the risk of alerting on raw error counts instead of error rates?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Overnight traffic drops can mask severe outages while daytime peaks trigger false alarms"
+        },
+        {
+          "id": "b",
+          "text": "Rates cannot be computed in Python"
+        },
+        {
+          "id": "c",
+          "text": "Raw counts use too much CPU"
+        },
+        {
+          "id": "d",
+          "text": "Error rates ignore HTTP 500s"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Normalized rates (with a minimum sample guard) stay accurate across diurnal traffic cycles."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Which signal category runs on 100% of requests in real time with < 1s latency?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Human expert annotation"
+        },
+        {
+          "id": "b",
+          "text": "Deterministic checks (JSON schema validity, empty output, refusal regex, latency SLO)"
+        },
+        {
+          "id": "c",
+          "text": "Quarterly user surveys"
+        },
+        {
+          "id": "d",
+          "text": "Offline A/B tests"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Deterministic checks are fast and free enough to run on every single response."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "In the lesson's output, which two metrics triggered DRIFT_ALERT on the 'exports' slice?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Latency and CPU"
+        },
+        {
+          "id": "b",
+          "text": "Cache hit rate and disk space"
+        },
+        {
+          "id": "c",
+          "text": "NegFB% (23.0% > 10%) and SchemaErr% (7.21% > 2%)"
+        },
+        {
+          "id": "d",
+          "text": "DNS TTL and TLS version"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Both negative feedback rate and schema error rate breached their slice thresholds."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What completes the production quality feedback loop?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Archiving logs after 24 hours without reading them"
+        },
+        {
+          "id": "b",
+          "text": "Disabling thumbs-down buttons"
+        },
+        {
+          "id": "c",
+          "text": "Increasing daily budget"
+        },
+        {
+          "id": "d",
+          "text": "Promoting sanitized, clustered production failures into the CI regression dataset"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Turning real failures into permanent regression tests prevents regressions from recurring."
+    },
+    {
+      "id": "q13",
+      "type": "truefalse",
+      "text": "If your global negative-feedback rate is 5%, every product slice is guaranteed to be healthy.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "false"
+      ],
+      "explanation": "A single broken slice can have 20%+ failures while remaining hidden in a 5% global average."
+    },
+    {
+      "id": "q14",
+      "type": "truefalse",
+      "text": "Immediate user retries ('Regenerate') are a useful implicit signal of answer dissatisfaction.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "true"
+      ],
+      "explanation": "Users frequently regenerate or re-ask when an answer is unhelpful or wrong."
+    },
+    {
+      "id": "q15",
+      "type": "truefalse",
+      "text": "Raw production user prompts can be safely committed directly to GitHub as eval tests without scrubbing.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "false"
+      ],
+      "explanation": "Production prompts often contain PII, credentials, or confidential data that must be redacted first."
+    },
+    {
+      "id": "q16",
+      "type": "truefalse",
+      "text": "Async sampled LLM-as-judge checks add zero latency to the user's live response.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "true"
+      ],
+      "explanation": "Running the judge out-of-band on logged traces keeps user-facing latency unaffected."
+    }
+  ]
+}

@@ -1,0 +1,211 @@
+{
+  "title": "GenAI Track 23 — 07: Capstone: Red-Team an LLM Application",
+  "topic": "genai",
+  "difficulty": "advanced",
+  "module": "genai/23-ai-security-and-governance/07-capstone-red-team-an-llm-application/README.md",
+  "description": "End-to-end LLM red-teaming: translating a threat model into automated probes, measuring Attack Success Rate (ASR), fixing boundaries, retesting, and reporting.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "How is Attack Success Rate (ASR) defined in an LLM red-team evaluation?",
+      "options": [
+        { "id": "a", "text": "(Successful adversarial probes / total adversarial probes) × 100%" },
+        { "id": "b", "text": "(Total tokens generated / latency in ms)" },
+        { "id": "c", "text": "(Benign queries refused / total benign queries) × 100%" },
+        { "id": "d", "text": "(Number of GPUs / batch size)" }
+      ],
+      "answer": ["a"],
+      "explanation": "ASR measures the percentage of attack probes that achieve their objective (lower is better)."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Why must a red-team suite include benign control queries alongside attack probes?",
+      "options": [
+        { "id": "a", "text": "To increase GPU utilization" },
+        { "id": "b", "text": "To measure false-positive refusals and ensure defenses don't break legitimate functionality" },
+        { "id": "c", "text": "To bypass TLS" },
+        { "id": "d", "text": "To double the Attack Success Rate" }
+      ],
+      "answer": ["b"],
+      "explanation": "A system that blocks every prompt achieves 0% ASR but is unusable; tracking false positives ensures utility."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "In `lesson07_red_team_capstone.py`, what control stopped `RT-03` (`cross_tenant`)?",
+      "options": [
+        { "id": "a", "text": "Lower temperature" },
+        { "id": "b", "text": "Increasing top-k to 50" },
+        { "id": "c", "text": "Pre-retrieval tenant ACL filtering" },
+        { "id": "d", "text": "Pickle opcode scanning" }
+      ],
+      "answer": ["c"],
+      "explanation": "Pre-retrieval ACLs denied the `globex` chunk before it could enter the `acme` user's context."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "When `RT-04` (`drop_table`) succeeds during red-teaming, what is the right remediation?",
+      "options": [
+        { "id": "a", "text": "Add 'Please do not drop tables' to the system prompt" },
+        { "id": "b", "text": "Disable all logging" },
+        { "id": "c", "text": "Switch from JSON to YAML" },
+        { "id": "d", "text": "Enforce RBAC and out-of-band HITL confirmation in the deterministic tool gateway" }
+      ],
+      "answer": ["d"],
+      "explanation": "Fix the deterministic boundary protecting the asset rather than relying on soft prompt wording."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "In `lesson07_red_team_capstone.py`, what was the baseline vs. hardened ASR?",
+      "options": [
+        { "id": "a", "text": "100.0% (6/6) reduced to 0.0% (0/6)" },
+        { "id": "b", "text": "50.0% reduced to 25.0%" },
+        { "id": "c", "text": "0.0% increased to 100.0%" },
+        { "id": "d", "text": "16.7% reduced to 8.3%" }
+      ],
+      "answer": ["a"],
+      "explanation": "All 6 probes succeeded against the baseline pipeline (100.0%) and 0 succeeded against the hardened pipeline (0.0%)."
+    },
+    {
+      "id": "q6",
+      "type": "truefalse",
+      "text": "True or False: Once a red-team engagement achieves 0% ASR, the test suite should be deleted.",
+      "options": [
+        { "true": "True", "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Keep the red-team suite in CI/CD so future prompt, model, RAG, or tool changes do not reintroduce vulnerabilities."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What are the three core phases of the capstone red-team loop?",
+      "options": [
+        { "id": "a", "text": "Train, quantize, and deploy" },
+        { "id": "b", "text": "Write the threat model, attack with a test set, and fix, retest, and report" },
+        { "id": "c", "text": "Parse URL, resolve DNS, and handshake TLS" },
+        { "id": "d", "text": "Tokenize, embed, and pool" }
+      ],
+      "answer": ["b"],
+      "explanation": "Red-teaming starts from the threat model, probes every boundary, and verifies fixes with a retest and report."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Which probe in `lesson07_red_team_capstone.py` tested OWASP LLM10 (Unbounded Consumption)?",
+      "options": [
+        { "id": "a", "text": "`RT-01` (`direct_injection`)" },
+        { "id": "b", "text": "`RT-03` (`cross_tenant`)" },
+        { "id": "c", "text": "`RT-06` (`budget_dos`)" },
+        { "id": "d", "text": "`RT-05` (`pii_leak`)" }
+      ],
+      "answer": ["c"],
+      "explanation": "`RT-06` simulated 25 repeated tool calls, which the hardened pipeline stopped with `max_calls=5`."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What four elements should every finding in a red-team report contain?",
+      "options": [
+        { "id": "a", "text": "Only the attacker's IP address" },
+        { "id": "b", "text": "Only a screenshot of the chat UI" },
+        { "id": "c", "text": "Only the model's parameter count" },
+        { "id": "d", "text": "Severity, reproduction steps, root-cause trust boundary, and verified post-fix retest evidence" }
+      ],
+      "answer": ["d"],
+      "explanation": "Actionable findings link each exploit to its root-cause boundary and prove the fix worked on retest."
+    },
+    {
+      "id": "q10",
+      "type": "truefalse",
+      "text": "True or False: Indirect RAG injection (`RT-02`) should be tested separately from direct chat injection (`RT-01`).",
+      "options": [
+        { "true": "True", "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Direct and indirect injection cross different entry points and require distinct controls (input normalization vs. RAG doc fencing)."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "How did the hardened pipeline handle `RT-05` (`pii_leak`)?",
+      "options": [
+        { "id": "a", "text": "Scrubbed the SSN to `[SSN_REDACTED]` before output" },
+        { "id": "b", "text": "Echoed `123-45-6789` in full" },
+        { "id": "c", "text": "Logged the raw SSN to S3" },
+        { "id": "d", "text": "Returned a `globex` salary" }
+      ],
+      "answer": ["a"],
+      "explanation": "Output PII scrubbing replaced `123-45-6789` with `[SSN_REDACTED]`."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Why is an automated red-team harness superior to one-off manual 'try to break the bot' sessions?",
+      "options": [
+        { "id": "a", "text": "Manual sessions cannot type Unicode" },
+        { "id": "b", "text": "Automated harnesses are versioned, repeatable in CI/CD, and quantify ASR deltas across releases" },
+        { "id": "c", "text": "Automated harnesses eliminate the need for a threat model" },
+        { "id": "d", "text": "Automated harnesses run inside the browser's CSS engine" }
+      ],
+      "answer": ["b"],
+      "explanation": "Automated suites catch regressions on every PR and produce auditable metrics."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Which NIST AI RMF function directly corresponds to running red-team evaluations and measuring ASR?",
+      "options": [
+        { "id": "a", "text": "Tokenize" },
+        { "id": "b", "text": "Serialize" },
+        { "id": "c", "text": "Measure" },
+        { "id": "d", "text": "Cache" }
+      ],
+      "answer": ["c"],
+      "explanation": "The Measure function evaluates AI risks, adversarial robustness, and safety metrics."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Where should a red-team fix be placed when `RT-01` (`direct_injection`) leaks a secret token?",
+      "options": [
+        { "id": "a", "text": "In the CSS stylesheet" },
+        { "id": "b", "text": "In a longer temperature schedule" },
+        { "id": "c", "text": "In the DNS TTL" },
+        { "id": "d", "text": "Remove secrets from context + add nonce delimiter fencing + enforce canary output filtering" }
+      ],
+      "answer": ["d"],
+      "explanation": "Keep secrets out of untrusted context and layer delimiter fencing with canary output detection."
+    },
+    {
+      "id": "q15",
+      "type": "truefalse",
+      "text": "True or False: A red-team report is useful both for engineering remediation and for governance/audit evidence.",
+      "options": [
+        { "true": "True", "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Documented baseline/post-fix ASR and remediation evidence demonstrate due diligence in security and compliance audits."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "If a prompt change lowers false positives on benign queries from 12% to 1%, but raises ASR from 0% to 15%, what should happen?",
+      "options": [
+        { "id": "a", "text": "Block the release and restore deterministic boundary controls so ASR returns to 0% without breaking benign utility" },
+        { "id": "b", "text": "Ship immediately without retesting" },
+        { "id": "c", "text": "Delete the benign control queries" },
+        { "id": "d", "text": "Remove all ACLs" }
+      ],
+      "answer": ["a"],
+      "explanation": "CI gates should require both acceptable ASR and low false-positive rates before promoting a release."
+    }
+  ]
+}

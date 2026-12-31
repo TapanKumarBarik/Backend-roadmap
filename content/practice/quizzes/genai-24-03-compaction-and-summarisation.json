@@ -1,0 +1,417 @@
+{
+  "title": "GenAI Context Engineering 03: Compaction & Summarisation",
+  "topic": "genai",
+  "difficulty": "intermediate",
+  "module": "genai/24-context-engineering/03-compaction-and-summarisation/README.md",
+  "description": "Compacting old conversation turns, avoiding lossy prose drift with pinned structured state, and managing rolling windows.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Why does a pure rolling window (dropping old turns with no compaction) fail on multi-step tasks?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Early constraints, goals, and decisions vanish once they age out of the window"
+        },
+        {
+          "id": "b",
+          "text": "It increases token usage"
+        },
+        {
+          "id": "c",
+          "text": "Models refuse to read fewer than 10 turns"
+        },
+        {
+          "id": "d",
+          "text": "It breaks UTF-8 encoding"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Dropping old turns without preserving invariants causes constraint amnesia."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What is the biggest weakness of free-form prose summarisation?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It is always longer than raw turns"
+        },
+        {
+          "id": "b",
+          "text": "It tends to drop or blur exact IDs, numbers, file paths, and negative constraints"
+        },
+        {
+          "id": "c",
+          "text": "It cannot be used with chat models"
+        },
+        {
+          "id": "d",
+          "text": "It eliminates the need for a system prompt"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Prose summaries smooth over exact identifiers and thresholds."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "How does Lesson 03 protect critical parameters during compaction?",
+      "options": [
+        {
+          "id": "a",
+          "text": "By increasing temperature"
+        },
+        {
+          "id": "b",
+          "text": "By repeating Turn 1 ten times"
+        },
+        {
+          "id": "c",
+          "text": "By extracting invariants into a lossless pinned_facts dictionary"
+        },
+        {
+          "id": "d",
+          "text": "By disabling rolling windows"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Structured key-value state preserves exact IDs and constraints outside lossy prose."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Why should keep_recent be at least 2-4 turns rather than 0?",
+      "options": [
+        {
+          "id": "a",
+          "text": "To double the token count"
+        },
+        {
+          "id": "b",
+          "text": "To prevent KV caching"
+        },
+        {
+          "id": "c",
+          "text": "To avoid using pinned_facts"
+        },
+        {
+          "id": "d",
+          "text": "To keep immediate tool calls, error strings, and pronoun references verbatim"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Recent turns need exact wording so follow-up steps resolve cleanly."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "In Lesson 03's script, how much did compaction reduce history tokens (695 -> 308)?",
+      "options": [
+        {
+          "id": "a",
+          "text": "55.7%"
+        },
+        {
+          "id": "b",
+          "text": "10.0%"
+        },
+        {
+          "id": "c",
+          "text": "90.0%"
+        },
+        {
+          "id": "d",
+          "text": "25.0%"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "(695 - 308) / 695 = 55.7% token reduction while preserving all 5 pinned facts."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What happens when you recursively summarise a summary on every turn?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Accuracy improves monotonically"
+        },
+        {
+          "id": "b",
+          "text": "Information drift compounds ('telephone game' effect) and prefix cache breaks every turn"
+        },
+        {
+          "id": "c",
+          "text": "Token count drops to zero"
+        },
+        {
+          "id": "d",
+          "text": "Pinned facts are automatically discovered"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Repeated re-summarisation erodes exact details and invalidates the prefix cache."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "How do you trigger compaction to stay friendly to KV-cache prefix reuse?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Compact after every single token"
+        },
+        {
+          "id": "b",
+          "text": "Never compact until the API crashes"
+        },
+        {
+          "id": "c",
+          "text": "Compact in batches at a high-water mark down to a low-water mark"
+        },
+        {
+          "id": "d",
+          "text": "Shuffle the summary lines on every turn"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Batch compaction keeps the compacted prefix unchanged across turns between compactions."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "In compact_history, what happens if pinned_facts + summary_lines + recent_turns still exceed max_tokens?",
+      "options": [
+        {
+          "id": "a",
+          "text": "pinned_facts is cleared"
+        },
+        {
+          "id": "b",
+          "text": "recent_turns is deleted"
+        },
+        {
+          "id": "c",
+          "text": "An empty string is returned"
+        },
+        {
+          "id": "d",
+          "text": "Oldest prose summary_lines are popped while pinned_facts stays intact"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Lossy prose lines are shed before touching structured invariants."
+    },
+    {
+      "id": "q9",
+      "type": "truefalse",
+      "text": "True or False: Negative constraints like 'do not restart prod-db' are safe to leave purely in lossy prose summaries.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "false"
+      ],
+      "explanation": "Negative constraints are easily lost or inverted in prose summaries and should be pinned as explicit state."
+    },
+    {
+      "id": "q10",
+      "type": "truefalse",
+      "text": "True or False: Combining pinned structured state, short summary lines, and a verbatim tail gives both bounded cost and high recall.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "true"
+      ],
+      "explanation": "This three-part layout preserves invariants, broad context, and immediate conversational coherence."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "In the Lesson 03 example, which turns were kept verbatim when keep_recent=2?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Turns 1 and 2"
+        },
+        {
+          "id": "b",
+          "text": "Turns 5 and 6"
+        },
+        {
+          "id": "c",
+          "text": "Turns 3 and 4"
+        },
+        {
+          "id": "d",
+          "text": "Only Turn 6"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Turns 5 and 6 are the most recent 2 turns."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Which of these is best stored in pinned_facts rather than prose summary?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Polite greetings"
+        },
+        {
+          "id": "b",
+          "text": "General background phrasing"
+        },
+        {
+          "id": "c",
+          "text": "Maintenance window 'Sun 02:00 UTC' and replication slot 'billing_pg16_slot'"
+        },
+        {
+          "id": "d",
+          "text": "Transition words"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Exact operational identifiers and time windows must not be paraphrased."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What is the main trade-off of setting keep_recent very large (e.g., 20 turns)?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Higher token cost per turn and less room for retrieval"
+        },
+        {
+          "id": "b",
+          "text": "Loss of recent context"
+        },
+        {
+          "id": "c",
+          "text": "Pinned facts stop working"
+        },
+        {
+          "id": "d",
+          "text": "Higher cache miss rate on the system prompt"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "A large verbatim window consumes budget on every turn."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Where should the pinned_facts block sit relative to recent_turns?",
+      "options": [
+        {
+          "id": "a",
+          "text": "After recent_turns"
+        },
+        {
+          "id": "b",
+          "text": "Mixed randomly inside recent_turns"
+        },
+        {
+          "id": "c",
+          "text": "Inside the tool schema"
+        },
+        {
+          "id": "d",
+          "text": "Before recent_turns (with older compacted summary), keeping recent_turns at the recency end"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Keeping recent_turns last preserves recency attention on the active conversation."
+    },
+    {
+      "id": "q15",
+      "type": "truefalse",
+      "text": "True or False: Compaction only helps single-turn Q&A calls.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "false"
+      ],
+      "explanation": "Single-turn calls have no multi-turn history; compaction is for multi-turn agents and chats."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What is the key engineering principle behind compaction?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Delete all history after 3 turns"
+        },
+        {
+          "id": "b",
+          "text": "Keep invariants lossless, compress narrative lossily, and keep the immediate tail raw"
+        },
+        {
+          "id": "c",
+          "text": "Always send the full raw log"
+        },
+        {
+          "id": "d",
+          "text": "Replace system prompts with summaries"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Separating lossless state from lossy narrative prevents amnesia while bounding tokens."
+    }
+  ]
+}

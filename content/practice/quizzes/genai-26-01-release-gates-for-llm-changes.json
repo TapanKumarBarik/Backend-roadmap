@@ -1,0 +1,409 @@
+{
+  "title": "LLMOps 01: Release Gates for LLM Changes",
+  "topic": "genai",
+  "difficulty": "intermediate",
+  "module": "genai/26-llmops-in-production/01-release-gates-for-llm-changes/README.md",
+  "description": "Two-tier offline evaluation in CI, slice-level regression floors, statistical significance, and risk-based approval matrices.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What is 'prompt whack-a-mole'?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Fixing one edge case in a prompt only to silently break several other cases"
+        },
+        {
+          "id": "b",
+          "text": "Running an LLM at temperature=2.0"
+        },
+        {
+          "id": "c",
+          "text": "Caching identical user queries"
+        },
+        {
+          "id": "d",
+          "text": "Using two different embedding models"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Prompt edits often shift behavior across unrelated inputs, which is why regression suites are mandatory."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Why should Tier 1 deterministic checks (JSON schema, regex, P0 safety) run before Tier 2 LLM-as-judge evals?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Deterministic checks are slower and need more GPUs"
+        },
+        {
+          "id": "b",
+          "text": "Deterministic checks are fast, free, and block broken candidates before wasting judge tokens"
+        },
+        {
+          "id": "c",
+          "text": "LLM-as-judge cannot read JSON"
+        },
+        {
+          "id": "d",
+          "text": "Tier 1 checks only run in production"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Running cheap deterministic checks first fails fast and saves evaluation cost."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "In the lesson's worked example, candidate_bad_slice only dropped -0.6% overall. Why did the gate still BLOCK it?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Because latency exceeded 10 seconds"
+        },
+        {
+          "id": "b",
+          "text": "Because cost exceeded $100 per 1k requests"
+        },
+        {
+          "id": "c",
+          "text": "Because the 'refunds' slice dropped -5.0%, breaching the -2.0% per-slice floor"
+        },
+        {
+          "id": "d",
+          "text": "Because it had 500 cases"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Aggregate pass rates can mask severe regressions in critical slices like refunds."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Why do release gates use a two-proportion z-test or bootstrap confidence interval?",
+      "options": [
+        {
+          "id": "a",
+          "text": "To encrypt the eval dataset"
+        },
+        {
+          "id": "b",
+          "text": "To reduce token count"
+        },
+        {
+          "id": "c",
+          "text": "To route traffic to smaller models"
+        },
+        {
+          "id": "d",
+          "text": "To distinguish genuine regressions from random evaluation noise"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Statistical tests prevent teams from blocking releases over tiny, noisy fluctuations."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Which change type should require both Tech Lead and Security/Safety Lead approval?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Changes to safety filters, PII redaction, or jailbreak guardrails"
+        },
+        {
+          "id": "b",
+          "text": "Fixing a typo in a README"
+        },
+        {
+          "id": "c",
+          "text": "Changing a CSS color"
+        },
+        {
+          "id": "d",
+          "text": "Adding a unit test for a helper function"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "High-blast-radius safety and guardrail changes require dual sign-off."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Why include p95 latency and cost per 1,000 requests in a release gate?",
+      "options": [
+        {
+          "id": "a",
+          "text": "They are required by Python's dataclasses module"
+        },
+        {
+          "id": "b",
+          "text": "A prompt that boosts accuracy by 1% might double token cost and breach latency SLOs"
+        },
+        {
+          "id": "c",
+          "text": "They replace the need for safety checks"
+        },
+        {
+          "id": "d",
+          "text": "They only matter for batch jobs"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Quality cannot be evaluated in isolation from latency and unit economics."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What is the purpose of a held-out validation split in an evaluation suite?",
+      "options": [
+        {
+          "id": "a",
+          "text": "To train the base LLM weights"
+        },
+        {
+          "id": "b",
+          "text": "To serve live user traffic"
+        },
+        {
+          "id": "c",
+          "text": "To detect overfitting to the everyday PR regression set"
+        },
+        {
+          "id": "d",
+          "text": "To store API keys"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "A held-out split ensures engineers haven't over-tuned prompts solely to pass the PR test cases."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "In the lesson's Python gate, what happens when candidate.safety_failures > 0?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It auto-merges with a warning"
+        },
+        {
+          "id": "b",
+          "text": "It retries 3 times"
+        },
+        {
+          "id": "c",
+          "text": "It ignores safety if pass rate improved"
+        },
+        {
+          "id": "d",
+          "text": "It immediately adds a BLOCK reason because P0 safety failures must be 0"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "P0 safety failures are non-negotiable release blockers."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What is a practical way to keep CI fast without sacrificing thoroughness?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Run a fast 100-200 case smoke + deterministic suite on every PR, and the full suite on release candidates"
+        },
+        {
+          "id": "b",
+          "text": "Skip all evals on PRs"
+        },
+        {
+          "id": "c",
+          "text": "Run 50,000 LLM-judge calls on every whitespace change"
+        },
+        {
+          "id": "d",
+          "text": "Only test in production"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Tiered CI balances developer velocity with comprehensive release-candidate verification."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Which statistical test is specifically suited for paired pass/fail outcomes on the exact same eval items?",
+      "options": [
+        {
+          "id": "a",
+          "text": "K-means clustering"
+        },
+        {
+          "id": "b",
+          "text": "McNemar's test"
+        },
+        {
+          "id": "c",
+          "text": "Linear regression"
+        },
+        {
+          "id": "d",
+          "text": "Cosine similarity"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "McNemar's test evaluates paired nominal data (baseline vs candidate on identical test cases)."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "When can a prompt change qualify for auto-merge under a tiered approval matrix?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Whenever the author says it looks good"
+        },
+        {
+          "id": "b",
+          "text": "Only when no tests were run"
+        },
+        {
+          "id": "c",
+          "text": "When it is a low-risk wording/few-shot edit that passes all Tier 1 and Tier 2 gates"
+        },
+        {
+          "id": "d",
+          "text": "Whenever it changes the output JSON schema"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Low-risk changes passing all automated gates can safely auto-merge."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Why must regression sets be continuously updated with production failures?",
+      "options": [
+        {
+          "id": "a",
+          "text": "To increase the size of the Docker image"
+        },
+        {
+          "id": "b",
+          "text": "To make CI slower"
+        },
+        {
+          "id": "c",
+          "text": "To replace unit tests"
+        },
+        {
+          "id": "d",
+          "text": "Because static sets drift from real user phrasing and fail to catch new failure modes"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Continuous curation keeps the gate aligned with real-world traffic."
+    },
+    {
+      "id": "q13",
+      "type": "truefalse",
+      "text": "If overall pass rate increases by +2%, you can safely ignore a -10% drop in the authentication slice.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "false"
+      ],
+      "explanation": "Critical slices like auth or refunds must have their own minimum pass-rate floors."
+    },
+    {
+      "id": "q14",
+      "type": "truefalse",
+      "text": "Deterministic assertions like JSON schema validation are cheaper and faster than LLM-as-judge checks.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "true"
+      ],
+      "explanation": "Deterministic checks execute in milliseconds with zero model-inference cost."
+    },
+    {
+      "id": "q15",
+      "type": "truefalse",
+      "text": "Approval tiers should scale with the blast radius and risk of the change.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "true"
+      ],
+      "explanation": "Minor prompt tweaks need less human ceremony than model swaps or safety-filter changes."
+    },
+    {
+      "id": "q16",
+      "type": "truefalse",
+      "text": "A 1.5% swing on a 200-sample eval set at 90% accuracy is always statistically significant.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "false"
+      ],
+      "explanation": "At N=200 and p=0.90, standard error is ~2.1%, so a 1.5% swing is within sampling noise."
+    }
+  ]
+}

@@ -1,0 +1,417 @@
+{
+  "title": "GenAI Context Engineering 07: Capstone Agent Redesign",
+  "topic": "genai",
+  "difficulty": "advanced",
+  "module": "genai/24-context-engineering/07-capstone-redesign-the-context-of-an-agent/README.md",
+  "description": "Measuring a struggling agent baseline, applying prefix caching, tool-output offloading, and rolling compaction incrementally, and reporting quality vs. cost.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What is the very first step before redesigning an agent's context?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Measure a baseline (total tokens, peak prompt, cached tokens, facts kept)"
+        },
+        {
+          "id": "b",
+          "text": "Delete all conversation history"
+        },
+        {
+          "id": "c",
+          "text": "Switch to a larger model"
+        },
+        {
+          "id": "d",
+          "text": "Apply all optimizations at once without logging"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "You cannot prove improvement without a measured baseline."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "In the capstone baseline, why were only 2/5 facts retained?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The system prompt was empty"
+        },
+        {
+          "id": "b",
+          "text": "Uncompacted raw tool outputs pushed the prompt past context_limit (8,192), causing overflow truncation"
+        },
+        {
+          "id": "c",
+          "text": "Prefix caching deleted 3 facts"
+        },
+        {
+          "id": "d",
+          "text": "The agent only ran 2 steps"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Overflow truncation dropped facts on Steps 3-5."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What did Change 1 (+Prefix cache ordering) accomplish in the capstone?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Cut total_tokens in half"
+        },
+        {
+          "id": "b",
+          "text": "Restored 5/5 facts"
+        },
+        {
+          "id": "c",
+          "text": "Unlocked 4,800 cached prefix tokens across Steps 2-5 while keeping total_tokens unchanged"
+        },
+        {
+          "id": "d",
+          "text": "Eliminated tool calls"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Prefix caching reuses prefill compute for the 1,200-token static prefix on later steps."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Which change produced the single largest drop in total_tokens (34,106 -> 9,075) and restored 5/5 facts?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Change 1: Prefix cache ordering"
+        },
+        {
+          "id": "b",
+          "text": "Change 3: Rolling compaction"
+        },
+        {
+          "id": "c",
+          "text": "Increasing context_limit"
+        },
+        {
+          "id": "d",
+          "text": "Change 2: Tool output pointer offloading"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Offloading 1,800-2,400 token tool payloads to 95-token pointers eliminated overflow and cut tokens by 73.4%."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What additional benefit did Change 3 (+Rolling structured compaction) provide on top of Change 2?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Lowered total_tokens further (9,075 -> 8,245) and capped peak_prompt at 1,770"
+        },
+        {
+          "id": "b",
+          "text": "Increased cached_tokens from 4,800 to 10,000"
+        },
+        {
+          "id": "c",
+          "text": "Removed the static prefix"
+        },
+        {
+          "id": "d",
+          "text": "Reduced facts_kept to 3/5"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Compaction keeps long-horizon runs bounded even past 5 steps."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Why should tool-output offloading be applied *before* compaction?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Compaction cannot run on strings"
+        },
+        {
+          "id": "b",
+          "text": "Offloading removes ~95% of raw payload bloat cheaply in host code before compaction runs"
+        },
+        {
+          "id": "c",
+          "text": "Compaction increases tool output size"
+        },
+        {
+          "id": "d",
+          "text": "Offloading requires compaction to run first"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Removing noise at the tool boundary avoids wasting compaction effort on raw logs."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Why should you apply the three changes incrementally and measure each one?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Python requires 3 separate runs"
+        },
+        {
+          "id": "b",
+          "text": "To make the script slower"
+        },
+        {
+          "id": "c",
+          "text": "To isolate the exact contribution of each change and catch any unintended interaction"
+        },
+        {
+          "id": "d",
+          "text": "To avoid using dataclasses"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Ablating one change at a time proves what actually moved each metric."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What were the final metrics of Stage 3 in the capstone simulation?",
+      "options": [
+        {
+          "id": "a",
+          "text": "total=34,106, peak=8,192, cached=0, facts=2/5"
+        },
+        {
+          "id": "b",
+          "text": "total=9,075, peak=2,225, cached=4,800, facts=5/5"
+        },
+        {
+          "id": "c",
+          "text": "total=16,000, peak=4,000, cached=1,200, facts=4/5"
+        },
+        {
+          "id": "d",
+          "text": "total=8,245, peak=1,770, cached=4,800, facts=5/5"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Stage 3 achieved 75.8% token reduction, 4,800 cached tokens, and 5/5 fact retention."
+    },
+    {
+      "id": "q9",
+      "type": "truefalse",
+      "text": "True or False: Cutting total_tokens by 75% is considered a success even if facts_kept drops from 5/5 to 1/5.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "false"
+      ],
+      "explanation": "A redesign must improve or preserve quality (facts_kept) alongside cost savings."
+    },
+    {
+      "id": "q10",
+      "type": "truefalse",
+      "text": "True or False: Prefix cache ordering reduces the logical token count of a single prompt.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "false"
+      ],
+      "explanation": "It keeps the same logical tokens but allows prefill KV states of the static prefix to be reused across turns."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "In Stage 3, how is history_tokens computed?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Sum of all raw tool outputs"
+        },
+        {
+          "id": "b",
+          "text": "Pinned facts (~40 tok each) plus the last 2 verbatim turns in window_history"
+        },
+        {
+          "id": "c",
+          "text": "Static prefix times 2"
+        },
+        {
+          "id": "d",
+          "text": "Context limit minus peak prompt"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Structured pinned facts + 2-turn rolling window keeps history compact and lossless for key invariants."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "How many steps in the 5-step trajectory benefited from the 1,200-token prefix cache?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Only Step 1"
+        },
+        {
+          "id": "b",
+          "text": "All 5 steps"
+        },
+        {
+          "id": "c",
+          "text": "4 steps (Steps 2, 3, 4, and 5 = 4,800 cached tokens)"
+        },
+        {
+          "id": "d",
+          "text": "0 steps"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Step 1 populates the cache; Steps 2-5 hit the 1,200-token prefix."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "If the capstone agent continued to 20 steps, which stage would stay most bounded in peak_prompt?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Stage 3 (+Rolling structured compaction)"
+        },
+        {
+          "id": "b",
+          "text": "Stage 0 (Baseline)"
+        },
+        {
+          "id": "c",
+          "text": "Stage 1 (+Prefix cache only)"
+        },
+        {
+          "id": "d",
+          "text": "Stage 2 (+Tool offload without compaction)"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Without compaction, even 95-token previews accumulate linearly forever; Stage 3 caps the window."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What two categories of metrics must every capstone context-redesign report pair together?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Font size and color"
+        },
+        {
+          "id": "b",
+          "text": "Number of classes and lines of code"
+        },
+        {
+          "id": "c",
+          "text": "Model weights and GPU temperature"
+        },
+        {
+          "id": "d",
+          "text": "Quality/retention (facts_kept or pass_rate) and cost/efficiency (total_tokens, peak_prompt, cached_tokens)"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Pairing quality and cost proves the redesign didn't sacrifice correctness for savings."
+    },
+    {
+      "id": "q15",
+      "type": "truefalse",
+      "text": "True or False: Tool-output pointer offloading alone was enough to prevent context overflow in the 5-step run.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "true"
+      ],
+      "explanation": "Peak prompt dropped from 8,192 to 2,225, keeping all 5/5 facts."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What is the overarching lesson of Track 24?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Always buy a larger context window"
+        },
+        {
+          "id": "b",
+          "text": "Treat the context window as a budgeted, ordered, testable systems resource"
+        },
+        {
+          "id": "c",
+          "text": "Avoid using tools or memory in agents"
+        },
+        {
+          "id": "d",
+          "text": "Put dynamic data first in every prompt"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Disciplined ordering, budgeting, selection, compaction, memory, offloading, and testing turn fragile prompts into reliable systems."
+    }
+  ]
+}

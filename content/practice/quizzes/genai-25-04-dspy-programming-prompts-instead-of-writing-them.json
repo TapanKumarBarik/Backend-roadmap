@@ -1,0 +1,211 @@
+{
+  "title": "GenAI 25.04: DSPy: Programming Prompts Instead of Writing Them",
+  "topic": "genai",
+  "difficulty": "intermediate",
+  "module": "genai/25-managed-ai-platforms/04-dspy-programming-prompts-instead-of-writing-them/README.md",
+  "description": "DSPy Signatures and Modules, optimizing prompts and few-shot demonstrations against a metric with BootstrapFewShot and MIPROv2, and when DSPy helps vs. adds unnecessary complexity.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What does a DSPy `Signature` define?",
+      "options": [
+        { "id": "a", "text": "The typed input and output fields (what the step should do) without hardcoding prompt wording" },
+        { "id": "b", "text": "The GPU CUDA kernel grid dimensions" },
+        { "id": "c", "text": "An AWS IAM policy document" },
+        { "id": "d", "text": "A TLS certificate chain" }
+      ],
+      "answer": ["a"],
+      "explanation": "A Signature declares the contract (e.g., `context, question -> answer`) while leaving prompt phrasing and demos to the optimizer."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "How does `dspy.ChainOfThought` differ from `dspy.Predict`?",
+      "options": [
+        { "id": "a", "text": "`ChainOfThought` disables JSON output" },
+        { "id": "b", "text": "`ChainOfThought` automatically adds an intermediate `reasoning` output field before the final answer" },
+        { "id": "c", "text": "`Predict` runs only on local CPUs" },
+        { "id": "d", "text": "`ChainOfThought` cannot be optimized" }
+      ],
+      "answer": ["b"],
+      "explanation": "`ChainOfThought` wraps the Signature to elicit step-by-step reasoning before producing the target output fields."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Which three inputs does a DSPy optimizer require?",
+      "options": [
+        { "id": "a", "text": "A Dockerfile, a Kubernetes manifest, and a VPC ID" },
+        { "id": "b", "text": "A raw model checkpoint, a LoRA rank, and a learning rate" },
+        { "id": "c", "text": "A DSPy program, a labeled training set, and a Python evaluation metric" },
+        { "id": "d", "text": "Three different cloud providers" }
+      ],
+      "answer": ["c"],
+      "explanation": "DSPy optimizers compile a program by running it over `trainset` and scoring candidate traces/instructions with `metric`."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "How does `BootstrapFewShot` improve a DSPy program?",
+      "options": [
+        { "id": "a", "text": "It retrains the base transformer weights with SGD" },
+        { "id": "b", "text": "It deletes all system instructions" },
+        { "id": "c", "text": "It doubles the model's context window" },
+        { "id": "d", "text": "It generates candidate traces on training examples, keeps those passing the metric, and attaches them as few-shot demos" }
+      ],
+      "answer": ["d"],
+      "explanation": "BootstrapFewShot filters self-generated reasoning traces through your metric to select high-quality demonstrations."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What does `MIPROv2` optimize beyond `BootstrapFewShot`?",
+      "options": [
+        { "id": "a", "text": "It jointly optimizes both task instructions and few-shot demonstrations using Bayesian optimization" },
+        { "id": "b", "text": "It compiles Python into Rust binaries" },
+        { "id": "c", "text": "It provisions AWS Bedrock PrivateLink endpoints" },
+        { "id": "d", "text": "It replaces the evaluation metric with random sampling" }
+      ],
+      "answer": ["a"],
+      "explanation": "MIPROv2 proposes data-grounded instruction candidates and searches over instruction + demo combinations."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Why is DSPy particularly valuable when migrating a multi-step pipeline from GPT-4o to Gemini Flash or Llama 3?",
+      "options": [
+        { "id": "a", "text": "It automatically converts Python into SQL" },
+        { "id": "b", "text": "You re-compile the same Signatures and Modules against the new model and metric instead of hand-tuning every prompt" },
+        { "id": "c", "text": "It makes every model produce identical weights" },
+        { "id": "d", "text": "It removes the need for API keys" }
+      ],
+      "answer": ["b"],
+      "explanation": "Re-compilation adapts instructions and few-shot examples to the target model's behavior automatically."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "In the lesson's Python script, why did the 0-shot baseline score 0% while the compiled module scored 100%?",
+      "options": [
+        { "id": "a", "text": "The baseline had `devset` empty" },
+        { "id": "b", "text": "The baseline used a different programming language" },
+        { "id": "c", "text": "Bootstrapping attached 2 validated reasoning demonstrations showing the ms-to-sec division step" },
+        { "id": "d", "text": "The compiled module skipped the devset" }
+      ],
+      "answer": ["c"],
+      "explanation": "Attaching 2 validated demonstrations unlocked the multi-step unit conversion (`total_ms / 1000`)."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "When is DSPy *not* a good fit?",
+      "options": [
+        { "id": "a", "text": "When migrating a 5-stage RAG pipeline to a smaller model" },
+        { "id": "b", "text": "When you have 200 labeled examples and a clear F1 metric" },
+        { "id": "c", "text": "When manual prompt tuning across chained steps keeps regressing" },
+        { "id": "d", "text": "When you have a single simple prompt with no labeled examples and no evaluation metric" }
+      ],
+      "answer": ["d"],
+      "explanation": "Without labeled data and a measurable metric, a DSPy optimizer has nothing to optimize against."
+    },
+    {
+      "id": "q9",
+      "type": "truefalse",
+      "text": "True or False: Evaluating a compiled DSPy program on the exact same `trainset` used to bootstrap demonstrations risks overfitting.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Just like ML training, you should keep separate `trainset`, `devset`, and held-out `testset` splits."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What cost/latency trade-off do bootstrapped few-shot demonstrations introduce?",
+      "options": [
+        { "id": "a", "text": "More input tokens per call, which increases prompt cost and time-to-first-token (TTFT)" },
+        { "id": "b", "text": "Zero input tokens" },
+        { "id": "c", "text": "Smaller context windows" },
+        { "id": "d", "text": "Mandatory self-hosting" }
+      ],
+      "answer": ["a"],
+      "explanation": "Each attached few-shot demo adds tokens to every inference call, so you should cap `max_bootstrapped_demos`."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What happens if your DSPy `metric` only checks whether the output is valid JSON?",
+      "options": [
+        { "id": "a", "text": "The optimizer guarantees semantic accuracy" },
+        { "id": "b", "text": "The optimizer can converge on empty or factually wrong outputs that happen to be valid JSON" },
+        { "id": "c", "text": "DSPy refuses to run" },
+        { "id": "d", "text": "The model stops using JSON" }
+      ],
+      "answer": ["b"],
+      "explanation": "An optimizer maximizes whatever you measure; noisy or incomplete metrics lead to reward hacking."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Which DSPy module interleaves tool calls and reasoning steps for agentic tasks?",
+      "options": [
+        { "id": "a", "text": "`dspy.Predict`" },
+        { "id": "b", "text": "`dspy.Embed`" },
+        { "id": "c", "text": "`dspy.ReAct`" },
+        { "id": "d", "text": "`dspy.Assert`" }
+      ],
+      "answer": ["c"],
+      "explanation": "`dspy.ReAct` implements a tool-using Thought/Action/Observation loop as a compilable DSPy module."
+    },
+    {
+      "id": "q13",
+      "type": "truefalse",
+      "text": "True or False: DSPy separates program control flow (Signatures and Modules) from prompt weights (instructions and demonstrations).",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "That separation is DSPy's core PyTorch-inspired design principle."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "How does DSPy compare to Jinja2 or static prompt templates?",
+      "options": [
+        { "id": "a", "text": "Jinja2 automatically tunes prompts against an F1 score" },
+        { "id": "b", "text": "Templates hardcode prompt wording, whereas DSPy compiles instructions and demos automatically against a metric" },
+        { "id": "c", "text": "DSPy cannot be used with Python" },
+        { "id": "d", "text": "Templates require labeled training sets" }
+      ],
+      "answer": ["b"],
+      "explanation": "Static templates freeze the prompt text; DSPy treats prompt text and demos as optimizable parameters."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What is the role of `evaluate(module, devset)` in a DSPy workflow?",
+      "options": [
+        { "id": "a", "text": "To measure how well the baseline and compiled programs generalize on unseen validation examples" },
+        { "id": "b", "text": "To deploy the model to Kubernetes" },
+        { "id": "c", "text": "To delete failing training examples" },
+        { "id": "d", "text": "To bypass rate limits" }
+      ],
+      "answer": ["a"],
+      "explanation": "Evaluating on a separate `devset` verifies that compilation actually improved generalization."
+    },
+    {
+      "id": "q16",
+      "type": "truefalse",
+      "text": "True or False: DSPy modifies the neural network's floating-point weights during `BootstrapFewShot`.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "`BootstrapFewShot` optimizes prompt-level demonstrations and instructions, not model weights (though DSPy also has separate weight-finetuning optimizers like `BootstrapFinetune`)."
+    }
+  ]
+}

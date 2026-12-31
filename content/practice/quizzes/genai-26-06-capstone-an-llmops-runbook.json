@@ -1,0 +1,409 @@
+{
+  "title": "LLMOps 06: Capstone: An LLMOps Runbook",
+  "topic": "genai",
+  "difficulty": "advanced",
+  "module": "genai/26-llmops-in-production/06-capstone-an-llmops-runbook/README.md",
+  "description": "End-to-end LLMOps runbook integrating versioning, CI gates, canary rollbacks, cost budgets, slice alerts, and mock incident drills.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What makes an LLMOps runbook operational rather than just a static wiki page?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Every alert and release stage maps to a concrete owner, threshold, and executable action"
+        },
+        {
+          "id": "b",
+          "text": "It is written in PDF format"
+        },
+        {
+          "id": "c",
+          "text": "It avoids mentioning specific thresholds"
+        },
+        {
+          "id": "d",
+          "text": "It is only read after an outage"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Actionable thresholds, owners, and tested flags turn a document into an operational contract."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "In the capstone release process, what are the three sequential stages before 100% traffic?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Direct deploy -> pray -> manual check"
+        },
+        {
+          "id": "b",
+          "text": "Immutable bundle -> Tier 1/2 offline gate -> sticky canary ramp (1% -> 5% -> 25% -> 100%)"
+        },
+        {
+          "id": "c",
+          "text": "Canary -> offline gate -> versioning"
+        },
+        {
+          "id": "d",
+          "text": "Postmortem -> budget cap -> deploy"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Versioning, offline gating, and progressive canarying form the core release pipeline."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "In the capstone mock incident drill, v2.1.0 passed offline gates (+1.4%) yet still rolled back at 5% canary. Why?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Offline gates were turned off"
+        },
+        {
+          "id": "b",
+          "text": "The model fingerprint changed in RAM"
+        },
+        {
+          "id": "c",
+          "text": "Live traffic hit a 3.2% error rate (> 2.0% limit), demonstrating defense in depth"
+        },
+        {
+          "id": "d",
+          "text": "Cost was $0.00"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Canaries catch live-only failures (like real tool timeouts) that offline evals cannot simulate."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "In the capstone monitoring plan, what action triggers when daily cost reaches 90% of budget?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Delete all user accounts"
+        },
+        {
+          "id": "b",
+          "text": "Page SEV-1 immediately"
+        },
+        {
+          "id": "c",
+          "text": "Disable all caching"
+        },
+        {
+          "id": "d",
+          "text": "Throttle eligible complex routes to the smaller model (THROTTLE_TO_SMALL)"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Soft throttling at 90% preserves availability while preventing budget overruns."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Why should teams run periodic mock incident drills (game days)?",
+      "options": [
+        {
+          "id": "a",
+          "text": "To verify that rollback flags, fallback credentials, circuit breakers, and alerts actually work under pressure"
+        },
+        {
+          "id": "b",
+          "text": "To increase monthly token spend"
+        },
+        {
+          "id": "c",
+          "text": "To bypass CI gates"
+        },
+        {
+          "id": "d",
+          "text": "To delete old eval datasets"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Untested rollback mechanisms frequently fail when needed most during a real outage."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What severity and immediate action correspond to a 1h SLO burn rate >= 14.4x?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Info — log to disk only"
+        },
+        {
+          "id": "b",
+          "text": "SEV-1 — roll back active canary and open circuit breaker to fallback model"
+        },
+        {
+          "id": "c",
+          "text": "SEV-3 — review next quarter"
+        },
+        {
+          "id": "d",
+          "text": "No action required"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "14.4x burn rate rapidly consumes monthly error budget and requires immediate mitigation."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "How does the LLMOps loop close after a mock or real incident?",
+      "options": [
+        {
+          "id": "a",
+          "text": "By deleting the trace logs"
+        },
+        {
+          "id": "b",
+          "text": "By disabling slice alerts"
+        },
+        {
+          "id": "c",
+          "text": "By promoting the sanitized failing trace into the CI regression set and adding a gate/assertion"
+        },
+        {
+          "id": "d",
+          "text": "By switching to floating model aliases"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Closing the loop ensures the exact failure mode is caught offline before future deploys."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "In the capstone alert table, why does the 'Slice Negative Feedback > 10%' alert include 'min N=50'?",
+      "options": [
+        {
+          "id": "a",
+          "text": "To ignore all feedback"
+        },
+        {
+          "id": "b",
+          "text": "To delay alerts by 30 days"
+        },
+        {
+          "id": "c",
+          "text": "To double the cost of evaluation"
+        },
+        {
+          "id": "d",
+          "text": "To prevent noisy alerts on tiny sample sizes"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Minimum sample guards prevent alert fatigue from statistically insignificant spikes."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Which Track 26 component lets you immediately trace a 5% canary failure back to the exact prompt and index?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The immutable release bundle fingerprint logged on every trace"
+        },
+        {
+          "id": "b",
+          "text": "The CSS stylesheet"
+        },
+        {
+          "id": "c",
+          "text": "The user's browser version"
+        },
+        {
+          "id": "d",
+          "text": "The server's MAC address"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The bundle fingerprint binds every trace to its exact prompt, model, params, and index."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What happens in the capstone drill when schema failure rate exceeds 2.0% over a 5-minute window?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Wait 24 hours"
+        },
+        {
+          "id": "b",
+          "text": "SEV-1: roll back manifest via gateway flag and inspect malformed output sample"
+        },
+        {
+          "id": "c",
+          "text": "Increase temperature to 1.0"
+        },
+        {
+          "id": "d",
+          "text": "Disable JSON validation"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Schema breaks cause downstream parser failures and require immediate rollback."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Why are cache hit rates and model routing part of an LLMOps runbook?",
+      "options": [
+        {
+          "id": "a",
+          "text": "They replace the need for monitoring"
+        },
+        {
+          "id": "b",
+          "text": "They eliminate the need for offline evals"
+        },
+        {
+          "id": "c",
+          "text": "Unit economics and budget throttles protect service sustainability and absorb traffic bursts"
+        },
+        {
+          "id": "d",
+          "text": "They only apply to training"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Cost controls are operational reliability controls—preventing surprise throttling or shutdowns."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Which combination represents defense in depth across the LLMOps lifecycle?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Floating aliases + 100% deploy + no alerts"
+        },
+        {
+          "id": "b",
+          "text": "Manual edits + monthly billing email"
+        },
+        {
+          "id": "c",
+          "text": "Single global average + blind retries"
+        },
+        {
+          "id": "d",
+          "text": "Versioned bundles + slice-aware CI gates + sticky canaries + budget caps + burn-rate alerts"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Layering independent controls ensures no single failure mode causes an uncontained outage."
+    },
+    {
+      "id": "q13",
+      "type": "truefalse",
+      "text": "If offline CI gates pass, a team can safely skip canary rollouts and monitoring.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "false"
+      ],
+      "explanation": "Offline gates cannot predict all live-traffic failures; defense in depth requires both."
+    },
+    {
+      "id": "q14",
+      "type": "truefalse",
+      "text": "A runbook should specify both the alert threshold and the exact immediate mitigation action.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "true"
+      ],
+      "explanation": "Clear action mappings eliminate guesswork during high-stress incidents."
+    },
+    {
+      "id": "q15",
+      "type": "truefalse",
+      "text": "Quarterly game-day drills help uncover stale fallback API keys and broken rollback flags before real outages.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "true"
+      ],
+      "explanation": "Practicing drills validates that operational controls work end to end."
+    },
+    {
+      "id": "q16",
+      "type": "truefalse",
+      "text": "In the capstone drill, budget throttling at 93% spend ($46.50/$50.00) switched eligible requests to THROTTLE_TO_SMALL.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "true"
+      ],
+      "explanation": "93% exceeded the 90% soft threshold, triggering graceful model downgrade."
+    }
+  ]
+}

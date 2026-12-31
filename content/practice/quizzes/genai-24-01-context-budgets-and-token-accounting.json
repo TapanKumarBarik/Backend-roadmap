@@ -1,0 +1,417 @@
+{
+  "title": "GenAI Context Engineering 01: Context Budgets & Token Accounting",
+  "topic": "genai",
+  "difficulty": "intermediate",
+  "module": "genai/24-context-engineering/01-context-budgets-and-token-accounting/README.md",
+  "description": "Computing input_budget from context_limit, output_reserve, and safety_margin, accounting for all prompt parts, and priority-based eviction.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What is the correct formula for available input_budget?",
+      "options": [
+        {
+          "id": "a",
+          "text": "context_limit - output_reserve - safety_margin"
+        },
+        {
+          "id": "b",
+          "text": "context_limit + output_reserve"
+        },
+        {
+          "id": "c",
+          "text": "context_limit / 2"
+        },
+        {
+          "id": "d",
+          "text": "context_limit - system_prompt"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "You must subtract both the reserved output tokens and a safety margin from the model's context limit."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "If context_limit is 8192, output_reserve is 1024, and safety_margin is 256, what is input_budget?",
+      "options": [
+        {
+          "id": "a",
+          "text": "7168"
+        },
+        {
+          "id": "b",
+          "text": "6912"
+        },
+        {
+          "id": "c",
+          "text": "8192"
+        },
+        {
+          "id": "d",
+          "text": "5888"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "8192 - 1024 - 256 = 6912 tokens."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What happens if you fill 99% of context_limit with input tokens?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The model compresses the input automatically"
+        },
+        {
+          "id": "b",
+          "text": "The provider doubles context_limit"
+        },
+        {
+          "id": "c",
+          "text": "The model has almost no tokens left for output and truncates mid-response"
+        },
+        {
+          "id": "d",
+          "text": "KV-caching becomes 100% free"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Input and output share the same context_limit; starving output_reserve cuts off generation."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What should happen if Priority 0 (pinned) items alone exceed input_budget?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Silently slice the system prompt in half"
+        },
+        {
+          "id": "b",
+          "text": "Drop the current user query"
+        },
+        {
+          "id": "c",
+          "text": "Ignore output_reserve"
+        },
+        {
+          "id": "d",
+          "text": "Fail fast with an explicit budget error"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Pinned invariants overflow indicates a configuration bug that must fail loudly rather than silently corrupting prompts."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "In priority-based eviction, which items are dropped first when over budget?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Priority 3 items such as old unpinned turns and tail retrieval chunks"
+        },
+        {
+          "id": "b",
+          "text": "System instructions"
+        },
+        {
+          "id": "c",
+          "text": "Tool schemas"
+        },
+        {
+          "id": "d",
+          "text": "The current user query"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Eviction drops lowest-priority (highest priority number) items first while protecting Priority 0."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Why does a 4 chars/token heuristic often underestimate tokens on JSON or code?",
+      "options": [
+        {
+          "id": "a",
+          "text": "JSON has fewer characters"
+        },
+        {
+          "id": "b",
+          "text": "Punctuation, brackets, quotes, and UUIDs tokenize into more tokens per character"
+        },
+        {
+          "id": "c",
+          "text": "Code is compressed by the API"
+        },
+        {
+          "id": "d",
+          "text": "Tokenizers ignore whitespace in JSON"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Dense syntax and identifiers typically average 2.5 to 3.2 characters per token."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What is the role of safety_margin in BudgetConfig?",
+      "options": [
+        {
+          "id": "a",
+          "text": "To pay for extra API retries"
+        },
+        {
+          "id": "b",
+          "text": "To store long-term memory"
+        },
+        {
+          "id": "c",
+          "text": "To absorb message-framing tokens and estimator drift"
+        },
+        {
+          "id": "d",
+          "text": "To increase model temperature"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Chat templates add per-message framing tokens and local heuristics can drift from exact BPE counts."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "In Lesson 01's worked example (9,530 requested vs 6,912 budget), how many tokens of headroom remained after eviction?",
+      "options": [
+        {
+          "id": "a",
+          "text": "0 tokens"
+        },
+        {
+          "id": "b",
+          "text": "2,618 tokens"
+        },
+        {
+          "id": "c",
+          "text": "1,024 tokens"
+        },
+        {
+          "id": "d",
+          "text": "372 tokens"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Kept items totaled 6,540 tokens, leaving 6912 - 6540 = 372 tokens of headroom."
+    },
+    {
+      "id": "q9",
+      "type": "truefalse",
+      "text": "True or False: Tool schemas passed in the API's tools parameter do not count toward context_limit.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "false"
+      ],
+      "explanation": "Providers serialize tool schemas into prompt tokens, consuming part of the context window."
+    },
+    {
+      "id": "q10",
+      "type": "truefalse",
+      "text": "True or False: Naive FIFO truncation of a message list can accidentally drop early system instructions or pinned constraints.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "true"
+      ],
+      "explanation": "Blindly slicing from the front risks removing foundational instructions unless Priority 0 items are protected."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Which items are typically marked Priority 0 (pinned)?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Old conversation turns from 10 steps ago"
+        },
+        {
+          "id": "b",
+          "text": "Core system prompt, active tool schemas, and current user query"
+        },
+        {
+          "id": "c",
+          "text": "Low-scoring RAG chunks"
+        },
+        {
+          "id": "d",
+          "text": "Debug stack traces"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The model needs its instructions, tools, and current question on every turn."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "When packing items of the same priority tier in allocate_with_eviction, why sort by smaller tokens first?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Smaller items are always more accurate"
+        },
+        {
+          "id": "b",
+          "text": "To randomize the prompt"
+        },
+        {
+          "id": "c",
+          "text": "To pack more items tightly within the remaining budget"
+        },
+        {
+          "id": "d",
+          "text": "To invalidate the cache"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Sorting by (priority, tokens) packs smaller items when headroom is tight rather than failing on one oversized block."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What is a common symptom of omitting per-message framing overhead in token accounting?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Off-by-a-few-tokens context_length_exceeded errors near the limit"
+        },
+        {
+          "id": "b",
+          "text": "Higher KV-cache hit rates"
+        },
+        {
+          "id": "c",
+          "text": "Faster prefill latency"
+        },
+        {
+          "id": "d",
+          "text": "Automatic summarization"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Each chat turn adds ~4-10 role/delimiter tokens that cause borderline requests to fail."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Which metric tells you how much room is left for unexpected expansion before hitting input_budget?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Total requested tokens"
+        },
+        {
+          "id": "b",
+          "text": "Context limit"
+        },
+        {
+          "id": "c",
+          "text": "Output reserve"
+        },
+        {
+          "id": "d",
+          "text": "Headroom (input_budget - used)"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Headroom measures remaining unused input capacity."
+    },
+    {
+      "id": "q15",
+      "type": "truefalse",
+      "text": "True or False: Using an exact model tokenizer (like tiktoken) removes the need for output_reserve.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "false"
+      ],
+      "explanation": "Exact counting removes estimator drift, but you still must reserve tokens for the model's generated reply."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What is the main advantage of deterministic eviction over letting the API truncate?",
+      "options": [
+        {
+          "id": "a",
+          "text": "API truncation is slower"
+        },
+        {
+          "id": "b",
+          "text": "You control exactly which low-value blocks are dropped instead of losing the end of the prompt"
+        },
+        {
+          "id": "c",
+          "text": "API truncation costs twice as much"
+        },
+        {
+          "id": "d",
+          "text": "Deterministic eviction increases context_limit"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Host-side eviction protects critical invariants and drops only low-priority items."
+    }
+  ]
+}

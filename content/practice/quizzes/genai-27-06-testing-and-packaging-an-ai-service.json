@@ -1,0 +1,425 @@
+{
+  "title": "GenAI Track 27-06: Testing and Packaging an AI Service",
+  "topic": "genai",
+  "difficulty": "intermediate",
+  "module": "genai/27-ai-assisted-development-and-python-for-ai/06-testing-and-packaging-an-ai-service/README.md",
+  "description": "Deterministic testing with FakeModelClient and dependency_overrides, prompt/output contract tests, and non-root Dockerfiles.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Why should unit and contract tests use a `FakeModelClient` instead of calling a live LLM API?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Live LLM calls are slow, non-deterministic, and cost money on every test run"
+        },
+        {
+          "id": "b",
+          "text": "`pytest` blocks all network imports"
+        },
+        {
+          "id": "c",
+          "text": "FastAPI cannot run async tests against real APIs"
+        },
+        {
+          "id": "d",
+          "text": "`FakeModelClient` automatically trains the model"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Deterministic fakes make CI fast, free, and able to test rare failure modes reliably."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "How do you swap `get_model_client` for `FakeModelClient` in a FastAPI test?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Edit the production `main.py` before running `pytest`"
+        },
+        {
+          "id": "b",
+          "text": "Set `app.dependency_overrides[get_model_client] = lambda: fake_client`"
+        },
+        {
+          "id": "c",
+          "text": "Use `time.sleep` in the route"
+        },
+        {
+          "id": "d",
+          "text": "Pass the fake client as an HTTP query parameter"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "FastAPI's `dependency_overrides` replaces dependencies cleanly without altering production code."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What must you always do in test teardown after using `app.dependency_overrides`?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Delete the `FastAPI()` instance"
+        },
+        {
+          "id": "b",
+          "text": "Restart the Docker daemon"
+        },
+        {
+          "id": "c",
+          "text": "Call `app.dependency_overrides.clear()` so overrides do not leak between tests"
+        },
+        {
+          "id": "d",
+          "text": "Commit the test output to git"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Clearing `dependency_overrides` in a fixture `yield` teardown prevents cross-test contamination."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "In `demo_06.py`, why does `FakeModelClient` append each prompt to `self.seen_prompts`?",
+      "options": [
+        {
+          "id": "a",
+          "text": "To leak user data into logs"
+        },
+        {
+          "id": "b",
+          "text": "To slow down `asyncio`"
+        },
+        {
+          "id": "c",
+          "text": "To bypass Pydantic validation"
+        },
+        {
+          "id": "d",
+          "text": "So contract tests can assert the exact prompt formatted and sent by the route"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Verifying `seen_prompts` catches accidental regressions in prompt templates."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "In `demo_06.py`, what HTTP status and detail does `/v1/analyze` return when the model returns `'not json'`?",
+      "options": [
+        {
+          "id": "a",
+          "text": "`502` with `'Invalid model JSON'`"
+        },
+        {
+          "id": "b",
+          "text": "`200` with `{'sentiment': 'not json'}`"
+        },
+        {
+          "id": "c",
+          "text": "`500` unhandled traceback"
+        },
+        {
+          "id": "d",
+          "text": "`422` validation error"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Catching `ValueError` from `model_validate_json` maps malformed upstream output to `502 Bad Gateway`."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What did Contract Test 3 in `demo_06.py` verify when `FakeModelClient(fail=True)` raised `UpstreamError`?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The route returned `200 OK`"
+        },
+        {
+          "id": "b",
+          "text": "The route mapped `UpstreamError` to `502` with `'Model backend unavailable'`"
+        },
+        {
+          "id": "c",
+          "text": "The route retried infinitely"
+        },
+        {
+          "id": "d",
+          "text": "The route crashed with `RuntimeError`"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Contract tests verify both happy paths and upstream failure mapping."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Why is `.dockerignore` essential when a `Dockerfile` contains `COPY . .`?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It speeds up `uvicorn --reload`"
+        },
+        {
+          "id": "b",
+          "text": "It installs Python packages automatically"
+        },
+        {
+          "id": "c",
+          "text": "It prevents `.env` secrets, `.venv/`, and caches from being copied into image layers"
+        },
+        {
+          "id": "d",
+          "text": "It converts Dockerfiles to `pytest` fixtures"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Without `.dockerignore`, local `.env` files can be permanently baked into Docker image layers."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Why does the example `Dockerfile` run `pip install --no-cache-dir -r requirements.txt` before `COPY app/ ./app/`?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Docker requires `requirements.txt` to be root-owned"
+        },
+        {
+          "id": "b",
+          "text": "FastAPI cannot import `app` otherwise"
+        },
+        {
+          "id": "c",
+          "text": "It disables Python type hints"
+        },
+        {
+          "id": "d",
+          "text": "To keep the image small and reuse the cached dependency layer when only `app/` code changes"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Ordering `COPY requirements.txt` + `pip install` before `COPY app/` maximizes Docker build layer caching."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What security practice does `RUN useradd --create-home appuser` followed by `USER appuser` enforce?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Least-privilege execution as a non-root user inside the container"
+        },
+        {
+          "id": "b",
+          "text": "Automatic TLS certificate rotation"
+        },
+        {
+          "id": "c",
+          "text": "Running `pytest` on container startup"
+        },
+        {
+          "id": "d",
+          "text": "Disabling HTTP port 8000"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Running as a non-root user limits damage if an application vulnerability is exploited."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Why does `get_model_client()` in `demo_06.py` raise `RuntimeError('Production client not configured in unit tests')`?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Because FastAPI cannot run `Depends` functions"
+        },
+        {
+          "id": "b",
+          "text": "To fail loudly if a test forgets to override the dependency instead of making an accidental live call"
+        },
+        {
+          "id": "c",
+          "text": "To return `200 OK` by default"
+        },
+        {
+          "id": "d",
+          "text": "To trigger Docker `HEALTHCHECK`"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Failing loudly guarantees no unit test accidentally hits a real external endpoint."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What does a contract test for an AI endpoint verify?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Only that `uvicorn` starts"
+        },
+        {
+          "id": "b",
+          "text": "Only that the LLM is creative"
+        },
+        {
+          "id": "c",
+          "text": "Prompt formatting, response schema validation, and HTTP error mapping"
+        },
+        {
+          "id": "d",
+          "text": "Docker Hub login credentials"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Contract tests lock down the boundary between your service, the model, and the HTTP caller."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Which base image is recommended in the lesson for a small, reproducible Python AI service container?",
+      "options": [
+        {
+          "id": "a",
+          "text": "`ubuntu:latest` with manual Python compilation"
+        },
+        {
+          "id": "b",
+          "text": "`node:22-alpine`"
+        },
+        {
+          "id": "c",
+          "text": "`scratch` without Python"
+        },
+        {
+          "id": "d",
+          "text": "`python:3.12-slim`"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "`python:3.12-slim` provides a small footprint while avoiding musl wheel-compatibility issues."
+    },
+    {
+      "id": "q13",
+      "type": "truefalse",
+      "text": "True or False: Running a FastAPI container as `root` is recommended for production deployments.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "false"
+      ],
+      "explanation": "Production containers should run as a dedicated non-root user."
+    },
+    {
+      "id": "q14",
+      "type": "truefalse",
+      "text": "True or False: `Protocol` lets `FakeModelClient` satisfy `ModelClient` without inheriting from it.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "true"
+      ],
+      "explanation": "`FakeModelClient` implements `async def complete(self, prompt: str) -> str`, matching `ModelClient` structurally."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What happens if an AI service does not catch `ValidationError` when parsing an LLM's JSON reply?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The service crashes the request with an unhandled `500 Internal Server Error`"
+        },
+        {
+          "id": "b",
+          "text": "FastAPI automatically retries the LLM"
+        },
+        {
+          "id": "c",
+          "text": "Pydantic returns `200 OK` with `None`"
+        },
+        {
+          "id": "d",
+          "text": "Docker restarts the container"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Uncaught `ValidationError` inside a route handler turns into an opaque `500` instead of a clean `502` or retry."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Why should you pin package versions in `requirements.txt` or a lockfile before containerising?",
+      "options": [
+        {
+          "id": "a",
+          "text": "To make `pip install` slower"
+        },
+        {
+          "id": "b",
+          "text": "To ensure builds are reproducible across local dev, CI, and production"
+        },
+        {
+          "id": "c",
+          "text": "To disable `dependency_overrides`"
+        },
+        {
+          "id": "d",
+          "text": "To allow `.env` files in git"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Pinned dependencies prevent surprise breaking changes when rebuilding container images."
+    }
+  ]
+}

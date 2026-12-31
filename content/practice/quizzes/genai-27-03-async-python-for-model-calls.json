@@ -1,0 +1,425 @@
+{
+  "title": "GenAI Track 27-03: Async Python for Model Calls",
+  "topic": "genai",
+  "difficulty": "intermediate",
+  "module": "genai/27-ai-assisted-development-and-python-for-ai/03-async-python-for-model-calls/README.md",
+  "description": "Concurrency with asyncio, bounding in-flight requests with Semaphore, per-call wait_for timeouts, and exponential backoff with jitter.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Why are remote LLM API calls a strong fit for `asyncio`?",
+      "options": [
+        {
+          "id": "a",
+          "text": "They are I/O-bound, spending most wall-clock time waiting on network responses"
+        },
+        {
+          "id": "b",
+          "text": "They bypass the network stack completely"
+        },
+        {
+          "id": "c",
+          "text": "`asyncio` runs Python bytecode on multiple GPUs automatically"
+        },
+        {
+          "id": "d",
+          "text": "Synchronous code cannot make HTTP POST requests"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "An event loop overlaps waiting on many network sockets without dedicating an OS thread per request."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What goes wrong if you run `asyncio.gather` over 500 model calls without an `asyncio.Semaphore`?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Python runs them sequentially one by one"
+        },
+        {
+          "id": "b",
+          "text": "You trigger `429` rate limits, socket exhaustion, and memory spikes"
+        },
+        {
+          "id": "c",
+          "text": "`asyncio.gather` refuses more than 10 coroutines"
+        },
+        {
+          "id": "d",
+          "text": "The responses are returned in reverse order"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Unbounded concurrency creates a thundering herd against upstream rate limits and local file descriptors."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Where should `await asyncio.sleep(backoff)` be placed relative to `async with sem:`?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Inside `async with sem:` so the slot stays reserved"
+        },
+        {
+          "id": "b",
+          "text": "Before the `for attempt` loop"
+        },
+        {
+          "id": "c",
+          "text": "Outside `async with sem:` so other ready tasks can use the semaphore slot while waiting"
+        },
+        {
+          "id": "d",
+          "text": "Replace `asyncio.sleep` with `time.sleep`"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Holding a semaphore slot while sleeping starves other tasks of concurrency capacity."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "In `demo_03.py`, what happens to `prompt_id == 4` (which sleeps `0.5s` inside `fake_model_call` while `timeout_s=0.2`)?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It succeeds on attempt 1"
+        },
+        {
+          "id": "b",
+          "text": "It hangs the entire program forever"
+        },
+        {
+          "id": "c",
+          "text": "It blocks prompts 1, 2, 3, and 5 from finishing"
+        },
+        {
+          "id": "d",
+          "text": "It times out via `asyncio.wait_for`, retries up to `max_attempts`, and returns `failed:4:TimeoutError`"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "`asyncio.wait_for` cancels the slow call after `0.2s` and allows bounded retries before returning a named failure."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Why do we add random jitter to exponential backoff?",
+      "options": [
+        {
+          "id": "a",
+          "text": "To desynchronize retry timestamps so failed clients do not hit the API in lockstep"
+        },
+        {
+          "id": "b",
+          "text": "To make `asyncio.sleep` deterministic"
+        },
+        {
+          "id": "c",
+          "text": "To bypass authentication checks"
+        },
+        {
+          "id": "d",
+          "text": "To double the payload size"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Without jitter, bursts of failed calls retry at the exact same instant and cause another `429` wave."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Which HTTP errors should you generally NOT retry?",
+      "options": [
+        {
+          "id": "a",
+          "text": "`429 Too Many Requests`"
+        },
+        {
+          "id": "b",
+          "text": "`400 Bad Request` and `401 Unauthorized`"
+        },
+        {
+          "id": "c",
+          "text": "`503 Service Unavailable`"
+        },
+        {
+          "id": "d",
+          "text": "`asyncio.TimeoutError`"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Permanent client/auth errors (`400`, `401`, `422`) will fail identically on retry and should fail fast."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What happens if you call `time.sleep(2)` inside a FastAPI `async def` route?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Only that single request pauses"
+        },
+        {
+          "id": "b",
+          "text": "Python automatically converts it to `asyncio.sleep(2)`"
+        },
+        {
+          "id": "c",
+          "text": "It blocks the entire event loop thread, stalling all concurrent coroutines"
+        },
+        {
+          "id": "d",
+          "text": "It triggers a `429` from the client"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "`time.sleep` is synchronous and blocks the OS thread running the event loop."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "In `demo_03.py`, what did `prompt_id == 2` output after failing attempt 1 with `TransientModelError`?",
+      "options": [
+        {
+          "id": "a",
+          "text": "`failed:2:TransientModelError`"
+        },
+        {
+          "id": "b",
+          "text": "`ok:2:attempt=1`"
+        },
+        {
+          "id": "c",
+          "text": "`failed:2:TimeoutError`"
+        },
+        {
+          "id": "d",
+          "text": "`ok:2:attempt=2`"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Prompt 2 failed on attempt 1, backed off, and succeeded on attempt 2."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What does `asyncio.Semaphore(2)` guarantee in `demo_03.py`?",
+      "options": [
+        {
+          "id": "a",
+          "text": "At most 2 `fake_model_call` coroutines execute concurrently at any instant"
+        },
+        {
+          "id": "b",
+          "text": "Only 2 prompts total can be processed"
+        },
+        {
+          "id": "c",
+          "text": "Each prompt retries at most 2 times"
+        },
+        {
+          "id": "d",
+          "text": "The timeout is 2 seconds"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "`Semaphore(2)` bounds concurrent in-flight calls to 2 while allowing all 5 prompts to complete."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Which library should you use for async HTTP requests inside `async def` instead of `requests`?",
+      "options": [
+        {
+          "id": "a",
+          "text": "`urllib.request`"
+        },
+        {
+          "id": "b",
+          "text": "`httpx.AsyncClient` (or `aiohttp`)"
+        },
+        {
+          "id": "c",
+          "text": "`subprocess.run(['curl'])`"
+        },
+        {
+          "id": "d",
+          "text": "`requests.Session`"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "`httpx.AsyncClient` performs non-blocking async I/O compatible with `asyncio`."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Why does `call_with_retry` wrap `fake_model_call` with `asyncio.wait_for(..., timeout=timeout_s)`?",
+      "options": [
+        {
+          "id": "a",
+          "text": "To make the function synchronous"
+        },
+        {
+          "id": "b",
+          "text": "To disable retries"
+        },
+        {
+          "id": "c",
+          "text": "To ensure a hung upstream call is cancelled after `timeout_s` seconds"
+        },
+        {
+          "id": "d",
+          "text": "To increase concurrency above the semaphore limit"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Timeouts prevent stalled network connections from tying up workers and semaphores indefinitely."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "In exponential backoff `0.02 * (2 ** (attempt - 1))`, what is the base delay before attempt 3 (i.e. after attempt 2 fails)?",
+      "options": [
+        {
+          "id": "a",
+          "text": "`0.01s`"
+        },
+        {
+          "id": "b",
+          "text": "`0.02s`"
+        },
+        {
+          "id": "c",
+          "text": "`0.08s`"
+        },
+        {
+          "id": "d",
+          "text": "`0.04s`"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "For `attempt = 2`, `0.02 * (2 ** (2 - 1)) = 0.02 * 2 = 0.04` seconds (plus jitter)."
+    },
+    {
+      "id": "q13",
+      "type": "truefalse",
+      "text": "True or False: `asyncio.gather` preserves the order of results matching the order of input awaitables.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "true"
+      ],
+      "explanation": "`asyncio.gather` returns results in the exact order the coroutines were passed, regardless of completion order."
+    },
+    {
+      "id": "q14",
+      "type": "truefalse",
+      "text": "True or False: Calling `requests.post()` inside `async def` is safe as long as you put `await` in front of it.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "false"
+      ],
+      "explanation": "`requests.post()` is not awaitable and performs blocking synchronous I/O."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What happens if `attempt == max_attempts` in `call_with_retry` and `TimeoutError` occurs?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It returns `failed:{prompt_id}:TimeoutError` instead of sleeping again"
+        },
+        {
+          "id": "b",
+          "text": "It resets `attempt` to `1`"
+        },
+        {
+          "id": "c",
+          "text": "It sleeps forever"
+        },
+        {
+          "id": "d",
+          "text": "It ignores the timeout and waits for `fake_model_call`"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Checking `if attempt == max_attempts:` before sleeping avoids a pointless final backoff delay."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Which three guardrails should wrap every production async model call?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Global mutable lists, bare `except:`, and `time.sleep`"
+        },
+        {
+          "id": "b",
+          "text": "A `Semaphore` concurrency cap, a per-call timeout, and bounded exponential backoff with jitter"
+        },
+        {
+          "id": "c",
+          "text": "Unlimited `gather`, infinite retries, and no timeouts"
+        },
+        {
+          "id": "d",
+          "text": "Synchronous loops and `--reload`"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Concurrency caps, timeouts, and bounded jittered retries keep async AI services stable under load."
+    }
+  ]
+}

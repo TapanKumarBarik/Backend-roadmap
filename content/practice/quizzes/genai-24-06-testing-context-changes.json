@@ -1,0 +1,417 @@
+{
+  "title": "GenAI Context Engineering 06: Testing Context Changes",
+  "topic": "genai",
+  "difficulty": "intermediate",
+  "module": "genai/24-context-engineering/06-testing-context-changes/README.md",
+  "description": "Building golden evaluation sets for context changes, measuring pass_rate against avg_tokens and cache_hit_rate, and enforcing regression gates.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Why shouldn't context-engineering changes be shipped based on a single manual test?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Tweaks to thresholds, ordering, or compaction can silently regress edge cases or break prefix caching"
+        },
+        {
+          "id": "b",
+          "text": "Manual tests are illegal in production"
+        },
+        {
+          "id": "c",
+          "text": "Python cannot run manual tests"
+        },
+        {
+          "id": "d",
+          "text": "Token counts never change"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "A change that looks fine on one short prompt can drop critical facts or blow budgets on longer cases."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What two assertions did each EvalCase check in Lesson 06's run_eval?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Temperature and model name"
+        },
+        {
+          "id": "b",
+          "text": "All required_facts are present AND tokens <= max_tokens"
+        },
+        {
+          "id": "c",
+          "text": "Exact string match with GPT-4"
+        },
+        {
+          "id": "d",
+          "text": "Number of lines in the Python file"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Both fact retention and budget compliance must pass."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Why should cache_hit_rate be measured alongside pass_rate and avg_tokens?",
+      "options": [
+        {
+          "id": "a",
+          "text": "To measure disk space"
+        },
+        {
+          "id": "b",
+          "text": "To count Python imports"
+        },
+        {
+          "id": "c",
+          "text": "To catch regressions that accidentally break the static KV-cache prefix"
+        },
+        {
+          "id": "d",
+          "text": "To increase latency"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "A change that inserts volatile text early will tank cache_hit_rate even if pass_rate stays 100%."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "In Lesson 06's output, why did baseline_builder score 0% pass_rate?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It returned empty strings"
+        },
+        {
+          "id": "b",
+          "text": "It crashed with SyntaxError"
+        },
+        {
+          "id": "c",
+          "text": "It had 100% cache hit"
+        },
+        {
+          "id": "d",
+          "text": "All 4 cases exceeded max_tokens (2500), and c3 also dropped limit_512mb"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Baseline failed budget on all cases and fact retention on c3."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "How can you test context assembly quickly in CI without calling a live LLM API on every commit?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Run deterministic unit tests checking required_facts, token counts, and prefix cache hits on assembled prompts"
+        },
+        {
+          "id": "b",
+          "text": "Skip testing altogether"
+        },
+        {
+          "id": "c",
+          "text": "Only test in production"
+        },
+        {
+          "id": "d",
+          "text": "Hardcode pass_rate = 1.0"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Context assembly is deterministic host code and can be tested in milliseconds."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What is a regression gate in context engineering?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A firewall rule"
+        },
+        {
+          "id": "b",
+          "text": "An automated check blocking deployment if pass_rate drops or avg_tokens exceeds target"
+        },
+        {
+          "id": "c",
+          "text": "A type of vector index"
+        },
+        {
+          "id": "d",
+          "text": "A token heuristic"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Gates prevent quality regressions and cost spikes from reaching production."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Why must a golden eval set include long-horizon, high-token stress cases?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Short prompts cost more"
+        },
+        {
+          "id": "b",
+          "text": "Long prompts are easier to read"
+        },
+        {
+          "id": "c",
+          "text": "Short prompts never trigger eviction, compaction, or tool offloading"
+        },
+        {
+          "id": "d",
+          "text": "Short prompts have 0% cache hits"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Boundary and overflow code paths only execute on stressed contexts."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "In Lesson 06's candidate_builder, what were the final metrics?",
+      "options": [
+        {
+          "id": "a",
+          "text": "pass=50%, avg_tokens=3000, cache_hit=10%"
+        },
+        {
+          "id": "b",
+          "text": "pass=0%, avg_tokens=3525, cache_hit=0%"
+        },
+        {
+          "id": "c",
+          "text": "pass=100%, avg_tokens=5000, cache_hit=0%"
+        },
+        {
+          "id": "d",
+          "text": "pass=100%, avg_tokens=1435, cache_hit=69.7%"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Candidate achieved 100% pass rate while cutting avg_tokens to 1,435 and hitting 69.7% cache reuse."
+    },
+    {
+      "id": "q9",
+      "type": "truefalse",
+      "text": "True or False: Increasing pass_rate by 1% while tripling avg_tokens should be flagged by a cost-aware eval gate.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "true"
+      ],
+      "explanation": "Cost and latency must be evaluated alongside quality."
+    },
+    {
+      "id": "q10",
+      "type": "truefalse",
+      "text": "True or False: Logging which specific case_id failed (and whether it failed facts or budget) speeds up debugging.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "true"
+      ],
+      "explanation": "Per-case failure tuples pinpoint whether a failure is truncation/budget or missing-fact."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "When should you run live end-to-end LLM evaluations in addition to deterministic assembly tests?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Never"
+        },
+        {
+          "id": "b",
+          "text": "Before releases or nightly to verify the model actually uses the assembled context correctly"
+        },
+        {
+          "id": "c",
+          "text": "Instead of unit tests on every keystroke"
+        },
+        {
+          "id": "d",
+          "text": "Only after a production outage"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Fast deterministic assembly checks pair with periodic end-to-end LLM evals."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "In run_eval, how is cache_hit_rate computed?",
+      "options": [
+        {
+          "id": "a",
+          "text": "passed / n"
+        },
+        {
+          "id": "b",
+          "text": "1 - avg_tokens"
+        },
+        {
+          "id": "c",
+          "text": "total_cache_hits / max(1, total_tokens)"
+        },
+        {
+          "id": "d",
+          "text": "len(failures) / n"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "It is the fraction of total prompt tokens served from the prefix cache."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "If a candidate passes all required_facts checks but fails within_budget on c2, what happened?",
+      "options": [
+        {
+          "id": "a",
+          "text": "c2 exceeded max_tokens"
+        },
+        {
+          "id": "b",
+          "text": "c2 lost a required fact"
+        },
+        {
+          "id": "c",
+          "text": "c2 had 100% cache hit"
+        },
+        {
+          "id": "d",
+          "text": "The eval set is empty"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "within_budget is tokens <= c.max_tokens."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What three metrics form the core scorecard for any context change?",
+      "options": [
+        {
+          "id": "a",
+          "text": "CPU cores, RAM, disk IOPS"
+        },
+        {
+          "id": "b",
+          "text": "Line count, file count, git commits"
+        },
+        {
+          "id": "c",
+          "text": "Temperature, top_p, seed"
+        },
+        {
+          "id": "d",
+          "text": "Quality (pass_rate), token cost (avg_tokens), and cache efficiency (cache_hit_rate)"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "These three capture correctness, spend, and prefix stability."
+    },
+    {
+      "id": "q15",
+      "type": "truefalse",
+      "text": "True or False: A context change that drops a required fact on 1 of 4 cases can still pass a strict pass_rate >= baseline gate if baseline was 100%.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "false"
+      ],
+      "explanation": "75% < 100%, so the strict regression gate blocks it."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What is the main takeaway of Lesson 06?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Never change your context once deployed"
+        },
+        {
+          "id": "b",
+          "text": "Test context assembly like backend code using golden eval sets, cost/cache metrics, and CI gates"
+        },
+        {
+          "id": "c",
+          "text": "Always maximize avg_tokens"
+        },
+        {
+          "id": "d",
+          "text": "Use random strings as eval cases"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Automated evals turn context tuning into measurable engineering."
+    }
+  ]
+}

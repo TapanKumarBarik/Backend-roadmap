@@ -1,0 +1,211 @@
+{
+  "title": "GenAI Track 23 — 05: Supply Chain: Models, Packages and Data",
+  "topic": "genai",
+  "difficulty": "intermediate",
+  "module": "genai/23-ai-security-and-governance/05-supply-chain-models-packages-and-data/README.md",
+  "description": "Pickle deserialization risks, Safetensors, SHA-256 and commit-SHA pinning, trust_remote_code risks, and typosquatting / lockfile verification.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Why is loading an untrusted `.pkl` or legacy `.pt` model file dangerous?",
+      "options": [
+        { "id": "a", "text": "Python's pickle format executes opcodes like `GLOBAL` and `REDUCE` that can run arbitrary code on load" },
+        { "id": "b", "text": "Pickle files are always larger than 100 GB" },
+        { "id": "c", "text": "Pickle files cannot store floating-point numbers" },
+        { "id": "d", "text": "Pickle files disable HTTPS" }
+      ],
+      "answer": ["a"],
+      "explanation": "Pickle is a stack-based VM; deserializing a crafted checkpoint executes arbitrary Python before your code inspects the result."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "How does `safetensors` prevent arbitrary code execution during model loading?",
+      "options": [
+        { "id": "a", "text": "It runs a full Python sandbox inside the file" },
+        { "id": "b", "text": "It stores only a JSON header and raw tensor byte buffers, with no code-execution opcodes" },
+        { "id": "c", "text": "It requires `trust_remote_code=True`" },
+        { "id": "d", "text": "It compiles weights to WebAssembly" }
+      ],
+      "answer": ["b"],
+      "explanation": "Safetensors parses JSON metadata and maps raw byte slices without invoking a deserialization VM."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "In `lesson05_supply_chain.py`, what did `pickletools.genops()` find in the crafted 14-byte payload?",
+      "options": [
+        { "id": "a", "text": "An empty JSON header" },
+        { "id": "b", "text": "A valid SHA-256 digest" },
+        { "id": "c", "text": "The dangerous `GLOBAL(os system)` opcode" },
+        { "id": "d", "text": "A typosquatted package name" }
+      ],
+      "answer": ["c"],
+      "explanation": "`pickletools.genops()` statically inspects pickle opcodes without executing them, flagging `GLOBAL(os system)`."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Why is pulling a model from `org/model:main` in production unsafe?",
+      "options": [
+        { "id": "a", "text": "`main` branches cannot be downloaded over HTTPS" },
+        { "id": "b", "text": "`main` is slower than `dev`" },
+        { "id": "c", "text": "Safetensors does not support `main`" },
+        { "id": "d", "text": "`main` is mutable; an upstream push or compromised account can silently swap weights on the next deploy" }
+      ],
+      "answer": ["d"],
+      "explanation": "Always pin models and datasets to an immutable git commit SHA and verify SHA-256 checksums."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What risk does `trust_remote_code=True` introduce even when weights are in `safetensors`?",
+      "options": [
+        { "id": "a", "text": "It downloads and executes custom `.py` modeling files from the remote repository" },
+        { "id": "b", "text": "It disables GPU CUDA kernels" },
+        { "id": "c", "text": "It deletes local lockfiles" },
+        { "id": "d", "text": "It converts floats to integers" }
+      ],
+      "answer": ["a"],
+      "explanation": "Remote modeling scripts execute arbitrary Python; audit and vendor them or pin an audited commit SHA."
+    },
+    {
+      "id": "q6",
+      "type": "truefalse",
+      "text": "True or False: Using `safetensors` protects you from malicious `.py` files when `trust_remote_code=True` is enabled.",
+      "options": [
+        { "true": "True", "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "`trust_remote_code=True` executes remote Python files regardless of the tensor serialization format."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "In `lesson05_supply_chain.py`, why was `safetens0rs` flagged?",
+      "options": [
+        { "id": "a", "text": "Its SHA-256 hash was valid" },
+        { "id": "b", "text": "Its Levenshtein edit distance to `safetensors` was 1, indicating a likely typosquat" },
+        { "id": "c", "text": "It contained a pickle opcode" },
+        { "id": "d", "text": "It was an approved package" }
+      ],
+      "answer": ["b"],
+      "explanation": "Near-miss package names (edit distance 1–2 from popular packages) are a classic typosquatting signal."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "If you must load a legacy `.pt` checkpoint in PyTorch, which flag restricts unpickling to tensor/primitive types?",
+      "options": [
+        { "id": "a", "text": "`trust_remote_code=True`" },
+        { "id": "b", "text": "`allow_pickle=True`" },
+        { "id": "c", "text": "`weights_only=True`" },
+        { "id": "d", "text": "`unsafe_load=False`" }
+      ],
+      "answer": ["c"],
+      "explanation": "`torch.load(..., weights_only=True)` restricts the unpickler to safe tensor types (though `safetensors` is still preferred)."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "How do you guarantee `pip` installs the exact package bytes that passed CI?",
+      "options": [
+        { "id": "a", "text": "Use `pip install package>=1.0`" },
+        { "id": "b", "text": "Run `pip install --no-deps` on `main`" },
+        { "id": "c", "text": "Disable SSL verification" },
+        { "id": "d", "text": "Pin exact versions with cryptographic hashes in a lockfile and use `--require-hashes` (or `uv sync --locked`)" }
+      ],
+      "answer": ["d"],
+      "explanation": "Hash-locked dependencies prevent silent upstream tampering or dependency confusion."
+    },
+    {
+      "id": "q10",
+      "type": "truefalse",
+      "text": "True or False: A malicious LoRA adapter or fine-tuning dataset can implant backdoor triggers even if the base model is clean.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Adapters and fine-tuning corpora are part of the AI supply chain and must be provenance-checked."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Which OWASP LLM Top 10 category covers compromised third-party models, datasets, packages, and plugins?",
+      "options": [
+        { "id": "a", "text": "LLM03: Supply Chain" },
+        { "id": "b", "text": "LLM01: Prompt Injection" },
+        { "id": "c", "text": "LLM02: Sensitive Info Disclosure" },
+        { "id": "d", "text": "LLM10: Unbounded Consumption" }
+      ],
+      "answer": ["a"],
+      "explanation": "LLM03 addresses vulnerabilities across third-party models, training data, libraries, and plugins."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "In `lesson05_supply_chain.py`, what happened when a single `!` byte was appended to `safe_weights`?",
+      "options": [
+        { "id": "a", "text": "Verification still passed" },
+        { "id": "b", "text": "`verify_artifact` returned `False` because the SHA-256 digest changed" },
+        { "id": "c", "text": "`pickletools` crashed" },
+        { "id": "d", "text": "Levenshtein distance became 0" }
+      ],
+      "answer": ["b"],
+      "explanation": "SHA-256 detects any single-byte modification before the model file is loaded."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "How should third-party MCP servers or agent plugins be treated in production?",
+      "options": [
+        { "id": "a", "text": "Auto-updated from `latest` on every request" },
+        { "id": "b", "text": "Granted full AWS admin credentials" },
+        { "id": "c", "text": "Pinned by version/digest, reviewed for permissions, and run in isolated containers with minimal credentials" },
+        { "id": "d", "text": "Excluded from the threat model" }
+      ],
+      "answer": ["c"],
+      "explanation": "Third-party tool plugins run code and handle sensitive context; pin and sandbox them like production dependencies."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Why does `pickletools.genops()` allow safe inspection of untrusted pickle blobs?",
+      "options": [
+        { "id": "a", "text": "It runs the pickle inside a GPU" },
+        { "id": "b", "text": "It encrypts the pickle with AES" },
+        { "id": "c", "text": "It converts pickle to Safetensors automatically" },
+        { "id": "d", "text": "It disassembles the opcode stream statically without invoking `pickle.loads()`" }
+      ],
+      "answer": ["d"],
+      "explanation": "Static disassembly reads opcodes without importing modules or executing `REDUCE`/`GLOBAL`."
+    },
+    {
+      "id": "q15",
+      "type": "truefalse",
+      "text": "True or False: Container base images used for AI inference should be pinned by `@sha256:...` digest rather than mutable `:latest` tags.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Digest pinning guarantees reproducible, immutable runtime environments."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "In `lesson05_supply_chain.py`, what status was assigned to `transformres`?",
+      "options": [
+        { "id": "a", "text": "`SUSPECT_TYPOSQUAT(of=transformers, d=2)`" },
+        { "id": "b", "text": "`APPROVED`" },
+        { "id": "c", "text": "`UNLISTED`" },
+        { "id": "d", "text": "`VALID_ARTIFACT`" }
+      ],
+      "answer": ["a"],
+      "explanation": "`transformres` is edit distance 2 from `transformers` (transposed `er` -> `re`), triggering the typosquat warning."
+    }
+  ]
+}

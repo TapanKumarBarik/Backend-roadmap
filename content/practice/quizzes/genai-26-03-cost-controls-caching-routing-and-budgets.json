@@ -1,0 +1,409 @@
+{
+  "title": "LLMOps 03: Cost Controls: Caching, Routing and Budgets",
+  "topic": "genai",
+  "difficulty": "intermediate",
+  "module": "genai/26-llmops-in-production/03-cost-controls-caching-routing-and-budgets/README.md",
+  "description": "Exact and semantic response caching, prefix KV cache layout, complexity routing, break-even math, and tiered spend budgets.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What is the key cost difference between an exact response cache hit and a provider prefix cache hit?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Exact response cache skips the LLM call completely ($0 output tokens); prefix cache still runs generation but discounts repeated leading input tokens"
+        },
+        {
+          "id": "b",
+          "text": "Prefix cache skips the LLM call completely; exact cache still generates output tokens"
+        },
+        {
+          "id": "c",
+          "text": "Both cost the exact same"
+        },
+        {
+          "id": "d",
+          "text": "Prefix cache only works for images"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Response caches bypass inference entirely; prefix caches discount the prefill of repeated prompt prefixes."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "How should you order sections of a prompt to maximize provider prefix caching?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Put current_timestamp first, then user query, then system prompt"
+        },
+        {
+          "id": "b",
+          "text": "Put static system instructions and tool schemas first, and dynamic RAG chunks/user query at the end"
+        },
+        {
+          "id": "c",
+          "text": "Shuffle the prompt randomly on every call"
+        },
+        {
+          "id": "d",
+          "text": "Put user_id at token 0"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Prefix caches match from token 0 until the first divergence, so static content must come first."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Why must private RAG response caches include tenant_id in the cache key?",
+      "options": [
+        {
+          "id": "a",
+          "text": "To make embeddings larger"
+        },
+        {
+          "id": "b",
+          "text": "To increase token usage"
+        },
+        {
+          "id": "c",
+          "text": "To prevent serving Tenant A's private data to Tenant B"
+        },
+        {
+          "id": "d",
+          "text": "To bypass rate limits"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Cross-tenant cache collisions are a severe data-leakage vulnerability."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "In the lesson's simulation of 2,000 requests, how much did combining caching and small-model routing save?",
+      "options": [
+        {
+          "id": "a",
+          "text": "5.0%"
+        },
+        {
+          "id": "b",
+          "text": "15.2%"
+        },
+        {
+          "id": "c",
+          "text": "28.8%"
+        },
+        {
+          "id": "d",
+          "text": "62.6% ($11.40 baseline down to $4.27)"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The 28.8% cache hit rate plus routing simple queries to the small model saved 62.6%."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Why can setting a semantic cache similarity threshold too low (e.g., 0.80) cause bugs?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Opposite-intent queries like 'enable SSO' and 'disable SSO' can be close in embedding space and collide"
+        },
+        {
+          "id": "b",
+          "text": "It makes cosine similarity slower"
+        },
+        {
+          "id": "c",
+          "text": "It increases output token pricing"
+        },
+        {
+          "id": "d",
+          "text": "It disables JSON schemas"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Semantic caches need high thresholds (>= 0.95) or exact keys for action-oriented queries."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "When does a semantic cache lose money instead of saving money?",
+      "options": [
+        {
+          "id": "a",
+          "text": "When hit rate is 80%"
+        },
+        {
+          "id": "b",
+          "text": "When the hit rate is below the break-even ratio of lookup cost to saved LLM call cost"
+        },
+        {
+          "id": "c",
+          "text": "When using a large model"
+        },
+        {
+          "id": "d",
+          "text": "When temperature is 0.0"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "If lookup/embedding overhead exceeds the savings from hits, caching is net negative."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What is the purpose of a 90% soft budget tier before a 100% hard cap?",
+      "options": [
+        {
+          "id": "a",
+          "text": "To delete older logs"
+        },
+        {
+          "id": "b",
+          "text": "To disable all alerts"
+        },
+        {
+          "id": "c",
+          "text": "To gracefully downgrade eligible requests to a smaller model or shorter max_tokens instead of failing with 429s"
+        },
+        {
+          "id": "d",
+          "text": "To double the temperature"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Graceful degradation preserves user availability when budgets run tight."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Why are output tokens typically priced 3x-4x higher than input tokens?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Output tokens are encrypted"
+        },
+        {
+          "id": "b",
+          "text": "Input tokens are not tokenized"
+        },
+        {
+          "id": "c",
+          "text": "Providers charge extra for UTF-8"
+        },
+        {
+          "id": "d",
+          "text": "Input prefill runs in parallel, while output decoding is sequential and memory-bandwidth bound"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Autoregressive decoding generates one token per step, consuming more GPU time per token."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What happens if you omit release_fingerprint from a response cache key?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Users continue receiving stale responses from the previous prompt/model version until TTL expires"
+        },
+        {
+          "id": "b",
+          "text": "The cache refuses to start"
+        },
+        {
+          "id": "c",
+          "text": "Input tokens become free"
+        },
+        {
+          "id": "d",
+          "text": "The model switches to temperature=1.0"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Version-scoping cache keys prevents stale answers after a release."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Why are monthly cloud billing emails insufficient for LLM cost control?",
+      "options": [
+        {
+          "id": "a",
+          "text": "They are sent in plaintext"
+        },
+        {
+          "id": "b",
+          "text": "They arrive 24-48 hours late—too slow to stop a runaway agent loop or retry storm"
+        },
+        {
+          "id": "c",
+          "text": "They do not include USD amounts"
+        },
+        {
+          "id": "d",
+          "text": "They only cover storage"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Real-time gateway token metering is required to catch spend spikes within minutes."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "In the lesson's worked math, roughly how much cheaper was the small model with prefix caching than the uncached large model on a simple query?",
+      "options": [
+        {
+          "id": "a",
+          "text": "2x cheaper"
+        },
+        {
+          "id": "b",
+          "text": "5x cheaper"
+        },
+        {
+          "id": "c",
+          "text": "~19.7x cheaper ($0.0002055 vs $0.00405)"
+        },
+        {
+          "id": "d",
+          "text": "100x cheaper"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Routing simple queries to small models yields an order-of-magnitude cost reduction."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Which type of traffic is the best candidate for routing to a small, fast model?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Novel multi-step architectural reasoning"
+        },
+        {
+          "id": "b",
+          "text": "High-stakes legal contract drafting"
+        },
+        {
+          "id": "c",
+          "text": "Complex debugging across 10 files"
+        },
+        {
+          "id": "d",
+          "text": "Intent classification, entity extraction, and routine FAQ responses"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Well-defined, bounded tasks rarely need frontier reasoning models."
+    },
+    {
+      "id": "q13",
+      "type": "truefalse",
+      "text": "Placing a dynamic request_id at the very start of the system prompt improves provider prefix cache hit rates.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "false"
+      ],
+      "explanation": "A dynamic token at the start invalidates prefix matching for the entire prompt."
+    },
+    {
+      "id": "q14",
+      "type": "truefalse",
+      "text": "A single unguarded agent loop or retry storm can exhaust a monthly LLM budget in minutes.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "true"
+      ],
+      "explanation": "Unbounded loops and retries multiply token spend exponentially without hard caps."
+    },
+    {
+      "id": "q15",
+      "type": "truefalse",
+      "text": "Response caches should always be keyed by (release_fingerprint, tenant_scope, normalized_query).",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "true"
+      ],
+      "explanation": "Scoping by release and tenant prevents both stale answers and cross-tenant data leaks."
+    },
+    {
+      "id": "q16",
+      "type": "truefalse",
+      "text": "Sending 100% of queries to the largest frontier model is the best default for production cost efficiency.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "false"
+      ],
+      "explanation": "Complexity routing reserves expensive frontier models for queries that actually need them."
+    }
+  ]
+}

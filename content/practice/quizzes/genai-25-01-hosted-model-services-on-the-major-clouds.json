@@ -1,0 +1,211 @@
+{
+  "title": "GenAI 25.01: Hosted Model Services on the Major Clouds",
+  "topic": "genai",
+  "difficulty": "intermediate",
+  "module": "genai/25-managed-ai-platforms/01-hosted-model-services-on-the-major-clouds/README.md",
+  "description": "Multi-cloud hosted model APIs, RPM/TPM quota management, regional residency and cross-region failover, private VPC networking, and customisation options (caching, LoRA, distillation).",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Which two rate-limit quotas do managed model endpoints enforce simultaneously?",
+      "options": [
+        { "id": "a", "text": "Requests Per Minute (RPM) and Tokens Per Minute (TPM)" },
+        { "id": "b", "text": "CPU cores and disk IOPS" },
+        { "id": "c", "text": "DNS queries and TLS handshakes" },
+        { "id": "d", "text": "IAM roles and S3 buckets" }
+      ],
+      "answer": ["a"],
+      "explanation": "Cloud endpoints throttle both request count (RPM) and total token throughput (TPM)."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What HTTP status code signals that your client has exceeded a regional RPM or TPM quota?",
+      "options": [
+        { "id": "a", "text": "200 OK" },
+        { "id": "b", "text": "429 Too Many Requests" },
+        { "id": "c", "text": "404 Not Found" },
+        { "id": "d", "text": "401 Unauthorized" }
+      ],
+      "answer": ["b"],
+      "explanation": "429 indicates throttling / quota exhaustion and should trigger backoff or regional failover."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Which AWS feature keeps Bedrock inference traffic inside your VPC without traversing the public internet?",
+      "options": [
+        { "id": "a", "text": "CloudFront CDN" },
+        { "id": "b", "text": "Route 53 Public DNS" },
+        { "id": "c", "text": "AWS PrivateLink (VPC Interface Endpoints)" },
+        { "id": "d", "text": "AWS Elastic Beanstalk" }
+      ],
+      "answer": ["c"],
+      "explanation": "AWS PrivateLink creates private ENIs in your VPC for bedrock-runtime endpoints."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What are the equivalent private-networking mechanisms on Google Cloud and Azure for hosted AI endpoints?",
+      "options": [
+        { "id": "a", "text": "Public IPv4 NAT and Internet Gateway" },
+        { "id": "b", "text": "Cloud Storage and Blob Storage" },
+        { "id": "c", "text": "BigQuery and Synapse" },
+        { "id": "d", "text": "Private Service Connect (GCP) and Azure Private Endpoint" }
+      ],
+      "answer": ["d"],
+      "explanation": "GCP uses Private Service Connect (often paired with VPC Service Controls) and Azure uses Azure Private Endpoint."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What is the primary benefit of Prompt / Context Caching on hosted model services?",
+      "options": [
+        { "id": "a", "text": "It reduces input token cost and time-to-first-token for repeated long prompt prefixes" },
+        { "id": "b", "text": "It trains new LoRA weights on every request" },
+        { "id": "c", "text": "It bypasses all IAM authentication checks" },
+        { "id": "d", "text": "It converts output tokens into free input tokens" }
+      ],
+      "answer": ["a"],
+      "explanation": "Caching repeated system instructions, tool schemas, or static documents avoids recomputing their KV state on every call."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Why can serving a custom fine-tuned LoRA model cost more at low volume than using a base model?",
+      "options": [
+        { "id": "a", "text": "LoRA models cannot run on GPUs" },
+        { "id": "b", "text": "Managed platforms often require dedicated hourly Provisioned Throughput to host custom weights" },
+        { "id": "c", "text": "LoRA models double the output token count" },
+        { "id": "d", "text": "Fine-tuned models disable private networking" }
+      ],
+      "answer": ["b"],
+      "explanation": "Hosting custom adapter or fine-tuned weights frequently requires reserving dedicated provisioned capacity rather than serverless PAYG."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What is model distillation in the context of cloud customisation?",
+      "options": [
+        { "id": "a", "text": "Compressing logs before sending them to CloudWatch" },
+        { "id": "b", "text": "Splitting one prompt across three regions" },
+        { "id": "c", "text": "Using a large teacher model to generate training data for a smaller, faster student model" },
+        { "id": "d", "text": "Removing all system prompts from API requests" }
+      ],
+      "answer": ["c"],
+      "explanation": "Distillation transfers task capability from a frontier teacher (e.g., GPT-4o / Sonnet) to a cheaper, lower-latency student (e.g., 4o-mini / Haiku / Flash)."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "In the lesson's ModelGateway script, why was `vertex:europe-west4` skipped during failover?",
+      "options": [
+        { "id": "a", "text": "Its RPM limit was 0" },
+        { "id": "b", "text": "It was marked unhealthy" },
+        { "id": "c", "text": "It did not support LoRA adapters" },
+        { "id": "d", "text": "`require_private=True` was set and that endpoint had `private_link=False`" }
+      ],
+      "answer": ["d"],
+      "explanation": "The gateway enforced the private-networking policy before attempting quota acquisition, skipping endpoints without private_link."
+    },
+    {
+      "id": "q9",
+      "type": "truefalse",
+      "text": "True or False: Cross-region inference profiles guarantee that your prompts never leave a single country.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Cross-region profiles route across multiple regions within a broader geography (such as US or EU); single-country residency requires pinning a single regional endpoint."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "How does Google Vertex AI primarily authenticate backend workloads calling `generateContent`?",
+      "options": [
+        { "id": "a", "text": "OAuth2 / Service Account Application Default Credentials (ADC)" },
+        { "id": "b", "text": "AWS IAM SigV4 signatures" },
+        { "id": "c", "text": "SSH private keys" },
+        { "id": "d", "text": "Unauthenticated HTTP GET requests" }
+      ],
+      "answer": ["a"],
+      "explanation": "GCP workloads authenticate via OAuth2 tokens issued to IAM Service Accounts (ADC)."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "When can a batch job sending only 10 requests per minute still hit a `429` quota error?",
+      "options": [
+        { "id": "a", "text": "When the response is streamed" },
+        { "id": "b", "text": "When each request carries huge prompts (e.g., 40k tokens) that exhaust the TPM limit" },
+        { "id": "c", "text": "When PrivateLink is enabled" },
+        { "id": "d", "text": "When temperature is set to 0" }
+      ],
+      "answer": ["b"],
+      "explanation": "High-token requests saturate Tokens Per Minute (TPM) long before Requests Per Minute (RPM) is reached."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What is the recommended order of the customisation ladder before committing to fine-tuning?",
+      "options": [
+        { "id": "a", "text": "Full pretraining -> LoRA -> Prompting" },
+        { "id": "b", "text": "LoRA -> Context Caching -> RAG" },
+        { "id": "c", "text": "Prompting + Context Caching -> RAG -> Distillation / LoRA fine-tuning" },
+        { "id": "d", "text": "Fine-tuning first on every project" }
+      ],
+      "answer": ["c"],
+      "explanation": "Always measure prompting, context caching, and RAG baselines before taking on the cost and model-version lock-in of fine-tuning."
+    },
+    {
+      "id": "q13",
+      "type": "truefalse",
+      "text": "True or False: Exponential backoff with jitter helps smooth out transient `429` quota bursts across concurrent workers.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Jitter prevents synchronized retry storms when many workers hit a rate limit simultaneously."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Which authentication mechanism is native to AWS Bedrock API calls?",
+      "options": [
+        { "id": "a", "text": "Microsoft Entra ID bearer tokens" },
+        { "id": "b", "text": "IAM SigV4 / STS temporary credentials" },
+        { "id": "c", "text": "GCP Service Account JSON keys" },
+        { "id": "d", "text": "Basic HTTP username/password" }
+      ],
+      "answer": ["b"],
+      "explanation": "AWS Bedrock uses standard AWS IAM SigV4 signing and STS role credentials."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "When is LoRA fine-tuning on a managed platform most justified over context caching?",
+      "options": [
+        { "id": "a", "text": "When you need consistent domain formatting/classification on a smaller model or lower per-call prompt tokens" },
+        { "id": "b", "text": "When your static reference document changes every 5 minutes" },
+        { "id": "c", "text": "When you have zero labeled examples" },
+        { "id": "d", "text": "When you want to avoid evaluating outputs" }
+      ],
+      "answer": ["a"],
+      "explanation": "LoRA excels at teaching specialized style/structure to compact models; rapidly changing facts belong in RAG or context caching."
+    },
+    {
+      "id": "q16",
+      "type": "truefalse",
+      "text": "True or False: Client-side token-bucket rate limiting can prevent wasted retries before hitting a cloud endpoint's RPM/TPM ceiling.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Shaping traffic locally against known RPM/TPM budgets avoids 429 errors and tail-latency spikes."
+    }
+  ]
+}

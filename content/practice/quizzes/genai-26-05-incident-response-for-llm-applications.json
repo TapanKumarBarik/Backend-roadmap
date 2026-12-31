@@ -1,0 +1,409 @@
+{
+  "title": "LLMOps 05: Incident Response for LLM Applications",
+  "topic": "genai",
+  "difficulty": "intermediate",
+  "module": "genai/26-llmops-in-production/05-incident-response-for-llm-applications/README.md",
+  "description": "LLM incident modes, SLO error-budget burn-rate math, circuit breakers, retry storms, and blameless postmortems.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "With a 99.5% availability SLO (0.5% error budget), what is the burn rate when errors spike to 7.5%?",
+      "options": [
+        {
+          "id": "a",
+          "text": "15.0x (consuming 2.08% of the monthly budget per hour)"
+        },
+        {
+          "id": "b",
+          "text": "1.5x"
+        },
+        {
+          "id": "c",
+          "text": "7.5x"
+        },
+        {
+          "id": "d",
+          "text": "0.5x"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Burn rate = error_rate / error_budget = 0.075 / 0.005 = 15.0x."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What is the top priority in the first 10 minutes of an LLM production incident?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Rewriting the system prompt from scratch"
+        },
+        {
+          "id": "b",
+          "text": "Mitigating user impact first (rollback recent release or trip circuit breaker to fallback)"
+        },
+        {
+          "id": "c",
+          "text": "Writing a 10-page postmortem"
+        },
+        {
+          "id": "d",
+          "text": "Running a 500-case offline eval"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Stabilize production first; root-cause analysis happens after user impact stops."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Why do immediate retries on 429 Rate Limit errors make an incident worse?",
+      "options": [
+        {
+          "id": "a",
+          "text": "429s cannot be parsed in Python"
+        },
+        {
+          "id": "b",
+          "text": "They reset the model's seed"
+        },
+        {
+          "id": "c",
+          "text": "They create a retry storm that multiplies load on an already throttled provider"
+        },
+        {
+          "id": "d",
+          "text": "They delete the vector index"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Unthrottled retries amplify traffic during overload; use exponential backoff, full jitter, and retry caps."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Why does a circuit breaker often require 3 consecutive unhealthy windows before opening?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Because Python lists start at 3"
+        },
+        {
+          "id": "b",
+          "text": "To increase error budget burn"
+        },
+        {
+          "id": "c",
+          "text": "To disable logging"
+        },
+        {
+          "id": "d",
+          "text": "To avoid flapping on brief single-minute transient blips"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Requiring consecutive failures balances fast reaction with stability against momentary noise."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Which HTTP status class should an LLM client generally NOT retry?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Deterministic 4xx errors like 400 (invalid schema or context length exceeded)"
+        },
+        {
+          "id": "b",
+          "text": "503 Service Unavailable"
+        },
+        {
+          "id": "c",
+          "text": "429 Too Many Requests (with backoff)"
+        },
+        {
+          "id": "d",
+          "text": "Transient 502 Bad Gateway"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Retrying a deterministic 400 error will fail identically every time and waste quota."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What is the standard 1-hour burn-rate threshold for a SEV-1 page in Google SRE practice?",
+      "options": [
+        {
+          "id": "a",
+          "text": "1.0x"
+        },
+        {
+          "id": "b",
+          "text": "14.4x (burns 2% of monthly budget in 1 hour)"
+        },
+        {
+          "id": "c",
+          "text": "0.5x"
+        },
+        {
+          "id": "d",
+          "text": "100x"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "A 14.4x burn rate exhausts the monthly budget in ~50 hours if left unmitigated."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "In the lesson's CircuitBreaker simulation, when did the breaker transition to OPEN?",
+      "options": [
+        {
+          "id": "a",
+          "text": "At 00:01 steady state"
+        },
+        {
+          "id": "b",
+          "text": "At 00:05 on the first 429 burst"
+        },
+        {
+          "id": "c",
+          "text": "At 00:07 on the 3rd consecutive unhealthy window (8.5% error, 17.0x burn)"
+        },
+        {
+          "id": "d",
+          "text": "Never"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Three consecutive unhealthy windows (00:05, 00:06, 00:07) tripped the threshold=3 breaker."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What should a blameless postmortem produce to prevent the incident from repeating?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A disciplinary warning for the on-call engineer"
+        },
+        {
+          "id": "b",
+          "text": "A promise to be more careful next time"
+        },
+        {
+          "id": "c",
+          "text": "A new Slack emoji"
+        },
+        {
+          "id": "d",
+          "text": "Concrete, owned action items: a new regression test, alert threshold, or circuit-breaker rule"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Systemic guardrails—not blame—make future deploys safer."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What is a good first check if an LLM outage starts right after a deployment?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Check recent manifest deployments and roll back immediately via config flag"
+        },
+        {
+          "id": "b",
+          "text": "Upgrade Python to a beta release"
+        },
+        {
+          "id": "c",
+          "text": "Clear all Redis caches"
+        },
+        {
+          "id": "d",
+          "text": "Increase temperature to 1.5"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Recent changes are the most common cause of sudden regressions; reverting fast minimizes impact."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "During an upstream provider outage, how can you reduce pressure on your primary quota immediately?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Send more shadow traffic"
+        },
+        {
+          "id": "b",
+          "text": "Open the circuit breaker to a secondary provider/smaller model and pause non-critical batch jobs"
+        },
+        {
+          "id": "c",
+          "text": "Disable timeouts"
+        },
+        {
+          "id": "d",
+          "text": "Remove max_tokens limits"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Shedding background batch load and failing over preserves capacity for live users."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "How often should the Incident Commander post status updates during an active SEV-1?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Once a week"
+        },
+        {
+          "id": "b",
+          "text": "Only after the postmortem is finished"
+        },
+        {
+          "id": "c",
+          "text": "On a regular cadence (every 15-30 minutes) in the incident channel/status page"
+        },
+        {
+          "id": "d",
+          "text": "Never"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Predictable communication keeps stakeholders aligned and prevents repeated interruptions."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What is 'retry amplification'?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Caching identical prompts"
+        },
+        {
+          "id": "b",
+          "text": "Using two models in parallel"
+        },
+        {
+          "id": "c",
+          "text": "Compressing JSON responses"
+        },
+        {
+          "id": "d",
+          "text": "Clients retrying failed requests and multiplying total request rate during partial degradation"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Without retry budgets and jitter, retries turn a minor slowdown into a full outage."
+    },
+    {
+      "id": "q13",
+      "type": "truefalse",
+      "text": "During an active SEV-1 outage, you should debug and edit the prompt in production before rolling back.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "false"
+      ],
+      "explanation": "Always mitigate first (roll back or fail over), then debug offline."
+    },
+    {
+      "id": "q14",
+      "type": "truefalse",
+      "text": "Exponential backoff with full jitter helps spread out retries so clients don't hit a recovering server simultaneously.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "true"
+      ],
+      "explanation": "Full jitter prevents synchronized thundering herds."
+    },
+    {
+      "id": "q15",
+      "type": "truefalse",
+      "text": "A blameless postmortem focuses on identifying which human made a mistake rather than which systemic guard was missing.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "false"
+      ],
+      "explanation": "Blameless postmortems fix systems, gates, and tooling rather than blaming individuals."
+    },
+    {
+      "id": "q16",
+      "type": "truefalse",
+      "text": "Non-idempotent tool-calling steps (like charging a card or sending an email) should not be blindly retried on timeout.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "true"
+      ],
+      "explanation": "Blindly retrying side-effecting tools can cause duplicate charges or actions."
+    }
+  ]
+}

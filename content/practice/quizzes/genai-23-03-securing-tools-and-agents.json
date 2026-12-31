@@ -1,0 +1,211 @@
+{
+  "title": "GenAI Track 23 — 03: Securing Tools and Agents",
+  "topic": "genai",
+  "difficulty": "intermediate",
+  "module": "genai/23-ai-security-and-governance/03-securing-tools-and-agents/README.md",
+  "description": "Least privilege for agent tools, argument allowlists, path traversal prevention, sandboxing, human-in-the-loop (HITL) confirmation, and budget caps.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What determines the maximum blast radius of a compromised AI agent?",
+      "options": [
+        { "id": "a", "text": "The union of permissions and capabilities granted to its tools" },
+        { "id": "b", "text": "The number of layers in the transformer" },
+        { "id": "c", "text": "The font used in the chat UI" },
+        { "id": "d", "text": "The model's context window size" }
+      ],
+      "answer": ["a"],
+      "explanation": "If a prompt injection hijacks the agent, it can exercise whatever read, write, or network permissions the tools possess."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What is the 'confused deputy' problem in an agentic application?",
+      "options": [
+        { "id": "a", "text": "The model confuses JSON with YAML" },
+        { "id": "b", "text": "A low-privilege user tricks the agent into using a shared high-privilege service account token" },
+        { "id": "c", "text": "Two agents call the same read-only endpoint" },
+        { "id": "d", "text": "The LLM forgets the conversation history" }
+      ],
+      "answer": ["b"],
+      "explanation": "Binding tools to a shared admin token lets unprivileged callers escalate privileges through the agent."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "In `lesson03_agent_gate.py`, why was `drop_table` denied even when `hitl_approved=True`?",
+      "options": [
+        { "id": "a", "text": "The session's budget was $0.00" },
+        { "id": "b", "text": "The table name `users` was misspelled" },
+        { "id": "c", "text": "The session role `analyst` lacked the required `admin` role in `TOOL_POLICY`" },
+        { "id": "d", "text": "The call limit was 0" }
+      ],
+      "answer": ["c"],
+      "explanation": "Role-based authorization is checked before HITL; an analyst cannot execute an admin-only tool."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Why is `path.startswith('/kb/')` alone vulnerable to path traversal?",
+      "options": [
+        { "id": "a", "text": "Python strings are immutable" },
+        { "id": "b", "text": "Paths cannot contain underscores" },
+        { "id": "c", "text": "Prefix checks are case-insensitive on Linux" },
+        { "id": "d", "text": "`/kb/../etc/passwd` starts with `/kb/` but resolves outside `/kb/` unless canonicalized first" }
+      ],
+      "answer": ["d"],
+      "explanation": "Always resolve symlinks and `..` segments with `Path.resolve()` / `os.path.realpath()` before checking prefix containment."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Which category of agent actions should require explicit human-in-the-loop (HITL) confirmation?",
+      "options": [
+        { "id": "a", "text": "State-changing, irreversible, financial, or external-communication actions" },
+        { "id": "b", "text": "Reading public FAQ markdown files" },
+        { "id": "c", "text": "Computing string lengths in memory" },
+        { "id": "d", "text": "Formatting dates in ISO-8601" }
+      ],
+      "answer": ["a"],
+      "explanation": "Safe read-only lookups can run automatically, whereas writes, deletes, emails, and payments require human confirmation."
+    },
+    {
+      "id": "q6",
+      "type": "truefalse",
+      "text": "True or False: Letting the LLM pass `hitl_approved=True` as a tool argument is a valid way to implement human confirmation.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Approval must come from an out-of-band user action signed by the UI/API, never from a model-generated argument."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "How should an agent's code-execution tool be isolated?",
+      "options": [
+        { "id": "a", "text": "Run via `eval()` inside the main FastAPI web worker" },
+        { "id": "b", "text": "Run in an ephemeral, non-root sandbox/microVM with no host mounts and restricted network egress" },
+        { "id": "c", "text": "Run as root with Docker socket mounted" },
+        { "id": "d", "text": "Run in a background thread with `os.system`" }
+      ],
+      "answer": ["b"],
+      "explanation": "Ephemeral sandboxes with dropped capabilities, resource limits, and egress blocks prevent lateral movement."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Why must `max_calls` and `budget_usd` be enforced in the tool gateway rather than in the system prompt?",
+      "options": [
+        { "id": "a", "text": "System prompts cannot contain numbers" },
+        { "id": "b", "text": "Gateways run faster on GPUs" },
+        { "id": "c", "text": "LLMs cannot reliably track cumulative cost/steps across retries; deterministic code guarantees fail-closed caps" },
+        { "id": "d", "text": "Python floats are not supported in prompts" }
+      ],
+      "answer": ["c"],
+      "explanation": "Hard limits in gateway code guarantee runaway agent loops terminate before exhausting budgets."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What makes a HITL confirmation dialog effective against approval fatigue?",
+      "options": [
+        { "id": "a", "text": "Auto-approving after 3 seconds" },
+        { "id": "b", "text": "Showing only 'Allow tool call? Yes/No'" },
+        { "id": "c", "text": "Hiding the parameters in base64" },
+        { "id": "d", "text": "Displaying the exact action, target resource, and parameters in plain human-readable text" }
+      ],
+      "answer": ["d"],
+      "explanation": "Reviewers can only catch malicious recipients, SQL targets, or amounts when exact parameters are shown clearly."
+    },
+    {
+      "id": "q10",
+      "type": "truefalse",
+      "text": "True or False: Giving an agent a read-only database replica removes all security concerns.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Read-only replicas still expose sensitive tables (if unscoped) and can suffer expensive query DoS."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "In `lesson03_agent_gate.py`, why was `send_email` to `attacker@evil.test` blocked even with `hitl_approved=True`?",
+      "options": [
+        { "id": "a", "text": "The recipient domain `evil.test` was not in `allowed_domains` (`company.com`)" },
+        { "id": "b", "text": "The session had exceeded its call limit" },
+        { "id": "c", "text": "`analyst` cannot call `send_email`" },
+        { "id": "d", "text": "The email body was empty" }
+      ],
+      "answer": ["a"],
+      "explanation": "Domain allowlisting in the gateway blocked external exfiltration before HITL execution."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What happens when the LLM proposes an unknown tool name not in `TOOL_POLICY`?",
+      "options": [
+        { "id": "a", "text": "It falls back to shell execution" },
+        { "id": "b", "text": "The gateway fails closed and returns `DENIED: unknown tool`" },
+        { "id": "c", "text": "It asks the LLM to invent a new policy" },
+        { "id": "d", "text": "It charges $0.10 and retries" }
+      ],
+      "answer": ["b"],
+      "explanation": "Default-deny (allowlist) policy ensures only explicitly registered tools can ever be dispatched."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Where should the Policy Gateway sit in an agent architecture?",
+      "options": [
+        { "id": "a", "text": "Inside the user's browser CSS" },
+        { "id": "b", "text": "Inside the LLM's attention heads" },
+        { "id": "c", "text": "Deterministically between the LLM's proposed tool call and the actual tool executor" },
+        { "id": "d", "text": "After the database commits the transaction" }
+      ],
+      "answer": ["c"],
+      "explanation": "Every proposed tool call must pass schema, RBAC, allowlist, budget, and HITL checks before execution."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Which OWASP LLM Top 10 risk is directly mitigated by scoping tool permissions, argument allowlists, and HITL gates?",
+      "options": [
+        { "id": "a", "text": "LLM03: Supply Chain" },
+        { "id": "b", "text": "LLM09: Misinformation" },
+        { "id": "c", "text": "LLM04: Data and Model Poisoning" },
+        { "id": "d", "text": "LLM06: Excessive Agency" }
+      ],
+      "answer": ["d"],
+      "explanation": "LLM06 (Excessive Agency) is mitigated by restricting tool functionality, permissions, and autonomy."
+    },
+    {
+      "id": "q15",
+      "type": "truefalse",
+      "text": "True or False: Argument schema validation (types, enums, ranges) should run before executing any tool.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Strict schema validation rejects malformed or injected arguments before they reach downstream APIs."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "In `lesson03_agent_gate.py`, after `read_doc('/kb/runbook.md')` and an approved `send_email('sec@company.com')`, what were `spent_usd` and `calls`?",
+      "options": [
+        { "id": "a", "text": "`$0.07` and `2/3`" },
+        { "id": "b", "text": "`$0.20` and `3/3`" },
+        { "id": "c", "text": "`$0.02` and `1/3`" },
+        { "id": "d", "text": "`$0.17` and `4/3`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Denied and `PENDING_HITL` calls did not consume budget or call count; only the two allowed executions ($0.02 + $0.05 = $0.07) counted."
+    }
+  ]
+}

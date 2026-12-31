@@ -1,0 +1,211 @@
+{
+  "title": "GenAI 25.00: What a Managed AI Platform Gives You",
+  "topic": "genai",
+  "difficulty": "intermediate",
+  "module": "genai/25-managed-ai-platforms/00-what-a-managed-ai-platform-gives-you/README.md",
+  "description": "Unified cloud model APIs, the shared-responsibility boundary between provider and customer, major platform offerings, and PAYG vs. provisioned vs. self-hosted cost crossovers.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What is the primary benefit of a unified API such as AWS Bedrock Converse or Azure AI Model Inference?",
+      "options": [
+        { "id": "a", "text": "It normalizes message, tool, and streaming schemas across multiple model families behind one cloud-authenticated endpoint" },
+        { "id": "b", "text": "It guarantees zero hallucinations regardless of prompt quality" },
+        { "id": "c", "text": "It eliminates the need for IAM roles or network policies" },
+        { "id": "d", "text": "It automatically fine-tunes every model on your production traffic" }
+      ],
+      "answer": ["a"],
+      "explanation": "Unified APIs let you swap or route between model providers (Claude, Llama, GPT, Gemini) without rewriting SDK integration and auth plumbing."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Under the managed AI shared-responsibility model, which layer is managed by the cloud provider?",
+      "options": [
+        { "id": "a", "text": "Your RAG document chunking strategy" },
+        { "id": "b", "text": "GPU provisioning, KV-cache serving runtime, and base-model weight hosting" },
+        { "id": "c", "text": "Your domain-specific evaluation test suite" },
+        { "id": "d", "text": "Authorization checks inside your custom tool functions" }
+      ],
+      "answer": ["b"],
+      "explanation": "The provider operates the GPU cluster, serving engine, and base weights; your team owns prompts, retrieval data, tool code, and evals."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Which responsibility always stays with your engineering team even on a managed AI platform?",
+      "options": [
+        { "id": "a", "text": "Replacing failed H100 GPUs in the data center" },
+        { "id": "b", "text": "Patching the CUDA driver on inference nodes" },
+        { "id": "c", "text": "Configuring IAM least-privilege roles, prompts, retrieval quality, and tool safety" },
+        { "id": "d", "text": "Maintaining physical rack security" }
+      ],
+      "answer": ["c"],
+      "explanation": "Application logic, data quality, IAM/VPC configuration, and tool execution safety remain the customer's responsibility."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "At 50,000 requests/month (low or spiky utilization), why does Managed PAYG beat self-hosting GPUs on cost?",
+      "options": [
+        { "id": "a", "text": "Managed PAYG runs on CPUs instead of GPUs" },
+        { "id": "b", "text": "Self-hosted GPUs cannot serve more than one user at a time" },
+        { "id": "c", "text": "Managed PAYG includes free unlimited fine-tuning" },
+        { "id": "d", "text": "Self-hosting incurs fixed 24/7 GPU and MLOps costs while PAYG bills only for tokens processed" }
+      ],
+      "answer": ["d"],
+      "explanation": "At low utilization, 24/7 GPU instances sit mostly idle while still accruing hourly compute and SRE/MLOps costs."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Which pricing model bridges the gap between PAYG and self-hosting for steady, high-volume traffic?",
+      "options": [
+        { "id": "a", "text": "Provisioned Throughput (reserved capacity units)" },
+        { "id": "b", "text": "Spot-only preemptible notebooks" },
+        { "id": "c", "text": "Free tier developer keys" },
+        { "id": "d", "text": "Per-seat IDE licensing" }
+      ],
+      "answer": ["a"],
+      "explanation": "Provisioned Throughput reserves dedicated model capacity at a lower effective per-token rate for steady workloads without requiring you to manage GPUs."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Why do output tokens typically cost 3x to 5x more than input tokens on managed platforms?",
+      "options": [
+        { "id": "a", "text": "Output tokens are encrypted with stronger keys" },
+        { "id": "b", "text": "Autoregressive token-by-token decoding is memory-bandwidth bound compared to parallel prefill" },
+        { "id": "c", "text": "Input tokens are never processed by the GPU" },
+        { "id": "d", "text": "Output tokens include free vector storage" }
+      ],
+      "answer": ["b"],
+      "explanation": "Prefill processes input tokens in parallel, whereas decode generates one token at a time, making output tokens more expensive in GPU time."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Which service is Google Cloud's primary managed AI platform for Gemini and Model Garden?",
+      "options": [
+        { "id": "a", "text": "AWS Bedrock" },
+        { "id": "b", "text": "Azure AI Foundry" },
+        { "id": "c", "text": "Google Vertex AI" },
+        { "id": "d", "text": "Cloudflare Workers KV" }
+      ],
+      "answer": ["c"],
+      "explanation": "Google Vertex AI hosts Gemini, Model Garden partner/open models, Context Caching, and Agent Engine."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Which platform natively integrates with Microsoft Entra ID, Azure VNet, and first-party OpenAI models?",
+      "options": [
+        { "id": "a", "text": "AWS Bedrock" },
+        { "id": "b", "text": "Google Vertex AI" },
+        { "id": "c", "text": "Hugging Face Spaces" },
+        { "id": "d", "text": "Azure AI Foundry" }
+      ],
+      "answer": ["d"],
+      "explanation": "Azure AI Foundry provides first-party OpenAI models alongside a multi-vendor catalog with Entra ID and VNet integration."
+    },
+    {
+      "id": "q9",
+      "type": "truefalse",
+      "text": "True or False: Using a managed AI platform automatically redacts all PII from your prompts unless you configure otherwise.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Guardrails and PII redaction must be explicitly enabled and configured; they are not automatic defaults on raw inference calls."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "In the lesson's TCO script, what happened at 15,000,000 requests/month?",
+      "options": [
+        { "id": "a", "text": "Managed PAYG exceeded $100k/mo while Provisioned and Self-Hosted became far cheaper" },
+        { "id": "b", "text": "Managed PAYG remained the cheapest option" },
+        { "id": "c", "text": "Self-Hosted cost $0 because GPUs were free" },
+        { "id": "d", "text": "Provisioned Throughput cost more than PAYG" }
+      ],
+      "answer": ["a"],
+      "explanation": "At 15M requests/month, PAYG reached $101,250/mo while Provisioned ($36,408) and Self-Hosted ($34,032) were roughly one-third the cost."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What is a common mistake when teams compare self-hosted GPU costs against managed API pricing?",
+      "options": [
+        { "id": "a", "text": "Including input tokens in the calculation" },
+        { "id": "b", "text": "Omitting MLOps/SRE engineering labor and peak-to-average idle capacity" },
+        { "id": "c", "text": "Using 730 hours per month" },
+        { "id": "d", "text": "Measuring output token counts" }
+      ],
+      "answer": ["b"],
+      "explanation": "Comparing only raw GPU hourly rates against token prices ignores on-call SRE/MLOps salaries and idle capacity needed for peak bursts."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Which availability concern remains your team's responsibility even when calling a managed endpoint?",
+      "options": [
+        { "id": "a", "text": "Cooling the cloud provider's GPU racks" },
+        { "id": "b", "text": "Loading base model weights onto VRAM" },
+        { "id": "c", "text": "Client-side retries with backoff, circuit breakers, and cross-region failover" },
+        { "id": "d", "text": "Replacing faulty NVLink switches" }
+      ],
+      "answer": ["c"],
+      "explanation": "Applications must handle transient 429/503 responses with backoff, circuit breakers, and regional failover."
+    },
+    {
+      "id": "q13",
+      "type": "truefalse",
+      "text": "True or False: AWS Bedrock's Converse API lets you call models from multiple providers using a single request/response structure.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Bedrock Converse provides a consistent schema for messages, system prompts, and tool definitions across supported models."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Why do verbose chain-of-thought prompts increase managed API bills faster than expected?",
+      "options": [
+        { "id": "a", "text": "Providers charge extra per JSON key" },
+        { "id": "b", "text": "Reasoning tokens count as output tokens, which are priced several times higher than input tokens" },
+        { "id": "c", "text": "Input tokens are billed twice" },
+        { "id": "d", "text": "Streaming disables token accounting" }
+      ],
+      "answer": ["b"],
+      "explanation": "Long generated reasoning chains multiply output token volume at the higher output-token rate."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What makes a managed AI platform the default starting point for new LLM features?",
+      "options": [
+        { "id": "a", "text": "Zero GPU operations, instant multi-model access, and pay-per-use scaling" },
+        { "id": "b", "text": "Guaranteed lowest unit cost at 100% GPU utilization" },
+        { "id": "c", "text": "Ability to run air-gapped on an offline laptop" },
+        { "id": "d", "text": "Full control over custom CUDA kernels" }
+      ],
+      "answer": ["a"],
+      "explanation": "Managed platforms minimize time-to-market and avoid fixed GPU/ops overhead while traffic is uncertain or low."
+    },
+    {
+      "id": "q16",
+      "type": "truefalse",
+      "text": "True or False: On a managed AI platform, the cloud provider is responsible for the accuracy of your custom RAG retrieval chunks.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Document curation, chunking quality, and retrieval evaluation remain the engineering team's responsibility."
+    }
+  ]
+}

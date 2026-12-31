@@ -1,0 +1,425 @@
+{
+  "title": "GenAI Track 27-00: Using a Coding Assistant Well",
+  "topic": "genai",
+  "difficulty": "beginner",
+  "module": "genai/27-ai-assisted-development-and-python-for-ai/00-using-a-coding-assistant-well/README.md",
+  "description": "Packing bounded context bundles, working in small verifiable diffs, pinning constraints, and catching assistant hallucinations.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What four elements belong in a minimal context bundle when asking an assistant for a new function?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Task goal, exact function signature, invariants, and a failing test case"
+        },
+        {
+          "id": "b",
+          "text": "The entire repository, git log, and Dockerfiles"
+        },
+        {
+          "id": "c",
+          "text": "Only a one-sentence description with no types or tests"
+        },
+        {
+          "id": "d",
+          "text": "Production API keys and environment variable values"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "A bounded context bundle gives the assistant the exact contract (signature, invariants, and test) without diluting attention with unrelated files."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Why is dumping 10 unrelated files into a coding assistant prompt counterproductive?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It automatically deletes your local git branches"
+        },
+        {
+          "id": "b",
+          "text": "It dilutes attention and causes the assistant to mimic unrelated patterns"
+        },
+        {
+          "id": "c",
+          "text": "Python refuses to import modules mentioned in prompts"
+        },
+        {
+          "id": "d",
+          "text": "It disables type hints in the generated code"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Irrelevant files add noise, increase token usage, and lead the assistant to copy conventions that do not fit the target module."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What happens in `range(0, len(text), size - overlap)` if `overlap == size` and you omit validation?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It returns an empty list cleanly"
+        },
+        {
+          "id": "b",
+          "text": "It splits text into single-character chunks"
+        },
+        {
+          "id": "c",
+          "text": "`range()` raises `ValueError` because the step is zero"
+        },
+        {
+          "id": "d",
+          "text": "It automatically halves the overlap"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "When `overlap == size`, `step` is `0`, and `range(..., 0)` raises `ValueError: range() arg 3 must not be zero`."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "In `demo_00.py`, what does `ContextBundle.render(max_chars=450)` enforce?",
+      "options": [
+        {
+          "id": "a",
+          "text": "That the prompt contains at least 450 words"
+        },
+        {
+          "id": "b",
+          "text": "That all invariants are written in uppercase"
+        },
+        {
+          "id": "c",
+          "text": "That the assistant uses Pydantic v1"
+        },
+        {
+          "id": "d",
+          "text": "That the rendered context stays within a strict character budget"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Bounding the context bundle forces you to include only the essential signature, invariants, and test."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Why should you ask for one small diff (20-40 lines) at a time instead of an entire multi-file feature?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Small diffs isolate errors immediately when you run checks after each step"
+        },
+        {
+          "id": "b",
+          "text": "Python files cannot exceed 40 lines per module"
+        },
+        {
+          "id": "c",
+          "text": "Coding assistants cannot read more than one file"
+        },
+        {
+          "id": "d",
+          "text": "pytest only runs on single-file diffs"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Running tests after each small step catches misunderstandings or API mistakes before they compound."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "When an assistant-generated function fails a test, what is the best follow-up?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Ask it to 'try again' without sharing the error"
+        },
+        {
+          "id": "b",
+          "text": "Paste the exact traceback or assertion failure and state the violated invariant"
+        },
+        {
+          "id": "c",
+          "text": "Delete the failing test so the suite passes"
+        },
+        {
+          "id": "d",
+          "text": "Switch to a different programming language"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Providing the exact traceback and violated invariant lets the assistant target the real bug instead of guessing."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What is a common symptom of an assistant mixing library major versions?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Using `pytest` fixtures in test files"
+        },
+        {
+          "id": "b",
+          "text": "Using `dataclasses` with type hints"
+        },
+        {
+          "id": "c",
+          "text": "Emitting Pydantic v1 `.dict()` or `.parse_raw()` in a Pydantic v2 project"
+        },
+        {
+          "id": "d",
+          "text": "Returning `[]` for an empty input string"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Unless you pin the library version in your prompt, assistants often blend v1 and v2 idioms from training data."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "In `chunk_text('abcdef', 4, 2)`, why does the loop break when `start + size >= len(text)`?",
+      "options": [
+        {
+          "id": "a",
+          "text": "To raise a ValueError on short strings"
+        },
+        {
+          "id": "b",
+          "text": "To double the overlap on the last chunk"
+        },
+        {
+          "id": "c",
+          "text": "To skip the first character of the string"
+        },
+        {
+          "id": "d",
+          "text": "To avoid emitting an extra redundant trailing slice like `'ef'`"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Once `start + size` reaches the end of `text`, the final window already covers the remaining characters."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Which constraint should you pin explicitly in a prompt before asking for code?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Python version, allowed dependencies, and error-handling policy"
+        },
+        {
+          "id": "b",
+          "text": "Your laptop's screen resolution"
+        },
+        {
+          "id": "c",
+          "text": "The color theme of your IDE"
+        },
+        {
+          "id": "d",
+          "text": "The number of CPU cores on the CI runner"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Pinning Python version, allowed packages, and error policy prevents the assistant from inventing dependencies or swallowing errors."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What does it mean that 'you own the architecture' when working with an assistant?",
+      "options": [
+        {
+          "id": "a",
+          "text": "You must type every boilerplate line manually without an assistant"
+        },
+        {
+          "id": "b",
+          "text": "You decide system boundaries, contracts, and invariants rather than delegating design decisions blindly"
+        },
+        {
+          "id": "c",
+          "text": "You never run automated tests on assistant code"
+        },
+        {
+          "id": "d",
+          "text": "You commit all generated files without reading them"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Assistants are great at drafting implementations within clear boundaries, but humans must own the architecture and invariants."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Which check should you run immediately after an assistant generates a new typed helper?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Rebuild the production Docker image"
+        },
+        {
+          "id": "b",
+          "text": "Deploy to staging without tests"
+        },
+        {
+          "id": "c",
+          "text": "Run the targeted unit test and static type/lint check"
+        },
+        {
+          "id": "d",
+          "text": "Delete the docstrings"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Fast unit tests and type/lint checks catch hallucinated APIs and edge-case bugs in seconds."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What happens in `demo_00.py` when `chunk_text('', 4, 2)` is called?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It raises `ValueError`"
+        },
+        {
+          "id": "b",
+          "text": "It returns `['']`"
+        },
+        {
+          "id": "c",
+          "text": "It loops forever"
+        },
+        {
+          "id": "d",
+          "text": "It returns `[]`"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "`if not text: return []` handles empty input explicitly."
+    },
+    {
+      "id": "q13",
+      "type": "truefalse",
+      "text": "True or False: Asking an assistant to generate both the implementation and the tests in the same prompt guarantees the requirements are met.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "false"
+      ],
+      "explanation": "If the assistant misunderstands a requirement, it will generate tests that confirm its own buggy assumptions."
+    },
+    {
+      "id": "q14",
+      "type": "truefalse",
+      "text": "True or False: Coding assistants can invent plausible-looking keyword arguments that do not exist in the installed library version.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "true"
+      ],
+      "explanation": "Hallucinated parameters and outdated APIs are among the most common assistant errors, which is why runnable checks are mandatory."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What is the role of `@dataclass(frozen=True)` on `ContextBundle` in `demo_00.py`?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It makes the context bundle immutable once constructed"
+        },
+        {
+          "id": "b",
+          "text": "It encrypts the prompt before sending"
+        },
+        {
+          "id": "c",
+          "text": "It runs pytest automatically"
+        },
+        {
+          "id": "d",
+          "text": "It converts the class into an HTTP server"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "`frozen=True` prevents accidental mutation of the context bundle fields."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "If an assistant produces a sprawling 200-line rewrite when you only asked for a small helper, what should you do?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Merge it anyway to save time"
+        },
+        {
+          "id": "b",
+          "text": "Revert, narrow the prompt to one function and its signature, and re-run"
+        },
+        {
+          "id": "c",
+          "text": "Disable all linters"
+        },
+        {
+          "id": "d",
+          "text": "Add more unrelated files to the next prompt"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Large unrequested diffs hide regressions; reverting and scoping down keeps the codebase clean and verifiable."
+    }
+  ]
+}

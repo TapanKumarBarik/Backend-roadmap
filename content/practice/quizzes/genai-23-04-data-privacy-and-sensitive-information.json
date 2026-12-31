@@ -1,0 +1,211 @@
+{
+  "title": "GenAI Track 23 — 04: Data Privacy and Sensitive Information",
+  "topic": "genai",
+  "difficulty": "intermediate",
+  "module": "genai/23-ai-security-and-governance/04-data-privacy-and-sensitive-information/README.md",
+  "description": "PII and secret detection, irreversible redaction vs. keyed HMAC pseudonymization, safe structured logging, semantic cache isolation, and TTL retention.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Why should you use keyed HMAC-SHA256 instead of plain SHA-256 when pseudonymizing email addresses in logs?",
+      "options": [
+        { "id": "a", "text": "Plain SHA-256 over a small input space like emails can be reversed via precomputed dictionary/rainbow attacks" },
+        { "id": "b", "text": "SHA-256 cannot hash ASCII characters" },
+        { "id": "c", "text": "HMAC compresses the log file by 90%" },
+        { "id": "d", "text": "Plain SHA-256 is non-deterministic" }
+      ],
+      "answer": ["a"],
+      "explanation": "A secret KMS-managed key in HMAC prevents attackers with log access from precomputing hashes of candidate emails."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Which handling strategy is appropriate for API keys (`sk-...`) and SSNs found in user prompts?",
+      "options": [
+        { "id": "a", "text": "Store them in plaintext for debugging" },
+        { "id": "b", "text": "Irreversible redaction (e.g., `[API_KEY_REDACTED]`, `[SSN_REDACTED]`) before LLM egress and logging" },
+        { "id": "c", "text": "Base64-encode them in S3" },
+        { "id": "d", "text": "Include them in the system prompt" }
+      ],
+      "answer": ["b"],
+      "explanation": "Credentials and high-sensitivity identifiers should be stripped irreversibly, never logged or forwarded."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What should a production LLM telemetry log record instead of raw prompts and completions?",
+      "options": [
+        { "id": "a", "text": "Full unredacted user messages and JWTs" },
+        { "id": "b", "text": "Nothing at all, including no latency metrics" },
+        { "id": "c", "text": "Scrubbed text (or hashes), redaction counts, token counts, latency, and request IDs" },
+        { "id": "d", "text": "Only the user's raw SSN" }
+      ],
+      "answer": ["c"],
+      "explanation": "Structured observability captures operational metrics and scrubbed events without creating a PII liability."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Why is a global semantic cache (keyed only by prompt embedding) dangerous in a multi-user LLM app?",
+      "options": [
+        { "id": "a", "text": "It doubles GPU VRAM usage" },
+        { "id": "b", "text": "It breaks Unicode NFKC normalization" },
+        { "id": "c", "text": "It forces temperature to 1.0" },
+        { "id": "d", "text": "A semantically similar query from User B can return User A's private cached response" }
+      ],
+      "answer": ["d"],
+      "explanation": "Semantic caches must be partitioned by `tenant_id` and `user_id` (or disabled on authenticated routes)."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Which storage tiers must a GDPR 'right to erasure' deletion job cover in a RAG system?",
+      "options": [
+        { "id": "a", "text": "Primary databases, vector store chunks/embeddings, caches, and PII-bearing log archives" },
+        { "id": "b", "text": "Only the browser's `localStorage`" },
+        { "id": "c", "text": "Only the Python source code files" },
+        { "id": "d", "text": "Only the DNS cache" }
+      ],
+      "answer": ["a"],
+      "explanation": "Leaving a user's support-ticket embeddings in the vector store after deleting their SQL row violates erasure guarantees."
+    },
+    {
+      "id": "q6",
+      "type": "truefalse",
+      "text": "True or False: Signing a Zero Data Retention (ZDR) agreement with an LLM provider removes the need to scrub secrets locally.",
+      "options": [
+        { "true": "True", "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Even with ZDR, unredacted secrets still cross the network and can leak into your own logs, APM traces, or model completions."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "In `lesson04_pii_redaction.py`, what did `apply_retention` do to record `r1` (`2026-04-01`) when `now` was `2026-06-01` and `ttl_days=30`?",
+      "options": [
+        { "id": "a", "text": "Kept it for another 30 days" },
+        { "id": "b", "text": "Purged it because it was older than the 30-day cutoff (`2026-05-02`)" },
+        { "id": "c", "text": "Encrypted it with HMAC" },
+        { "id": "d", "text": "Moved it to the vector store" }
+      ],
+      "answer": ["b"],
+      "explanation": "`r1` predated the 30-day cutoff and was purged (`purged=1`), leaving `r2` and `r3`."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Why should regex-based PII scrubbers be paired with an NER detector (like Presidio) for unstructured customer text?",
+      "options": [
+        { "id": "a", "text": "Regexes cannot match digits" },
+        { "id": "b", "text": "NER detectors replace TLS" },
+        { "id": "c", "text": "Regexes catch structured tokens (SSNs, emails, `sk-` keys) well, but miss free-text names and street addresses" },
+        { "id": "d", "text": "Regexes only work in Python 2" }
+      ],
+      "answer": ["c"],
+      "explanation": "Combining deterministic regexes with statistical/NER detectors improves recall on unstructured prose."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Which OWASP LLM Top 10 risk covers PII, credential, and proprietary data leakage?",
+      "options": [
+        { "id": "a", "text": "LLM03: Supply Chain" },
+        { "id": "b", "text": "LLM06: Excessive Agency" },
+        { "id": "c", "text": "LLM10: Unbounded Consumption" },
+        { "id": "d", "text": "LLM02: Sensitive Information Disclosure" }
+      ],
+      "answer": ["d"],
+      "explanation": "LLM02 addresses unintended disclosure of PII, secrets, or confidential data."
+    },
+    {
+      "id": "q10",
+      "type": "truefalse",
+      "text": "True or False: Keyed HMAC pseudonymization allows correlating a user's events across logs without storing their raw email address.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "The same email deterministically produces the same `usr_<digest>` token under the same secret key."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "How should you tag chunks in a vector database so a user deletion request can purge them cleanly?",
+      "options": [
+        { "id": "a", "text": "Tag every chunk with `user_id` and `tenant_id` metadata" },
+        { "id": "b", "text": "Strip all metadata at ingestion" },
+        { "id": "c", "text": "Store chunks in a single unindexed blob" },
+        { "id": "d", "text": "Use random UUIDs with no user mapping" }
+      ],
+      "answer": ["a"],
+      "explanation": "Indexing `user_id` and `tenant_id` allows fast, verifiable deletion of all vectors belonging to a user."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "In `lesson04_pii_redaction.py`, what did `scrub_text` output for `alice@example.com`?",
+      "options": [
+        { "id": "a", "text": "`alice@example.com`" },
+        { "id": "b", "text": "`[EMAIL:usr_7b959531b2]`" },
+        { "id": "c", "text": "`[SSN_REDACTED]`" },
+        { "id": "d", "text": "`[API_KEY_REDACTED]`" }
+      ],
+      "answer": ["b"],
+      "explanation": "Emails were replaced with a keyed HMAC pseudonym (`[EMAIL:usr_7b959531b2]`)."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Where should the secret key used for HMAC pseudonymization be stored and managed?",
+      "options": [
+        { "id": "a", "text": "Hardcoded in frontend JavaScript" },
+        { "id": "b", "text": "Committed to the public GitHub README" },
+        { "id": "c", "text": "In a secrets manager / KMS with periodic key rotation" },
+        { "id": "d", "text": "Inside the prompt sent to the LLM" }
+      ],
+      "answer": ["c"],
+      "explanation": "Keep HMAC keys in KMS/secrets management so log readers cannot compute or invert pseudonyms."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What is 'inbound / cross-user leakage' in the context of model training or caching?",
+      "options": [
+        { "id": "a", "text": "A TLS certificate expiring" },
+        { "id": "b", "text": "A user forgetting their password" },
+        { "id": "c", "text": "A linter failing on line endings" },
+        { "id": "d", "text": "Sensitive data fine-tuned into weights or cached globally being regurgitated to another user" }
+      ],
+      "answer": ["d"],
+      "explanation": "Memorized training data or shared caches can expose one user's private information to another user."
+    },
+    {
+      "id": "q15",
+      "type": "truefalse",
+      "text": "True or False: Response scrubbers on the outbound path provide a second safety net if the model echoes sensitive patterns.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Scrubbing both ingress (before LLM/logs) and egress (before returning to user) catches echoed PII or secrets."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Which principle of data privacy dictates sending only the minimum fields necessary to complete an LLM task?",
+      "options": [
+        { "id": "a", "text": "Data minimization" },
+        { "id": "b", "text": "Maximal context stuffing" },
+        { "id": "c", "text": "Greedy decoding" },
+        { "id": "d", "text": "Speculative execution" }
+      ],
+      "answer": ["a"],
+      "explanation": "Data minimization reduces breach and compliance scope by never transmitting or storing unnecessary PII."
+    }
+  ]
+}

@@ -1,0 +1,417 @@
+{
+  "title": "GenAI Context Engineering 05: Tool Results & Long Outputs",
+  "topic": "genai",
+  "difficulty": "intermediate",
+  "module": "genai/24-context-engineering/05-tool-results-and-long-outputs/README.md",
+  "description": "Trimming tool outputs in host code, offloading full payloads to artifact:// pointers, and keeping multi-step agents on task.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Why are raw tool outputs especially expensive in multi-step agent loops?",
+      "options": [
+        {
+          "id": "a",
+          "text": "They are re-sent in the message history on every subsequent step"
+        },
+        {
+          "id": "b",
+          "text": "Tool outputs are billed at 10x the rate of user text"
+        },
+        {
+          "id": "c",
+          "text": "Providers disable caching whenever tools are used"
+        },
+        {
+          "id": "d",
+          "text": "Tool outputs cannot be tokenized"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "An unthrottled output at step 1 is re-paid at steps 2, 3, ..., k."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What is the main flaw of naive head slicing (raw_output[:1000]) on logs or test output?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It is too slow in Python"
+        },
+        {
+          "id": "b",
+          "text": "Errors, stack traces, and exit summaries usually appear near the tail or middle, not the first 1,000 chars"
+        },
+        {
+          "id": "c",
+          "text": "It breaks JSON schemas"
+        },
+        {
+          "id": "d",
+          "text": "It increases token count"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Head-only slicing discards the diagnostic lines at the bottom."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What does pointer offloading inject into the context instead of a 3,361-token raw log?",
+      "options": [
+        {
+          "id": "a",
+          "text": "An empty string"
+        },
+        {
+          "id": "b",
+          "text": "A base64-encoded zip file"
+        },
+        {
+          "id": "c",
+          "text": "An artifact:// ID, size metadata, Head, Key error matches, and Tail (~99 tokens)"
+        },
+        {
+          "id": "d",
+          "text": "Only the word 'TRUNCATED'"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "A structured preview preserves key diagnostics while keeping the full payload external."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "In Lesson 05's 5-step simulation, how much did pointer offloading reduce cumulative input tokens?",
+      "options": [
+        {
+          "id": "a",
+          "text": "15.0%"
+        },
+        {
+          "id": "b",
+          "text": "42.3%"
+        },
+        {
+          "id": "c",
+          "text": "50.0%"
+        },
+        {
+          "id": "d",
+          "text": "86.7% (from 56,415 down to 7,485 tokens)"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Replacing 3,361-token logs with 99-token previews cut 5-step tokens by 86.7%."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Where should inline_token_cap be enforced?",
+      "options": [
+        {
+          "id": "a",
+          "text": "In the host runtime's tool-execution wrapper before appending to history"
+        },
+        {
+          "id": "b",
+          "text": "As a polite request in the system prompt"
+        },
+        {
+          "id": "c",
+          "text": "Inside the model's tokenizer"
+        },
+        {
+          "id": "d",
+          "text": "Only after the agent finishes"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The host owns tool execution and must enforce hard caps in code."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What companion tool makes pointer offloading lossless when the model genuinely needs omitted lines?",
+      "options": [
+        {
+          "id": "a",
+          "text": "clear_history()"
+        },
+        {
+          "id": "b",
+          "text": "read_artifact(id, start_line, end_line) or grep_artifact(id, pattern)"
+        },
+        {
+          "id": "c",
+          "text": "increase_temperature()"
+        },
+        {
+          "id": "d",
+          "text": "drop_system_prompt()"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "A targeted read/grep tool lets the agent inspect specific slices of the offloaded artifact on demand."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "In ToolOutputProcessor.process, what happens when raw_tokens <= inline_token_cap?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The output is still offloaded"
+        },
+        {
+          "id": "b",
+          "text": "An error is raised"
+        },
+        {
+          "id": "c",
+          "text": "The raw output is returned directly without offloading"
+        },
+        {
+          "id": "d",
+          "text": "The output is doubled"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Small tool outputs fit comfortably inline without indirection."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Besides lower cost, how does trimming 247 INFO lines down to 3 ERROR/FATAL lines help accuracy?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It increases context_limit"
+        },
+        {
+          "id": "b",
+          "text": "It forces the model to guess"
+        },
+        {
+          "id": "c",
+          "text": "It removes the need for a user query"
+        },
+        {
+          "id": "d",
+          "text": "It raises signal-to-noise ratio and prevents attention dilution"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Removing boilerplate log noise keeps attention focused on diagnostic signals."
+    },
+    {
+      "id": "q9",
+      "type": "truefalse",
+      "text": "True or False: Offloading a 3,361-token tool output only saves tokens on the single step where the tool was called.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "false"
+      ],
+      "explanation": "Because history is re-sent every turn, offloading saves those tokens on every subsequent step too."
+    },
+    {
+      "id": "q10",
+      "type": "truefalse",
+      "text": "True or False: Telling the model 'please keep tool outputs short' in the system prompt enforces a hard byte limit on tool return values.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "false"
+      ],
+      "explanation": "Tools are executed by host code; only host code can bound what a tool returns."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "In Lesson 05's sample preview, which lines were extracted into 'Key matches'?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Lines containing INFO"
+        },
+        {
+          "id": "b",
+          "text": "Lines containing ERROR or FATAL"
+        },
+        {
+          "id": "c",
+          "text": "Every 10th line"
+        },
+        {
+          "id": "d",
+          "text": "Only blank lines"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Filtering for ERROR and FATAL surfaces the root-cause lines."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What is a common debugging trap when offloading tool outputs?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Forgetting to include the artifact:// ID or providing no tool to read it back"
+        },
+        {
+          "id": "b",
+          "text": "Keeping the preview under 150 tokens"
+        },
+        {
+          "id": "c",
+          "text": "Using deterministic artifact IDs"
+        },
+        {
+          "id": "d",
+          "text": "Checking raw_tokens before storing"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Without the ID and a read-back tool, the agent cannot drill into details if needed."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "If a tool returns a 10,000-row SQL result, what is the best host-side handling?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Paste all 10,000 rows into the prompt"
+        },
+        {
+          "id": "b",
+          "text": "Return an empty list"
+        },
+        {
+          "id": "c",
+          "text": "Store the full CSV/JSON as an artifact and return row count, column names, and top 5 sample rows"
+        },
+        {
+          "id": "d",
+          "text": "Retry the SQL query 5 times"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Schema + count + small sample + pointer gives the model everything it needs to reason."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "In Lesson 05's code, what was the token size of the offloaded preview compared to the 3,361-token raw log?",
+      "options": [
+        {
+          "id": "a",
+          "text": "1,500 tokens"
+        },
+        {
+          "id": "b",
+          "text": "500 tokens"
+        },
+        {
+          "id": "c",
+          "text": "3,361 tokens"
+        },
+        {
+          "id": "d",
+          "text": "99 tokens"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The preview compressed 3,361 tokens down to 99 tokens."
+    },
+    {
+      "id": "q15",
+      "type": "truefalse",
+      "text": "True or False: Repeating a failing tool call 4 times with a 500-line stack trace compounds both cost and context clutter.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "true"
+      ],
+      "explanation": "Repeat guards plus output offloading prevent runaway cost and noise."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What is the core rule of Lesson 05?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Never use tools in agents"
+        },
+        {
+          "id": "b",
+          "text": "Store bulky tool payloads externally and inject bounded previews with artifact:// pointers"
+        },
+        {
+          "id": "c",
+          "text": "Always inline full logs so nothing is missed"
+        },
+        {
+          "id": "d",
+          "text": "Set inline_token_cap to infinity"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Pointers instead of payloads keep multi-step agents fast, cheap, and focused."
+    }
+  ]
+}

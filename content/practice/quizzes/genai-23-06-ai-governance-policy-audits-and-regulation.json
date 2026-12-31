@@ -1,0 +1,211 @@
+{
+  "title": "GenAI Track 23 — 06: AI Governance: Policy, Audits and Regulation",
+  "topic": "genai",
+  "difficulty": "intermediate",
+  "module": "genai/23-ai-security-and-governance/06-ai-governance-policy-audits-and-regulation/README.md",
+  "description": "Organizational AI policies, tamper-evident hash-chained audit logs, EU AI Act risk tiers, NIST AI RMF functions, and verifying current regulatory rules.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What are the four core functions of the NIST AI Risk Management Framework (AI RMF 1.0)?",
+      "options": [
+        { "id": "a", "text": "Govern, Map, Measure, Manage" },
+        { "id": "b", "text": "Prompt, Retrieve, Generate, Cache" },
+        { "id": "c", "text": "Train, Quantize, Prune, Serve" },
+        { "id": "d", "text": "Encrypt, Compress, Hash, Sign" }
+      ],
+      "answer": ["a"],
+      "explanation": "NIST AI RMF organizes AI risk management into Govern, Map, Measure, and Manage."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Under the EU AI Act, what primarily determines whether an AI system is High-Risk vs. Limited-Risk?",
+      "options": [
+        { "id": "a", "text": "The number of parameters in the model" },
+        { "id": "b", "text": "The intended use-case domain and impact (e.g., hiring or credit vs. FAQ chatbot)" },
+        { "id": "c", "text": "Whether it is written in Python or Rust" },
+        { "id": "d", "text": "Whether it uses `safetensors` or `.pt`" }
+      ],
+      "answer": ["b"],
+      "explanation": "Risk-based regulation classifies systems by use case and impact, not model size."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "In `lesson06_governance_audit.py`, how did `AuditChain.verify()` detect tampering on `chain.entries[1]`?",
+      "options": [
+        { "id": "a", "text": "It queried an external blockchain" },
+        { "id": "b", "text": "It checked the file's modification timestamp" },
+        { "id": "c", "text": "The recomputed SHA-256 of the modified payload no longer matched the stored `hash` (`hash mismatch at seq=2`)" },
+        { "id": "d", "text": "It compared against the LLM's system prompt" }
+      ],
+      "answer": ["c"],
+      "explanation": "Each entry hashes its canonicalized payload and `prev_hash`, so any post-hoc edit breaks verification."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Why does `AuditChain` use `json.dumps(payload, sort_keys=True)` before hashing?",
+      "options": [
+        { "id": "a", "text": "To encrypt the JSON keys" },
+        { "id": "b", "text": "To strip PII automatically" },
+        { "id": "c", "text": "To compress the payload" },
+        { "id": "d", "text": "To guarantee deterministic key ordering so the same payload always produces the exact same hash" }
+      ],
+      "answer": ["d"],
+      "explanation": "Canonical serialization ensures dictionary key order never causes false hash mismatches."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Which EU AI Act tier typically requires transparency disclosure (informing users they are interacting with AI)?",
+      "options": [
+        { "id": "a", "text": "Limited-Risk (e.g., user-facing chatbots and synthetic media)" },
+        { "id": "b", "text": "Minimal-Risk" },
+        { "id": "c", "text": "Unacceptable-Risk" },
+        { "id": "d", "text": "Zero-Risk" }
+      ],
+      "answer": ["a"],
+      "explanation": "Limited-Risk systems carry transparency obligations so users know they are interacting with AI or synthetic content."
+    },
+    {
+      "id": "q6",
+      "type": "truefalse",
+      "text": "True or False: Under risk-based AI regulation, a small classifier used for hiring or credit scoring is always Minimal-Risk.",
+      "options": [
+        { "true": "True", "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Hiring and credit scoring are High-Risk domains regardless of model architecture or parameter count."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What five elements belong in a practical organizational AI policy?",
+      "options": [
+        { "id": "a", "text": "Only GPU vendor preferences" },
+        { "id": "b", "text": "Approved models/vendors, data classification rules, risk tiering & HITL, incident/disclosure rules, and release/audit gates" },
+        { "id": "c", "text": "Only prompt engineering formatting tips" },
+        { "id": "d", "text": "Only marketing slogans" }
+      ],
+      "answer": ["b"],
+      "explanation": "An actionable AI policy translates governance into concrete engineering and release gates."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Why is logging `'model_used': 'gpt-4'` insufficient for an AI audit trail?",
+      "options": [
+        { "id": "a", "text": "JSON does not allow hyphens" },
+        { "id": "b", "text": "Auditors only accept XML" },
+        { "id": "c", "text": "Floating family names change over time; audits need the exact pinned model snapshot/SHA-256 and prompt/policy version" },
+        { "id": "d", "text": "Strings over 4 characters fail SHA-256" }
+      ],
+      "answer": ["c"],
+      "explanation": "Reproducing or auditing a past decision requires knowing the exact model revision, prompt hash, and policy version."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Where should engineers verify current legal effective dates and obligations for the EU AI Act?",
+      "options": [
+        { "id": "a", "text": "Random social-media threads" },
+        { "id": "b", "text": "Undated blog posts from 2022" },
+        { "id": "c", "text": "Python `pip` release notes" },
+        { "id": "d", "text": "Primary official publications such as EUR-Lex (`eur-lex.europa.eu`) and the European Commission AI Office" }
+      ],
+      "answer": ["d"],
+      "explanation": "Regulatory timelines evolve in phases; always check primary government portals for current rules."
+    },
+    {
+      "id": "q10",
+      "type": "truefalse",
+      "text": "True or False: Mutable database tables where admins can silently `UPDATE` past records meet audit-grade immutability requirements.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Audit logs should be append-only (e.g., WORM storage / S3 Object Lock) and/or hash-chained so tampering is evident."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "In `lesson06_governance_audit.py`, how was 'Citizen Social Score' classified?",
+      "options": [
+        { "id": "a", "text": "`UNACCEPTABLE (Prohibited)`" },
+        { "id": "b", "text": "`MINIMAL_RISK`" },
+        { "id": "c", "text": "`LIMITED_RISK`" },
+        { "id": "d", "text": "`HIGH_RISK`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Social scoring and subliminal manipulation fall into the Unacceptable (Prohibited) tier."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Which ISO standard specifically defines requirements for an AI Management System (AIMS)?",
+      "options": [
+        { "id": "a", "text": "ISO 8601" },
+        { "id": "b", "text": "ISO/IEC 42001" },
+        { "id": "c", "text": "ISO 9000-1987" },
+        { "id": "d", "text": "RFC 7231" }
+      ],
+      "answer": ["b"],
+      "explanation": "ISO/IEC 42001 is the international management-system standard for AI governance."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What should an audit log store for inputs and outputs when privacy rules forbid storing raw PII?",
+      "options": [
+        { "id": "a", "text": "Nothing at all" },
+        { "id": "b", "text": "Raw unredacted SSNs" },
+        { "id": "c", "text": "Scrubbed summaries and/or cryptographic hashes alongside metadata (`actor`, `action`, `model_id`)" },
+        { "id": "d", "text": "The user's plaintext password" }
+      ],
+      "answer": ["c"],
+      "explanation": "Scrubbed payloads or hashes preserve auditability without creating a PII leak."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "When must an AI system's risk assessment and governance review be re-run?",
+      "options": [
+        { "id": "a", "text": "Never after initial launch" },
+        { "id": "b", "text": "Only when the CSS theme changes" },
+        { "id": "c", "text": "Once every 10 years" },
+        { "id": "d", "text": "On major changes to models, prompts, RAG data sources, tools, or intended use" }
+      ],
+      "answer": ["d"],
+      "explanation": "Model drift, new data sources, or new agent tools can change the risk profile and require re-evaluation."
+    },
+    {
+      "id": "q15",
+      "type": "truefalse",
+      "text": "True or False: 'Shadow AI' refers to employees pasting confidential company data into unapproved external AI tools.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Clear organizational AI policies and approved internal tools with ZDR help eliminate shadow AI."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "In `AuditChain`, what is `prev_hash` for the very first entry (`seq=1`)?",
+      "options": [
+        { "id": "a", "text": "64 zeros (`'0' * 64`)" },
+        { "id": "b", "text": "The user's email address" },
+        { "id": "c", "text": "A random float" },
+        { "id": "d", "text": "`None`" }
+      ],
+      "answer": ["a"],
+      "explanation": "The genesis entry anchors `prev_hash` to `'0' * 64` so `verify()` checks the entire chain from `seq=1`."
+    }
+  ]
+}

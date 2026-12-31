@@ -1,0 +1,211 @@
+{
+  "title": "GenAI 25.02: Managed Agent Services",
+  "topic": "genai",
+  "difficulty": "intermediate",
+  "module": "genai/25-managed-ai-platforms/02-managed-agent-services/README.md",
+  "description": "What managed agent runtimes (Bedrock Agents, Vertex AI Agent Engine, OpenAI Assistants/Responses) handle for you, Return of Control for HITL, and where platform limits constrain production systems.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Which set of capabilities does a managed agent service run on the provider's servers?",
+      "options": [
+        { "id": "a", "text": "The ReAct orchestration loop, session memory, managed RAG, and sandboxed code execution" },
+        { "id": "b", "text": "Only static DNS resolution" },
+        { "id": "c", "text": "Your frontend React bundle compilation" },
+        { "id": "d", "text": "Your local laptop's SQLite database" }
+      ],
+      "answer": ["a"],
+      "explanation": "Managed agent services handle the tool-calling loop, session state, knowledge-base retrieval, and code interpreter sandboxes."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What does 'Return of Control' do in a managed agent runtime?",
+      "options": [
+        { "id": "a", "text": "Deletes the user's session history" },
+        { "id": "b", "text": "Pauses the agent loop and returns the proposed tool call to your application to execute or approve" },
+        { "id": "c", "text": "Upgrades the base model automatically" },
+        { "id": "d", "text": "Disables all step limits" }
+      ],
+      "answer": ["b"],
+      "explanation": "Return of Control lets your backend run private internal tools or require human-in-the-loop approval before returning the tool result."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Why is passing a `session_id` useful in a managed agent API?",
+      "options": [
+        { "id": "a", "text": "It bypasses all token billing" },
+        { "id": "b", "text": "It forces deterministic outputs" },
+        { "id": "c", "text": "The platform reloads short-term turn history and session attributes without your client resending the full array" },
+        { "id": "d", "text": "It disables tool calling" }
+      ],
+      "answer": ["c"],
+      "explanation": "Managed session stores persist conversation turns and state server-side keyed by session_id."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Which limitation makes debugging managed agent services harder than debugging a custom Python loop?",
+      "options": [
+        { "id": "a", "text": "Managed agents cannot call APIs" },
+        { "id": "b", "text": "Managed agents do not support JSON" },
+        { "id": "c", "text": "Managed agents only run on weekends" },
+        { "id": "d", "text": "Orchestration prompts, retry policies, and context compaction are hidden inside the provider runtime" }
+      ],
+      "answer": ["d"],
+      "explanation": "Because the inner loop and prompt assembly are opaque, you must rely on trace logs instead of stepping through code."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "In the lesson's `ManagedAgentRuntime` example, what happened for order `ORD-202` ($240 refund)?",
+      "options": [
+        { "id": "a", "text": "It paused with `paused_for_approval` because the refund exceeded the $100 HITL threshold" },
+        { "id": "b", "text": "It refunded $240 immediately without approval" },
+        { "id": "c", "text": "It hit `stopped_max_iterations`" },
+        { "id": "d", "text": "It deleted the session" }
+      ],
+      "answer": ["a"],
+      "explanation": "The code-enforced HITL check intercepted `issue_refund` above $100 and returned `paused_for_approval`."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Why should destructive-action rules (e.g., refund caps) live in code rather than only in the agent's system prompt?",
+      "options": [
+        { "id": "a", "text": "System prompts are ignored by all models" },
+        { "id": "b", "text": "Prompt instructions are requests that can fail under edge cases or injection, whereas code checks are enforceable controls" },
+        { "id": "c", "text": "Code checks cost more tokens" },
+        { "id": "d", "text": "Cloud providers ban refund instructions in prompts" }
+      ],
+      "answer": ["b"],
+      "explanation": "Policy in code (Return of Control or tool-side authorization) guarantees enforcement even if the model is confused or tricked."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "When is a plain deterministic Python pipeline better than a managed ReAct agent?",
+      "options": [
+        { "id": "a", "text": "When the agent needs to browse arbitrary unknown websites" },
+        { "id": "b", "text": "When you want higher latency" },
+        { "id": "c", "text": "When the execution path is fixed (e.g., classify -> retrieve -> format)" },
+        { "id": "d", "text": "When you have no backend language" }
+      ],
+      "answer": ["c"],
+      "explanation": "Fixed workflows run faster, cheaper, and deterministically in ordinary code without an agent loop."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What happens when a managed agent exceeds its platform `max_iterations` cap?",
+      "options": [
+        { "id": "a", "text": "It restarts from turn 1 automatically" },
+        { "id": "b", "text": "It switches to a different cloud provider" },
+        { "id": "c", "text": "It disables all guardrails" },
+        { "id": "d", "text": "The runtime aborts the loop early to prevent infinite loops and runaway token spend" }
+      ],
+      "answer": ["d"],
+      "explanation": "Step and timeout caps bound cost and latency, though they can also cut off legitimate long-horizon tasks."
+    },
+    {
+      "id": "q9",
+      "type": "truefalse",
+      "text": "True or False: Managed agent definitions, session stores, and trace formats are completely standardized across AWS, GCP, and OpenAI with zero lock-in.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Managed agent services have provider-specific schemas, memory models, and deployment formats, creating higher lock-in than raw chat APIs."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What is the purpose of a managed Code Interpreter / sandbox inside an agent service?",
+      "options": [
+        { "id": "a", "text": "To run model-generated Python safely in an isolated microVM without exposing your app servers" },
+        { "id": "b", "text": "To compile C++ kernels on your users' browsers" },
+        { "id": "c", "text": "To replace unit tests in CI" },
+        { "id": "d", "text": "To store long-term user passwords" }
+      ],
+      "answer": ["a"],
+      "explanation": "Untrusted model-generated code must run in an isolated sandbox rather than your main application process."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What risk does rigid platform context compaction introduce in long managed-agent sessions?",
+      "options": [
+        { "id": "a", "text": "It increases GPU clock speed" },
+        { "id": "b", "text": "Important earlier tool outputs may be silently truncated or summarized away" },
+        { "id": "c", "text": "It makes the session_id invalid" },
+        { "id": "d", "text": "It converts JSON into XML" }
+      ],
+      "answer": ["b"],
+      "explanation": "When you don't control compaction logic, critical IDs or constraints from earlier turns can be dropped."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Which artifact should you always enable when running a managed agent in production?",
+      "options": [
+        { "id": "a", "text": "Hardcoded API keys in client JS" },
+        { "id": "b", "text": "Infinite step limits" },
+        { "id": "c", "text": "Orchestration trace logging (tool arguments, retrieved chunks, and per-step tokens)" },
+        { "id": "d", "text": "Public unauthenticated endpoints" }
+      ],
+      "answer": ["c"],
+      "explanation": "Traces are essential for diagnosing why an agent picked a tool or failed mid-loop."
+    },
+    {
+      "id": "q13",
+      "type": "truefalse",
+      "text": "True or False: Server-side tools in a managed agent service can invoke cloud functions such as AWS Lambda directly.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Managed agent services support server-side tool execution via cloud functions/APIs as well as Return of Control."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Why do teams often migrate off console-configured managed agents to code-first toolkits like ADK or LangGraph?",
+      "options": [
+        { "id": "a", "text": "Because managed agents cannot use RAG" },
+        { "id": "b", "text": "To gain deterministic branching, custom compaction, local debugging, and multi-cloud portability" },
+        { "id": "c", "text": "Because Python does not support HTTP calls" },
+        { "id": "d", "text": "To eliminate all automated testing" }
+      ],
+      "answer": ["b"],
+      "explanation": "Code-first frameworks restore full control over state, prompts, retries, and testing."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "In the lesson's script, how many steps did `small_refund` take to complete?",
+      "options": [
+        { "id": "a", "text": "2 steps (`lookup_order` then `issue_refund`)" },
+        { "id": "b", "text": "4 steps" },
+        { "id": "c", "text": "6 steps" },
+        { "id": "d", "text": "1 step" }
+      ],
+      "answer": ["a"],
+      "explanation": "`ORD-101` executed `lookup_order` and `issue_refund` ($45 <= $100) and completed in 2 steps."
+    },
+    {
+      "id": "q16",
+      "type": "truefalse",
+      "text": "True or False: Managed agent services are best suited for fast prototypes and standard internal assistants before custom orchestration needs emerge.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "They minimize initial boilerplate for standard tool+RAG assistants while trading away fine-grained loop control."
+    }
+  ]
+}

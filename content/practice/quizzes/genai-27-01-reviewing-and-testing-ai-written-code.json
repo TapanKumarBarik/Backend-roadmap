@@ -1,0 +1,425 @@
+{
+  "title": "GenAI Track 27-01: Reviewing and Testing AI-Written Code",
+  "topic": "genai",
+  "difficulty": "beginner",
+  "module": "genai/27-ai-assisted-development-and-python-for-ai/01-reviewing-and-testing-ai-written-code/README.md",
+  "description": "Tests-first workflows, catching mutable default arguments and swallowed exceptions, and keeping ownership of the design.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Why is writing tests before generating implementation code effective with coding assistants?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Tests lock in edge cases and error contracts independently of the assistant's assumptions"
+        },
+        {
+          "id": "b",
+          "text": "Python refuses to run functions without a test file"
+        },
+        {
+          "id": "c",
+          "text": "It eliminates the need for code review"
+        },
+        {
+          "id": "d",
+          "text": "It automatically deploys the service"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Tests written first act as an executable specification that catches bugs the assistant might otherwise encode in both code and post-hoc tests."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What bug is hidden in `def ai_append_turn_buggy(message: str, history: list[str] = [])`?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The function cannot accept strings longer than 10 characters"
+        },
+        {
+          "id": "b",
+          "text": "The default list `[]` is created once at function definition time and shared across calls"
+        },
+        {
+          "id": "c",
+          "text": "Type hints are invalid syntax in Python 3.10+"
+        },
+        {
+          "id": "d",
+          "text": "Lists cannot be appended inside a `try` block"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Mutable default arguments are evaluated once when `def` runs, causing independent callers to mutate the same list."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "In `demo_01.py`, what did `except Exception: return history` do when `message` exceeded 200 characters?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It logged the error to stderr and exited"
+        },
+        {
+          "id": "b",
+          "text": "It truncated the message to 200 characters"
+        },
+        {
+          "id": "c",
+          "text": "It swallowed the `ValueError` it had just raised and returned silently"
+        },
+        {
+          "id": "d",
+          "text": "It raised an `HTTPException`"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Broad `except Exception` blocks often hide validation errors and turn loud failures into silent corruption."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "How does `append_turn_fixed` avoid mutating the caller's list or sharing default state?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It uses `history: list[str] = []` and calls `.clear()`"
+        },
+        {
+          "id": "b",
+          "text": "It stores history in a global variable"
+        },
+        {
+          "id": "c",
+          "text": "It disables validation"
+        },
+        {
+          "id": "d",
+          "text": "It defaults `history` to `None` and creates `base = list(history) if history is not None else []`"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Using `None` as the default and copying into a fresh list keeps calls isolated and pure."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Which test in `run_spec` caught the mutable default bug in `ai_append_turn_buggy`?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Calling `fn('hello')` and `fn('world')` separately and asserting `a == ['hello']` and `b == ['world']`"
+        },
+        {
+          "id": "b",
+          "text": "Passing a 201-character string"
+        },
+        {
+          "id": "c",
+          "text": "Checking the function's docstring"
+        },
+        {
+          "id": "d",
+          "text": "Importing the module twice"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Two independent calls without passing `history` revealed both returned `['hello', 'world']`."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Which of these is a red flag during a code review of AI-generated async Python?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Using `list[str] | None = None`"
+        },
+        {
+          "id": "b",
+          "text": "Calling `time.sleep()` or `requests.get()` inside an `async def` function"
+        },
+        {
+          "id": "c",
+          "text": "Raising `ValueError` on empty input"
+        },
+        {
+          "id": "d",
+          "text": "Using `with open(...)` context managers"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Blocking I/O inside `async def` stalls the entire event loop for all concurrent requests."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What should you do if an assistant creates three unnecessary wrapper classes for a 15-line helper?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Keep them because more classes always mean better architecture"
+        },
+        {
+          "id": "b",
+          "text": "Add another factory class on top"
+        },
+        {
+          "id": "c",
+          "text": "Simplify or delete the extra layers so you keep ownership of the design"
+        },
+        {
+          "id": "d",
+          "text": "Skip writing tests for those classes"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Accidental complexity slows debugging; keeping ownership means rejecting unnecessary abstractions."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Why are tests generated *after* reading an assistant's implementation weaker than tests-first?",
+      "options": [
+        {
+          "id": "a",
+          "text": "They run slower in pytest"
+        },
+        {
+          "id": "b",
+          "text": "Python cannot collect tests written after code"
+        },
+        {
+          "id": "c",
+          "text": "They cannot use assertions"
+        },
+        {
+          "id": "d",
+          "text": "They tend to mirror what the code currently does rather than what the spec requires"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Post-hoc tests often share the same blind spots as the generated implementation."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "In `append_turn_fixed`, what happens when `message` is `'   '` (whitespace only)?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It strips the whitespace and raises `ValueError('message must not be empty')`"
+        },
+        {
+          "id": "b",
+          "text": "It appends `''` to `history`"
+        },
+        {
+          "id": "c",
+          "text": "It returns `None`"
+        },
+        {
+          "id": "d",
+          "text": "It silently ignores the call"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Stripping before checking `if not cleaned:` ensures whitespace-only messages are rejected."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Which security check belongs in every review of AI-generated backend code?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Checking that all variable names are single letters"
+        },
+        {
+          "id": "b",
+          "text": "Checking for hardcoded secrets, unvalidated inputs, and missing size bounds"
+        },
+        {
+          "id": "c",
+          "text": "Removing all type annotations"
+        },
+        {
+          "id": "d",
+          "text": "Replacing `ValueError` with `pass`"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Reviewing trust boundaries ensures secrets are not hardcoded and untrusted inputs are bounded and validated."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What does `run_spec(append_turn_fixed)` return in `demo_01.py`?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A list of two failures"
+        },
+        {
+          "id": "b",
+          "text": "`None`"
+        },
+        {
+          "id": "c",
+          "text": "`[]` (zero failures)"
+        },
+        {
+          "id": "d",
+          "text": "`['oversized input did not raise ValueError']`"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The reviewed and fixed function passes both the state isolation check and the oversized-input check."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What is the danger of merging AI-written code you do not understand?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It runs faster than hand-written code"
+        },
+        {
+          "id": "b",
+          "text": "Python refuses to import it in production"
+        },
+        {
+          "id": "c",
+          "text": "It automatically deletes unit tests"
+        },
+        {
+          "id": "d",
+          "text": "You cannot safely debug, extend, or reason about its failure modes in production"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Code ownership requires understanding how the code behaves under failure so you can maintain it."
+    },
+    {
+      "id": "q13",
+      "type": "truefalse",
+      "text": "True or False: If a linter passes and happy-path tests are green, AI-written code needs no manual review.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "false"
+      ],
+      "explanation": "Linters and happy-path tests miss swallowed exceptions, security boundaries, and subtle state-sharing bugs."
+    },
+    {
+      "id": "q14",
+      "type": "truefalse",
+      "text": "True or False: Broad `except Exception` blocks in generated code should be inspected to verify they do not hide real failures.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "true"
+      ],
+      "explanation": "Silent exception swallowing is one of the most frequent bugs in AI-generated Python."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Which edge cases should be included in a tests-first spec for a text helper?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Empty/whitespace strings, boundary lengths, repeated calls, and invalid inputs"
+        },
+        {
+          "id": "b",
+          "text": "Only one normal lowercase string"
+        },
+        {
+          "id": "c",
+          "text": "Only docstring formatting"
+        },
+        {
+          "id": "d",
+          "text": "Only print statement output"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Testing boundaries, repeated calls, and error paths exposes the most common implementation bugs."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What is the recommended sequence in the tests-first assistant workflow?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Generate code -> Deploy -> Write tests"
+        },
+        {
+          "id": "b",
+          "text": "Write failing spec tests -> Generate candidate code -> Run tests -> Review diff"
+        },
+        {
+          "id": "c",
+          "text": "Ask assistant to delete old tests -> Generate code"
+        },
+        {
+          "id": "d",
+          "text": "Skip tests and rely on print debugging"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Writing failing tests first, generating code, running tests, and reviewing the diff keeps quality high."
+    }
+  ]
+}

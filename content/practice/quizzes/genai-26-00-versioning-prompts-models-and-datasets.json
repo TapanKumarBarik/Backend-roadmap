@@ -1,0 +1,409 @@
+{
+  "title": "LLMOps 00: Versioning Prompts, Models and Datasets",
+  "topic": "genai",
+  "difficulty": "intermediate",
+  "module": "genai/26-llmops-in-production/00-versioning-prompts-models-and-datasets/README.md",
+  "description": "Immutable release manifests, content-addressed fingerprints, pinning model snapshots, reproducing past answers, and readable changelogs.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Which five artifacts together define an LLM release manifest?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Prompt template, output schema, model snapshot ID, decoding parameters, and retrieval index snapshot ID"
+        },
+        {
+          "id": "b",
+          "text": "Prompt template, CSS theme, database password, CPU count, and API key"
+        },
+        {
+          "id": "c",
+          "text": "Only the system prompt and the user message"
+        },
+        {
+          "id": "d",
+          "text": "Git commit hash, Docker tag, and Kubernetes namespace"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Behavior depends on the prompt, schema, pinned model snapshot, decoding params, and retrieval index snapshot."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Why should production manifests pin a dated model snapshot (e.g., gpt-4o-mini-2024-07-18) instead of a floating alias?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Floating aliases cost twice as much per token"
+        },
+        {
+          "id": "b",
+          "text": "Providers can update weights or behavior behind floating aliases without notice, breaking reproducibility"
+        },
+        {
+          "id": "c",
+          "text": "Floating aliases do not support JSON output"
+        },
+        {
+          "id": "d",
+          "text": "Dated snapshots automatically cache all responses"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Pinning dated snapshots prevents silent upstream weight updates from altering production behavior."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What does canonical JSON serialization (sort_keys=True, fixed separators) guarantee when hashing a manifest?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It compresses the prompt to fewer tokens"
+        },
+        {
+          "id": "b",
+          "text": "It encrypts the prompt against prompt injection"
+        },
+        {
+          "id": "c",
+          "text": "Identical logical manifests always produce the exact same SHA-256 fingerprint"
+        },
+        {
+          "id": "d",
+          "text": "It makes temperature=0.0 faster on GPUs"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Canonical serialization ensures dictionary key order or whitespace never alters the bundle fingerprint."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What should every production request trace log so you can reproduce or audit a past answer?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Only the HTTP 200 status code"
+        },
+        {
+          "id": "b",
+          "text": "Only the user's IP address"
+        },
+        {
+          "id": "c",
+          "text": "Only the prompt template version without parameters"
+        },
+        {
+          "id": "d",
+          "text": "The release fingerprint, input hash, retrieved chunk IDs, decoding params, and raw output"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Full traceability requires linking trace_id to the release fingerprint, inputs, retrieved context, and output."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "If you version 12 prompts in Git but let 30 index builds, 4 decoding configs, and 2 model updates float unrecorded, how many unversioned combinations exist?",
+      "options": [
+        {
+          "id": "a",
+          "text": "2,880 combinations"
+        },
+        {
+          "id": "b",
+          "text": "48 combinations"
+        },
+        {
+          "id": "c",
+          "text": "12 combinations"
+        },
+        {
+          "id": "d",
+          "text": "360 combinations"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "12 x 30 x 4 x 2 = 2,880 distinct runtime combinations."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Where should golden evaluation datasets be stored and how should they be updated?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Edited in place in a shared spreadsheet"
+        },
+        {
+          "id": "b",
+          "text": "In object storage or DVC as append-only snapshots with SHA-256 checksums"
+        },
+        {
+          "id": "c",
+          "text": "Hardcoded inside the production system prompt"
+        },
+        {
+          "id": "d",
+          "text": "Deleted after each CI run"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Append-only versioned snapshots keep historical pass-rate comparisons valid."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What is the primary risk of hot-editing system prompts directly in a production web CMS?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It increases GPU VRAM usage"
+        },
+        {
+          "id": "b",
+          "text": "It disables TLS encryption"
+        },
+        {
+          "id": "c",
+          "text": "It bypasses code review, CI evals, and leaves no auditable diff for on-call engineers"
+        },
+        {
+          "id": "d",
+          "text": "It prevents JSON schema validation from running"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Hot-editing in production bypasses gates and makes debugging regressions nearly impossible."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What makes a prompt changelog readable and actionable for an on-call engineer?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A single commit message saying 'fixed prompt'"
+        },
+        {
+          "id": "b",
+          "text": "Raw binary diffs of vector embeddings"
+        },
+        {
+          "id": "c",
+          "text": "A list of all Git branches in the repository"
+        },
+        {
+          "id": "d",
+          "text": "Field-by-field manifest diffs paired with the bundle fingerprint and eval summary"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Structured field diffs show exactly what changed across prompt, model, params, and index."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "How should vector index updates be rolled out to preserve reproducibility with versioned manifests?",
+      "options": [
+        {
+          "id": "a",
+          "text": "By referencing immutable index snapshot IDs and performing blue/green collection swaps"
+        },
+        {
+          "id": "b",
+          "text": "By overwriting vectors in place without changing any ID"
+        },
+        {
+          "id": "c",
+          "text": "By disabling embeddings in production"
+        },
+        {
+          "id": "d",
+          "text": "By storing all vectors inside Git"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Immutable index snapshot IDs let you roll back both prompt and retrieval state together."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "In the lesson's Python example, what changed between v1.4.0 and v1.5.0?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Only the temperature"
+        },
+        {
+          "id": "b",
+          "text": "The version, prompt_template, and index_snapshot_id"
+        },
+        {
+          "id": "c",
+          "text": "Only the output_schema"
+        },
+        {
+          "id": "d",
+          "text": "Only the model_id"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "diff_manifests showed changes in version, prompt_template, and index_snapshot_id."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Why does a 12-hex-character SHA-256 prefix provide sufficient uniqueness for release manifests?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It is encrypted with RSA"
+        },
+        {
+          "id": "b",
+          "text": "It automatically compresses the prompt"
+        },
+        {
+          "id": "c",
+          "text": "It provides 48 bits of collision resistance (~3.5e-15 collision probability for small release counts)"
+        },
+        {
+          "id": "d",
+          "text": "It is required by the OpenAI API"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "48 bits is ample for release bundle IDs while remaining compact in logs."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Which OpenTelemetry specification standardizes span attributes for GenAI model IDs and token counts?",
+      "options": [
+        {
+          "id": "a",
+          "text": "OpenTelemetry HTTP/2 Spec"
+        },
+        {
+          "id": "b",
+          "text": "OpenTelemetry SQL Spec"
+        },
+        {
+          "id": "c",
+          "text": "OpenTelemetry gRPC Spec"
+        },
+        {
+          "id": "d",
+          "text": "OpenTelemetry Semantic Conventions for Generative AI"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The GenAI Semantic Conventions define standard attribute names for models, parameters, and tokens."
+    },
+    {
+      "id": "q13",
+      "type": "truefalse",
+      "text": "Setting temperature=0.0 and a fixed seed guarantees 100% bitwise identical outputs across all hosted GPU runs forever.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "false"
+      ],
+      "explanation": "Hardware floating-point non-associativity and MoE batching can still cause occasional token differences."
+    },
+    {
+      "id": "q14",
+      "type": "truefalse",
+      "text": "A prompt rollback alone restores yesterday's RAG behavior even if the vector index was overwritten in place.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "false"
+      ],
+      "explanation": "If the retrieval index changed in place, rolling back only the prompt will not reproduce yesterday's retrieved chunks."
+    },
+    {
+      "id": "q15",
+      "type": "truefalse",
+      "text": "Frozen dataclasses or immutable manifest objects help prevent accidental runtime mutation of release configs.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "true"
+      ],
+      "explanation": "Immutability ensures the logged fingerprint matches the exact configuration used during execution."
+    },
+    {
+      "id": "q16",
+      "type": "truefalse",
+      "text": "Overwriting rows in an evaluation dataset in place makes historical pass-rate comparisons unreliable.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "true"
+      ],
+      "explanation": "Mutating an eval set changes the denominator and difficulty, invalidating comparisons across releases."
+    }
+  ]
+}

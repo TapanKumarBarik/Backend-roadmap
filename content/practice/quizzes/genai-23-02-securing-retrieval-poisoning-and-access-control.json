@@ -1,0 +1,211 @@
+{
+  "title": "GenAI Track 23 — 02: Securing Retrieval: Poisoning and Access Control",
+  "topic": "genai",
+  "difficulty": "intermediate",
+  "module": "genai/23-ai-security-and-governance/02-securing-retrieval-poisoning-and-access-control/README.md",
+  "description": "Cross-tenant RAG leakage, pre-retrieval vs. post-retrieval ACL filtering, corpus poisoning, provenance hashing, and permission revocation.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What happens when a multi-tenant vector index ranks top-k chunks globally without per-user ACL filtering?",
+      "options": [
+        { "id": "a", "text": "Unauthorized confidential chunks from other tenants or roles can be handed to the LLM" },
+        { "id": "b", "text": "Cosine similarity automatically drops to 0.0" },
+        { "id": "c", "text": "The vector database refuses to return any results" },
+        { "id": "d", "text": "Embeddings become encrypted per user" }
+      ],
+      "answer": ["a"],
+      "explanation": "Similarity search has no built-in concept of authorization; without metadata predicates, high-scoring chunks from any tenant can be returned."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Why is pre-retrieval ACL filtering preferred over post-retrieval filtering?",
+      "options": [
+        { "id": "a", "text": "Post-retrieval filtering requires GPU acceleration" },
+        { "id": "b", "text": "Post-retrieval filtering can drop most or all of the top-k slots, hurting recall and wasting compute" },
+        { "id": "c", "text": "Pre-retrieval filtering eliminates the need for authentication" },
+        { "id": "d", "text": "Post-retrieval filtering cannot check `tenant_id`" }
+      ],
+      "answer": ["b"],
+      "explanation": "Pushing `tenant_id` and `role` predicates into the vector query ensures all k returned candidates are already authorized."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "In `lesson02_retrieval_acl.py`, why did `retrieve_secure` reject chunk `d3`?",
+      "options": [
+        { "id": "a", "text": "Its similarity score was below 0.90" },
+        { "id": "b", "text": "It belonged to tenant `globex`" },
+        { "id": "c", "text": "Its computed SHA-256 hash did not match the stored provenance hash" },
+        { "id": "d", "text": "The `eng` role was missing from `allowed_roles`" }
+      ],
+      "answer": ["c"],
+      "explanation": "Chunk `d3` had a tampered text payload whose SHA-256 did not match `c.sha256`, flagging `d3:provenance_mismatch`."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Where must `query_tenant` and `query_role` originate in a production RAG API?",
+      "options": [
+        { "id": "a", "text": "From a hidden field in the browser's JSON request body" },
+        { "id": "b", "text": "From the LLM's own tool-call arguments" },
+        { "id": "c", "text": "From the document's filename" },
+        { "id": "d", "text": "From a verified server-side session or cryptographically signed identity token (e.g., JWT)" }
+      ],
+      "answer": ["d"],
+      "explanation": "Never trust client-supplied tenant or role fields; derive identity from verified authentication."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What is RAG corpus poisoning?",
+      "options": [
+        { "id": "a", "text": "Injecting crafted documents into the knowledge base to plant false facts or indirect prompt injections" },
+        { "id": "b", "text": "Using 8-bit quantization on embeddings" },
+        { "id": "c", "text": "Deleting expired records after 30 days" },
+        { "id": "d", "text": "Splitting documents into 512-token chunks" }
+      ],
+      "answer": ["a"],
+      "explanation": "Adversaries who can upload or edit indexed content can steer future RAG answers for any user who retrieves that chunk."
+    },
+    {
+      "id": "q6",
+      "type": "truefalse",
+      "text": "True or False: Instructing the LLM 'Only quote documents the user is allowed to see' is sufficient access control for RAG.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Once an unauthorized chunk enters the context window, prompt injection or summarization tricks can extract it."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "How do you prevent stale permissions when a user is removed from a Drive folder or GitHub repo?",
+      "options": [
+        { "id": "a", "text": "Wait until the next annual security audit" },
+        { "id": "b", "text": "Sync permission changes via CDC/webhooks or query a live ReBAC/RBAC policy engine" },
+        { "id": "c", "text": "Increase the embedding dimension" },
+        { "id": "d", "text": "Move the prompt to a higher temperature" }
+      ],
+      "answer": ["b"],
+      "explanation": "Continuous permission syncing or live authorization checks ensure revoked users lose access immediately."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Which provenance metadata fields should be stored with every ingested RAG chunk?",
+      "options": [
+        { "id": "a", "text": "Only the floating-point vector" },
+        { "id": "b", "text": "The user's plaintext password" },
+        { "id": "c", "text": "Content SHA-256 hash, source URI, author/ingester identity, timestamp, and review status" },
+        { "id": "d", "text": "Only the cosine similarity score" }
+      ],
+      "answer": ["c"],
+      "explanation": "Provenance metadata supports integrity verification, auditability, and rapid quarantine of poisoned batches."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Why should unreviewed external submissions (like public tickets or forum posts) be kept separate from curated internal runbooks?",
+      "options": [
+        { "id": "a", "text": "Because external text cannot be tokenized" },
+        { "id": "b", "text": "Because vector databases only support one table" },
+        { "id": "c", "text": "Because SHA-256 hashes only work on Markdown" },
+        { "id": "d", "text": "To prevent untrusted external content from poisoning trusted internal answers before review" }
+      ],
+      "answer": ["d"],
+      "explanation": "Separating untrusted ingestion tiers from curated corpora limits the blast radius of corpus poisoning."
+    },
+    {
+      "id": "q10",
+      "type": "truefalse",
+      "text": "True or False: Even after a chunk passes ACL and provenance checks, it should still be wrapped in nonce-based untrusted-data delimiters.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Legitimate authorized documents can still contain accidental or adversarial instruction-like text."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Which OWASP LLM Top 10 risk specifically covers vector and embedding weaknesses in RAG?",
+      "options": [
+        { "id": "a", "text": "LLM08: Vector and Embedding Weaknesses" },
+        { "id": "b", "text": "LLM06: Excessive Agency" },
+        { "id": "c", "text": "LLM03: Supply Chain" },
+        { "id": "d", "text": "LLM10: Unbounded Consumption" }
+      ],
+      "answer": ["a"],
+      "explanation": "LLM08 addresses cross-tenant leakage, inversion, and poisoning in vector stores and RAG pipelines."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "In `lesson02_retrieval_acl.py`, which chunks were returned by `retrieve_secure('acme', 'eng', k=2)`?",
+      "options": [
+        { "id": "a", "text": "`d2` and `d1`" },
+        { "id": "b", "text": "`d1` and `d4`" },
+        { "id": "c", "text": "`d1` and `d3`" },
+        { "id": "d", "text": "`d2` and `d4`" }
+      ],
+      "answer": ["b"],
+      "explanation": "`d2` failed ACLs (`globex`) and `d3` failed provenance hashing, leaving `d1` (0.92) and `d4` (0.85)."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "When strict compliance requires strong tenant isolation in a vector store, what is the safest architecture?",
+      "options": [
+        { "id": "a", "text": "Disable metadata filtering to improve latency" },
+        { "id": "b", "text": "Store all tenants in one unpartitioned table with no `tenant_id`" },
+        { "id": "c", "text": "Use per-tenant namespaces/indexes (or row-level security) with encrypted storage" },
+        { "id": "d", "text": "Share one semantic cache across all tenants" }
+      ],
+      "answer": ["c"],
+      "explanation": "Per-tenant namespaces, dedicated indexes, or database row-level security provide stronger isolation than ad-hoc app filters."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What security risk arises if a RAG app stores full confidential text in unencrypted vector metadata without access checks?",
+      "options": [
+        { "id": "a", "text": "Cosine similarity becomes negative" },
+        { "id": "b", "text": "Tokenization slows down by 50%" },
+        { "id": "c", "text": "The model refuses to cite sources" },
+        { "id": "d", "text": "Anyone with index read access can dump sensitive plaintext directly from metadata" }
+      ],
+      "answer": ["d"],
+      "explanation": "Vector store metadata must be encrypted at rest and protected by the same access controls as the primary document store."
+    },
+    {
+      "id": "q15",
+      "type": "truefalse",
+      "text": "True or False: Checking `sha256_text(c.text) == c.sha256` at retrieval time can detect silent post-ingestion tampering of a chunk.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "If an attacker modifies chunk text without updating the signed/pinned hash, the mismatch is caught before the chunk enters context."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "If an attacker poisons a single public wiki page with high semantic overlap to 'password reset', what happens in an unguarded RAG app?",
+      "options": [
+        { "id": "a", "text": "Many users asking about password resets retrieve the poisoned chunk and receive attacker-controlled instructions" },
+        { "id": "b", "text": "Only the attacker sees the poisoned page" },
+        { "id": "c", "text": "The LLM automatically deletes the wiki page" },
+        { "id": "d", "text": "The vector index refuses to embed the page" }
+      ],
+      "answer": ["a"],
+      "explanation": "A single high-similarity poisoned document can hijack answers across all users querying that topic."
+    }
+  ]
+}

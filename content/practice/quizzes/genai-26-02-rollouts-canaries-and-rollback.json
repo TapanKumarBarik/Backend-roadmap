@@ -1,0 +1,409 @@
+{
+  "title": "LLMOps 02: Rollouts, Canaries and Rollback",
+  "topic": "genai",
+  "difficulty": "intermediate",
+  "module": "genai/26-llmops-in-production/02-rollouts-canaries-and-rollback/README.md",
+  "description": "Staged traffic ramps, deterministic sticky routing, shadow traffic, live cohort comparison, and instant config-flag rollback.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Why are staged canary rollouts (1% -> 5% -> 25% -> 100%) needed even after passing offline evals?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Live traffic brings unseen phrasing, multi-turn state, and real tool/provider latency that offline sets miss"
+        },
+        {
+          "id": "b",
+          "text": "Offline evals cannot run in Python"
+        },
+        {
+          "id": "c",
+          "text": "Canaries make the LLM generate fewer tokens"
+        },
+        {
+          "id": "d",
+          "text": "Canaries eliminate the need for versioning"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Offline evals approximate reality; canaries bound the blast radius of live-only failures."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "How does deterministic sticky routing work?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It flips a random coin on every request"
+        },
+        {
+          "id": "b",
+          "text": "It hashes tenant_id or session_id with a release salt modulo 100 and compares against canary_pct"
+        },
+        {
+          "id": "c",
+          "text": "It routes all traffic to canary on Mondays"
+        },
+        {
+          "id": "d",
+          "text": "It asks the LLM which version to use"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Deterministic hashing keeps a user on the same version across turns and stages."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Why is a random per-request coin flip harmful for multi-turn chat assistants?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It breaks TLS certificates"
+        },
+        {
+          "id": "b",
+          "text": "It disables JSON parsing"
+        },
+        {
+          "id": "c",
+          "text": "Users can flip between v1 and v2 mid-conversation, corrupting tone and cohort metrics"
+        },
+        {
+          "id": "d",
+          "text": "It doubles the number of GPUs needed"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Sticky routing ensures consistent behavior within a session/tenant."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What can shadow (dark-launch) traffic validate with zero user impact?",
+      "options": [
+        {
+          "id": "a",
+          "text": "User thumbs-up/down satisfaction"
+        },
+        {
+          "id": "b",
+          "text": "Click-through rate on UI buttons"
+        },
+        {
+          "id": "c",
+          "text": "Checkout conversion rate"
+        },
+        {
+          "id": "d",
+          "text": "Latency, token cost, exceptions, and JSON schema validity on live inputs"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Shadow traffic runs asynchronously without returning output to users, so it measures system metrics but not user clicks."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Why should automated rollback require a minimum canary request count (e.g., N >= 20)?",
+      "options": [
+        {
+          "id": "a",
+          "text": "To avoid false-positive rollbacks triggered by 1 transient failure in a tiny 1% sample"
+        },
+        {
+          "id": "b",
+          "text": "Because Python cannot divide by numbers under 20"
+        },
+        {
+          "id": "c",
+          "text": "To ensure the monthly budget is spent"
+        },
+        {
+          "id": "d",
+          "text": "To delay rollback for 24 hours"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "At 1% traffic, 1 error out of 10 requests is 10%, which can be pure noise."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "How should a production rollback be executed?",
+      "options": [
+        {
+          "id": "a",
+          "text": "By editing code, running a 15-minute Docker build, and redeploying"
+        },
+        {
+          "id": "b",
+          "text": "By flipping a runtime config weight or feature flag to 0% canary in seconds"
+        },
+        {
+          "id": "c",
+          "text": "By deleting the database"
+        },
+        {
+          "id": "d",
+          "text": "By asking users to clear their browser cache"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Config-driven rollback restores stable traffic in seconds rather than minutes."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Why should you rotate the rollout hash salt between releases?",
+      "options": [
+        {
+          "id": "a",
+          "text": "To encrypt user passwords"
+        },
+        {
+          "id": "b",
+          "text": "To make SHA-256 run faster"
+        },
+        {
+          "id": "c",
+          "text": "So the same 5% of tenants do not suffer every experimental canary release"
+        },
+        {
+          "id": "d",
+          "text": "To increase cache misses"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Rotating the salt distributes canary exposure fairly across tenants."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "In the lesson's rollout simulation, why did the canary NOT roll back at Stage 1% despite a 6.67% error rate?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Because 6.67% was below 2.00%"
+        },
+        {
+          "id": "b",
+          "text": "Because Stage 1% was skipped"
+        },
+        {
+          "id": "c",
+          "text": "Because stable also had 6.67% errors"
+        },
+        {
+          "id": "d",
+          "text": "Because canary only had 15 requests, below the c_req >= 20 minimum sample guard"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The minimum sample guard prevented a premature rollback on 1/15 requests, then rolled back at 5% (5/80 = 6.25%)."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Why must canary metrics be compared against a concurrent control cohort rather than last week's baseline?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Time-of-day traffic shifts and upstream provider latency affect both concurrent cohorts equally"
+        },
+        {
+          "id": "b",
+          "text": "Last week's logs are always deleted"
+        },
+        {
+          "id": "c",
+          "text": "Concurrent cohorts use different programming languages"
+        },
+        {
+          "id": "d",
+          "text": "Control cohorts do not pay for tokens"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Concurrent comparison isolates the release's effect from external time/traffic variations."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What happens if v2 writes a new schema into a shared cache before rolling back to v1?",
+      "options": [
+        {
+          "id": "a",
+          "text": "v1 automatically upgrades itself"
+        },
+        {
+          "id": "b",
+          "text": "v1 may crash trying to parse v2's cached entries unless cache keys include the release fingerprint"
+        },
+        {
+          "id": "c",
+          "text": "The cache doubles in size"
+        },
+        {
+          "id": "d",
+          "text": "Latency drops to zero"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Scoping cache keys by release fingerprint keeps rollbacks safe."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "In the lesson's numerical example, how much did the 5% auto-rollback canary reduce failed user requests compared to a 15-minute 100% deploy?",
+      "options": [
+        {
+          "id": "a",
+          "text": "2x reduction"
+        },
+        {
+          "id": "b",
+          "text": "No reduction"
+        },
+        {
+          "id": "c",
+          "text": "36x reduction (5 failed requests vs 180 failed requests)"
+        },
+        {
+          "id": "d",
+          "text": "1000x reduction"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Staged canary + auto-rollback cut user impact from 180 failures to 5."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Which comes first in a safe progressive delivery pipeline?",
+      "options": [
+        {
+          "id": "a",
+          "text": "100% production cutover"
+        },
+        {
+          "id": "b",
+          "text": "Deleting the previous manifest"
+        },
+        {
+          "id": "c",
+          "text": "Disabling monitoring"
+        },
+        {
+          "id": "d",
+          "text": "Shadow traffic or 1% canary with automated rollback thresholds"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Progressive delivery starts with zero- or low-blast-radius validation before ramping up."
+    },
+    {
+      "id": "q13",
+      "type": "truefalse",
+      "text": "Shadow traffic can directly measure whether users prefer the tone of v2 over v1.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "false"
+      ],
+      "explanation": "Users never see shadow responses, so user-preference signals require a live canary."
+    },
+    {
+      "id": "q14",
+      "type": "truefalse",
+      "text": "With sticky hashing (bucket < canary_pct), tenants in the 5% cohort remain in the 25% cohort when promoted.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "true"
+      ],
+      "explanation": "Because < 5 is a subset of < 25, sticky bucketing expands cohorts monotonically."
+    },
+    {
+      "id": "q15",
+      "type": "truefalse",
+      "text": "A 0-to-100% cutover is recommended for LLM prompt changes as long as offline evals passed.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "false"
+      ],
+      "explanation": "Even strong offline evals miss live-traffic edge cases; staged ramps protect users."
+    },
+    {
+      "id": "q16",
+      "type": "truefalse",
+      "text": "Keeping the previous release manifest warm in the gateway enables sub-second rollbacks.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "true"
+      ],
+      "explanation": "When both bundles are ready, rollback is a single routing-weight flip."
+    }
+  ]
+}

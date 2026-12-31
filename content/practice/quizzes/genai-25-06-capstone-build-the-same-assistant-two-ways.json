@@ -1,0 +1,211 @@
+{
+  "title": "GenAI 25.06: Capstone: Build the Same Assistant Two Ways",
+  "topic": "genai",
+  "difficulty": "advanced",
+  "module": "genai/25-managed-ai-platforms/06-capstone-build-the-same-assistant-two-ways/README.md",
+  "description": "Comparing a Support Triage Assistant built on a managed platform (Bedrock/Vertex) vs. self-hosted (vLLM + BM25 + Python guardrails) across accuracy, p95 latency, cost, and maintenance effort.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Why should both the Managed and Self-Hosted capstone assistants run against the exact same evaluation suite?",
+      "options": [
+        { "id": "a", "text": "To compare accuracy, latency, and cost on identical inputs with an apples-to-apples scorecard" },
+        { "id": "b", "text": "To double cloud billing" },
+        { "id": "c", "text": "Because Python requires two test suites" },
+        { "id": "d", "text": "To avoid measuring p95 latency" }
+      ],
+      "answer": ["a"],
+      "explanation": "A shared eval contract ensures architecture decisions rest on measured trade-offs rather than guesswork."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "In the capstone benchmark at 200,000 tickets/month, why was Self-Hosted ($6,850/mo) roughly 5x more expensive than Managed ($1,420/mo)?",
+      "options": [
+        { "id": "a", "text": "Managed platforms charge $0 for tokens" },
+        { "id": "b", "text": "Fixed 24/7 GPU compute and MLOps/SRE overhead dominate at moderate request volume" },
+        { "id": "c", "text": "BM25 requires 100 GPUs" },
+        { "id": "d", "text": "Self-Hosted had lower accuracy" }
+      ],
+      "answer": ["b"],
+      "explanation": "At 200k tickets/month, per-token managed billing is far lower than 24/7 dedicated GPUs plus operations labor."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Why did the Self-Hosted stack achieve lower p95 latency (340 ms vs. 780 ms) in the capstone comparison?",
+      "options": [
+        { "id": "a", "text": "It skipped retrieval completely" },
+        { "id": "b", "text": "It returned empty strings" },
+        { "id": "c", "text": "A compact local 8B model and in-process index avoid external cloud network hops and larger frontier decoding" },
+        { "id": "d", "text": "It ran on a single CPU thread" }
+      ],
+      "answer": ["c"],
+      "explanation": "Co-located local retrieval and a smaller quantized model minimize network and per-token decode latency."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Which architectural pattern lets you swap between Managed and Self-Hosted backends without rewriting product logic?",
+      "options": [
+        { "id": "a", "text": "Hardcoding Bedrock trace JSON inside React components" },
+        { "id": "b", "text": "Copying prompts into 12 microservices" },
+        { "id": "c", "text": "Disabling automated evaluations" },
+        { "id": "d", "text": "Defining a thin, vendor-neutral `Assistant` / `ModelGateway` interface with normalized schemas" }
+      ],
+      "answer": ["d"],
+      "explanation": "Isolating vendor SDKs behind a common contract keeps business logic and evals portable."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Which stack required significantly more glue and operational code (420 LOC vs. 65 LOC)?",
+      "options": [
+        { "id": "a", "text": "The Self-Hosted stack (index lifecycle, health probes, batching, and custom Python guardrails)" },
+        { "id": "b", "text": "The Managed stack" },
+        { "id": "c", "text": "Both required 0 lines of code" },
+        { "id": "d", "text": "Only the frontend CSS" }
+      ],
+      "answer": ["a"],
+      "explanation": "Self-hosting moves retrieval indexing, serving health, and guardrail maintenance into your codebase."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What mistake breaks apples-to-apples comparisons when evaluating a managed vs. self-hosted migration?",
+      "options": [
+        { "id": "a", "text": "Measuring both accuracy and latency" },
+        { "id": "b", "text": "Coupling the evaluation harness to one vendor's proprietary trace format" },
+        { "id": "c", "text": "Using a shared ticket dataset" },
+        { "id": "d", "text": "Tracking monthly cost at target volume" }
+      ],
+      "answer": ["b"],
+      "explanation": "If your evals only parse one cloud's proprietary trace schema, you cannot benchmark an alternative stack cleanly."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Which four metrics belong on a production Managed-vs-Self-Hosted capstone scorecard?",
+      "options": [
+        { "id": "a", "text": "Star count, forks, watchers, and license" },
+        { "id": "b", "text": "CPU temperature, fan RPM, disk brand, and cable length" },
+        { "id": "c", "text": "Accuracy/quality, p95 latency, monthly cost at target volume, and maintenance/ops effort" },
+        { "id": "d", "text": "Only token count" }
+      ],
+      "answer": ["c"],
+      "explanation": "All four dimensions—quality, latency, full TCO, and engineering effort—are needed for a sound decision."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What operational burden is often overlooked when replacing a Managed Knowledge Base with a self-hosted index?",
+      "options": [
+        { "id": "a", "text": "Managed Knowledge Bases cost $1M per query" },
+        { "id": "b", "text": "BM25 cannot index English text" },
+        { "id": "c", "text": "Self-hosted indexes never need updates" },
+        { "id": "d", "text": "Building and operating document ingestion, chunking, and incremental re-indexing pipelines" }
+      ],
+      "answer": ["d"],
+      "explanation": "Keeping a self-hosted index fresh as source docs change requires owning the ingestion and sync pipeline."
+    },
+    {
+      "id": "q9",
+      "type": "truefalse",
+      "text": "True or False: Using a Managed Knowledge Base removes the need to evaluate retrieval quality on your documents.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "You still must curate documents, tune chunking/metadata, and measure retrieval hit rate."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "In the capstone at 200k tickets/month, both stacks scored 100% accuracy. Why is Managed still the better default for most teams here?",
+      "options": [
+        { "id": "a", "text": "It is nearly 5x cheaper ($1,420 vs. $6,850/mo) with ~6x less ops/glue code while meeting typical 780 ms triage SLAs" },
+        { "id": "b", "text": "Because 780 ms is faster than 340 ms" },
+        { "id": "c", "text": "Because Managed cannot scale past 200k" },
+        { "id": "d", "text": "Because Self-Hosted cannot run Python" }
+      ],
+      "answer": ["a"],
+      "explanation": "Unless 340 ms p95 is a hard requirement, the massive cost and maintenance savings favor Managed at 200k/mo."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Which components does the Managed capstone version rely on?",
+      "options": [
+        { "id": "a", "text": "Local vLLM + FAISS + regex" },
+        { "id": "b", "text": "Hosted frontier model + Managed Knowledge Base + Platform Guardrails" },
+        { "id": "c", "text": "Air-gapped USB weights" },
+        { "id": "d", "text": "Browser WebGPU only" }
+      ],
+      "answer": ["b"],
+      "explanation": "The managed stack delegates serving, retrieval indexing, and baseline guardrails to the cloud platform."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Which components does the Self-Hosted capstone version rely on?",
+      "options": [
+        { "id": "a", "text": "AWS Bedrock Agents + S3" },
+        { "id": "b", "text": "Vertex AI Agent Engine" },
+        { "id": "c", "text": "Local quantized 8B model (vLLM) + in-process BM25/vector index + custom Python guardrails" },
+        { "id": "d", "text": "Azure AI Foundry PAYG" }
+      ],
+      "answer": ["c"],
+      "explanation": "The self-hosted stack runs its own model server, retrieval index, and guardrail code."
+    },
+    {
+      "id": "q13",
+      "type": "truefalse",
+      "text": "True or False: Keeping prompts and DSPy Signatures in version-controlled Python makes migrating between Managed and Self-Hosted models easier.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Version-controlled, declarative program logic can be re-compiled and tested against a new serving backend."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "When would the Self-Hosted capstone architecture become the *cheaper* option?",
+      "options": [
+        { "id": "a", "text": "At 100 tickets/month" },
+        { "id": "b", "text": "When traffic grows high enough that steady GPU utilization exceeds break-even (~45%+)" },
+        { "id": "c", "text": "When p95 latency increases to 10 seconds" },
+        { "id": "d", "text": "Never under any volume" }
+      ],
+      "answer": ["b"],
+      "explanation": "Once steady token volume saturates dedicated GPUs, self-hosted unit cost drops below per-token managed pricing."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What role does an automated offline eval suite play during a backend migration?",
+      "options": [
+        { "id": "a", "text": "It gates the swap by verifying that the new backend meets accuracy and safety thresholds before production cutover" },
+        { "id": "b", "text": "It replaces load balancers" },
+        { "id": "c", "text": "It provisions VPC PrivateLink" },
+        { "id": "d", "text": "It encrypts database backups" }
+      ],
+      "answer": ["a"],
+      "explanation": "Automated evals prevent silent quality regressions when changing model families or retrieval engines."
+    },
+    {
+      "id": "q16",
+      "type": "truefalse",
+      "text": "True or False: In the capstone, both `run_managed_platform` and `run_self_hosted` returned an `AssistantResult` with identical schema fields.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Both functions return `AssistantResult(architecture, accuracy, p95_ms, monthly_cost_200k, ops_loc)` for direct comparison."
+    }
+  ]
+}

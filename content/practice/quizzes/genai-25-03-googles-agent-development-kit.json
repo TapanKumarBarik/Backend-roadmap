@@ -1,0 +1,211 @@
+{
+  "title": "GenAI 25.03: Google's Agent Development Kit",
+  "topic": "genai",
+  "difficulty": "intermediate",
+  "module": "genai/25-managed-ai-platforms/03-googles-agent-development-kit/README.md",
+  "description": "Google ADK's composable agent tree (LlmAgent, SequentialAgent, ParallelAgent, LoopAgent), Event streams and session.state, local vs. Vertex AI Agent Engine deployment, and comparison with LangGraph/CrewAI.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "In Google ADK, which agent type wraps an LLM, instructions, and tools for reasoning?",
+      "options": [
+        { "id": "a", "text": "`LlmAgent`" },
+        { "id": "b", "text": "`SequentialAgent`" },
+        { "id": "c", "text": "`ParallelAgent`" },
+        { "id": "d", "text": "`CronAgent`" }
+      ],
+      "answer": ["a"],
+      "explanation": "`LlmAgent` handles model calls and tool selection, while workflow agents orchestrate execution order deterministically."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Which ADK workflow agent executes sub-agents concurrently to gather independent context?",
+      "options": [
+        { "id": "a", "text": "`LoopAgent`" },
+        { "id": "b", "text": "`ParallelAgent`" },
+        { "id": "c", "text": "`SequentialAgent`" },
+        { "id": "d", "text": "`SingleAgent`" }
+      ],
+      "answer": ["b"],
+      "explanation": "`ParallelAgent` fans out sub-agents concurrently without waiting for each one sequentially."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "How does a sub-agent signal a `LoopAgent` to exit early before reaching `max_iterations`?",
+      "options": [
+        { "id": "a", "text": "By raising `KeyboardInterrupt`" },
+        { "id": "b", "text": "By deleting `session.state`" },
+        { "id": "c", "text": "By emitting an `Event` with `escalate=True`" },
+        { "id": "d", "text": "By returning `None`" }
+      ],
+      "answer": ["c"],
+      "explanation": "A critic or stop tool emits `Event(escalate=True)` so the `LoopAgent` terminates as soon as quality criteria are met."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What is the role of `Event.state_delta` in ADK's `Runner`?",
+      "options": [
+        { "id": "a", "text": "It resets the model's temperature" },
+        { "id": "b", "text": "It deletes old sessions" },
+        { "id": "c", "text": "It encrypts HTTP headers" },
+        { "id": "d", "text": "It records incremental updates to `session.state` produced by an agent or tool turn" }
+      ],
+      "answer": ["d"],
+      "explanation": "The `Runner` applies each `Event.state_delta` to `session.state`, giving an auditable, event-sourced state history."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Why should concurrent branches inside a `ParallelAgent` write to distinct `output_key` names?",
+      "options": [
+        { "id": "a", "text": "To prevent parallel sub-agents from overwriting each other's results in shared `session.state`" },
+        { "id": "b", "text": "Because Python dictionaries only allow 2 keys" },
+        { "id": "c", "text": "To double token billing" },
+        { "id": "d", "text": "Because `ParallelAgent` only accepts strings" }
+      ],
+      "answer": ["a"],
+      "explanation": "All branches share `session.state`, so distinct keys prevent race conditions and clobbered outputs."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Which command lets you inspect ADK events, state deltas, and tool calls locally in a browser UI?",
+      "options": [
+        { "id": "a", "text": "`adk destroy`" },
+        { "id": "b", "text": "`adk web`" },
+        { "id": "c", "text": "`terraform apply`" },
+        { "id": "d", "text": "`kubectl delete`" }
+      ],
+      "answer": ["b"],
+      "explanation": "`adk web` launches the local developer UI for stepping through agent runs and inspecting state."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What is the managed GCP deployment target for ADK agents?",
+      "options": [
+        { "id": "a", "text": "AWS Lambda" },
+        { "id": "b", "text": "Azure Functions" },
+        { "id": "c", "text": "Vertex AI Agent Engine (or Cloud Run)" },
+        { "id": "d", "text": "GitHub Pages" }
+      ],
+      "answer": ["c"],
+      "explanation": "ADK agents deploy directly to Vertex AI Agent Engine (`adk deploy agent_engine`) or containerized Cloud Run."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "How does ADK support non-Gemini models like Claude, GPT, or local Ollama?",
+      "options": [
+        { "id": "a", "text": "It does not; ADK is strictly Gemini-only" },
+        { "id": "b", "text": "By requiring a custom C++ compiler" },
+        { "id": "c", "text": "By converting weights to TensorFlow 1.x" },
+        { "id": "d", "text": "Through LiteLLM integration inside `LlmAgent`" }
+      ],
+      "answer": ["d"],
+      "explanation": "ADK integrates LiteLLM so you can point `LlmAgent` at 100+ cloud or local models."
+    },
+    {
+      "id": "q9",
+      "type": "truefalse",
+      "text": "True or False: `SequentialAgent`, `ParallelAgent`, and `LoopAgent` are deterministic orchestrators that do not make LLM calls themselves.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Workflow agents enforce control flow in Python code; only `LlmAgent` nodes invoke the language model."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "In the lesson's Python simulation, how many iterations did `refine_loop` run before exiting?",
+      "options": [
+        { "id": "a", "text": "2 iterations (`critic_agent` scored 0.92 >= 0.85 and set `escalate=True`)" },
+        { "id": "b", "text": "1 iteration" },
+        { "id": "c", "text": "3 iterations" },
+        { "id": "d", "text": "10 iterations" }
+      ],
+      "answer": ["a"],
+      "explanation": "Iteration 1 scored 0.55 (`escalate=False`); iteration 2 incorporated the 30-day policy, scored 0.92, and exited via `escalate=True`."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "How does ADK's core abstraction compare to LangGraph?",
+      "options": [
+        { "id": "a", "text": "ADK has no state management" },
+        { "id": "b", "text": "ADK uses a hierarchical agent tree with `Event.state_delta`, whereas LangGraph uses an explicit `StateGraph` with nodes and conditional edges" },
+        { "id": "c", "text": "LangGraph only supports Java" },
+        { "id": "d", "text": "ADK cannot run loops" }
+      ],
+      "answer": ["b"],
+      "explanation": "ADK composes workflow and LLM agents in a tree; LangGraph models execution as a directed graph over typed state."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What happens if you forget `escalate=True` inside a `LoopAgent`?",
+      "options": [
+        { "id": "a", "text": "The loop never starts" },
+        { "id": "b", "text": "The loop exits after 0 iterations" },
+        { "id": "c", "text": "The loop always runs all `max_iterations`, wasting tokens and latency" },
+        { "id": "d", "text": "Python raises a SyntaxError" }
+      ],
+      "answer": ["c"],
+      "explanation": "Without an escalation signal, `LoopAgent` runs until `max_iterations` is exhausted."
+    },
+    {
+      "id": "q13",
+      "type": "truefalse",
+      "text": "True or False: Tools in ADK can read and update `session.state` via `ToolContext`.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "`ToolContext` exposes `state` to tool functions so tools can persist structured results across turns."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What is the main advantage of ADK over console-only managed agent builders?",
+      "options": [
+        { "id": "a", "text": "It eliminates Python completely" },
+        { "id": "b", "text": "Your agent lives in version-controlled code that runs locally and deploys to Cloud Run or Agent Engine without rewrites" },
+        { "id": "c", "text": "It removes the need for an LLM" },
+        { "id": "d", "text": "It guarantees zero cloud billing" }
+      ],
+      "answer": ["b"],
+      "explanation": "Code-first authoring gives you Git history, unit tests, local debugging, and flexible deployment."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Which ADK component orchestrates the root agent, applies state deltas, and streams events to the caller?",
+      "options": [
+        { "id": "a", "text": "`Runner`" },
+        { "id": "b", "text": "`Dockerfile`" },
+        { "id": "c", "text": "`VPC`" },
+        { "id": "d", "text": "`KMS`" }
+      ],
+      "answer": ["a"],
+      "explanation": "The `Runner` is the execution engine that drives the agent tree and manages `Session` persistence."
+    },
+    {
+      "id": "q16",
+      "type": "truefalse",
+      "text": "True or False: ADK is only available in Go.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "ADK is available in Python, TypeScript, Go, and Java."
+    }
+  ]
+}

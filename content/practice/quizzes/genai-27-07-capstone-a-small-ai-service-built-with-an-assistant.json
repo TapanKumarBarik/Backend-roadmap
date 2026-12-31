@@ -1,0 +1,425 @@
+{
+  "title": "GenAI Track 27-07: Capstone: A Small AI Service, Built with an Assistant",
+  "topic": "genai",
+  "difficulty": "intermediate",
+  "module": "genai/27-ai-assisted-development-and-python-for-ai/07-capstone-a-small-ai-service-built-with-an-assistant/README.md",
+  "description": "Planning and testing first, building a FastAPI + async + SSE AI service step by step with an assistant, and auditing assistant mistakes.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What is the first step before asking an assistant to implement the capstone service?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Plan the schemas, concurrency/timeout limits, and error contracts, and write the failing tests first"
+        },
+        {
+          "id": "b",
+          "text": "Ask the assistant to generate the entire service and Dockerfile in one prompt"
+        },
+        {
+          "id": "c",
+          "text": "Deploy an empty container to production"
+        },
+        {
+          "id": "d",
+          "text": "Hardcode API keys in `main.py`"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Planning contracts and writing tests first keeps you in control of the architecture."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "In `demo_07.py`, why does `POST /v1/summarize` wrap `backend.summarize(...)` in `async with SEM:`?",
+      "options": [
+        {
+          "id": "a",
+          "text": "To force requests to run synchronously"
+        },
+        {
+          "id": "b",
+          "text": "To cap concurrent in-flight model calls at 4 so bursts do not overwhelm the backend"
+        },
+        {
+          "id": "c",
+          "text": "To disable `asyncio.wait_for`"
+        },
+        {
+          "id": "d",
+          "text": "To cache responses on disk"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "`asyncio.Semaphore(4)` bounds concurrency cleanly."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "In `demo_07.py`, why did `POST /v1/summarize` return `attempts: 2`?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Because `SummarizeRequest` failed validation"
+        },
+        {
+          "id": "b",
+          "text": "Because `SEM` blocked the first call"
+        },
+        {
+          "id": "c",
+          "text": "Because `FlakyFakeBackend` raised `TimeoutError` on attempt 1 and succeeded on attempt 2"
+        },
+        {
+          "id": "d",
+          "text": "Because `httpx` always sends every POST twice"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The retry loop caught the first `TimeoutError`, slept asynchronously, and succeeded on the second attempt."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What HTTP status code does `/v1/summarize` return if all retry attempts time out?",
+      "options": [
+        {
+          "id": "a",
+          "text": "`200 OK`"
+        },
+        {
+          "id": "b",
+          "text": "`422 Unprocessable Entity`"
+        },
+        {
+          "id": "c",
+          "text": "`404 Not Found`"
+        },
+        {
+          "id": "d",
+          "text": "`504 Gateway Timeout`"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Exhausting retries on upstream `TimeoutError` maps cleanly to `504 Gateway Timeout`."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Which bug did the worked example catch in the assistant's first draft of the retry loop?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Using blocking `time.sleep(0.02)` instead of `await asyncio.sleep(0.02)` inside `async def`"
+        },
+        {
+          "id": "b",
+          "text": "Using `BaseModel` for `SummarizeRequest`"
+        },
+        {
+          "id": "c",
+          "text": "Using `Literal['concise', 'bullet']`"
+        },
+        {
+          "id": "d",
+          "text": "Using `Depends(get_backend)`"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "`time.sleep` inside `async def` freezes the entire event loop during backoff."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What SSE bug did the worked example catch in the assistant's first draft of `/v1/summarize/stream`?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Using `json.dumps`"
+        },
+        {
+          "id": "b",
+          "text": "Omitting the terminal `data: [DONE]\\n\\n` frame at the end of the stream"
+        },
+        {
+          "id": "c",
+          "text": "Setting `media_type='text/event-stream'`"
+        },
+        {
+          "id": "d",
+          "text": "Using `StreamingResponse`"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Without `data: [DONE]\\n\\n`, clients cannot tell normal completion from a dropped connection."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Why does `SummarizeRequest` use `tone: Literal['concise', 'bullet'] = 'concise'`?",
+      "options": [
+        {
+          "id": "a",
+          "text": "To make `tone` a secret"
+        },
+        {
+          "id": "b",
+          "text": "To allow any arbitrary string"
+        },
+        {
+          "id": "c",
+          "text": "To default to `'concise'` while rejecting unsupported tone values with `422`"
+        },
+        {
+          "id": "d",
+          "text": "To bypass Pydantic validation"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "`Literal` with a default enforces valid enum-like choices at the API boundary."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Why is `await asyncio.sleep(0.02)` placed *outside* `async with SEM:` in `demo_07.py`?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Python forbids `asyncio.sleep` inside `async with`"
+        },
+        {
+          "id": "b",
+          "text": "To double the timeout"
+        },
+        {
+          "id": "c",
+          "text": "To skip retries"
+        },
+        {
+          "id": "d",
+          "text": "So other requests can use the semaphore slot while the failed request backs off"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Releasing the semaphore before sleeping prevents backoff delays from starving other traffic."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Why should you write a short 'what the assistant got wrong' report at the end of a capstone build?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It surfaces recurring assistant blind spots and sharpens your team's review checklist and prompts"
+        },
+        {
+          "id": "b",
+          "text": "FastAPI requires a markdown report to boot"
+        },
+        {
+          "id": "c",
+          "text": "It replaces unit tests"
+        },
+        {
+          "id": "d",
+          "text": "It automatically fixes Dockerfiles"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Tracking real bugs caught during review turns one-off fixes into repeatable engineering habits."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "In `demo_07.py`, what does `GET /v1/summarize/stream?text=Plan+tests+first+always` emit?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A single JSON object with `attempts: 2`"
+        },
+        {
+          "id": "b",
+          "text": "Four `data: {\"token\": ...}` SSE lines followed by `data: [DONE]`"
+        },
+        {
+          "id": "c",
+          "text": "A `504` error"
+        },
+        {
+          "id": "d",
+          "text": "An empty body"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The generator yields each word as a JSON SSE frame and ends with `data: [DONE]`."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What is the advantage of building the capstone one vertical slice at a time (schemas -> client -> REST -> SSE)?",
+      "options": [
+        {
+          "id": "a",
+          "text": "You never have to run `pytest`"
+        },
+        {
+          "id": "b",
+          "text": "You can skip type hints"
+        },
+        {
+          "id": "c",
+          "text": "Each slice is small enough to review thoroughly and verify with tests before adding the next layer"
+        },
+        {
+          "id": "d",
+          "text": "It eliminates the need for `Depends`"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Incremental slices keep diffs small and errors easy to isolate."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "How should you distinguish `502` vs `504` in an AI service?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Return `200` for both"
+        },
+        {
+          "id": "b",
+          "text": "Return `422` for both"
+        },
+        {
+          "id": "c",
+          "text": "Return `500` for both"
+        },
+        {
+          "id": "d",
+          "text": "Use `502 Bad Gateway` for invalid/failed upstream responses and `504 Gateway Timeout` for upstream timeouts"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Accurate status codes help callers and dashboards distinguish timeouts from malformed/unavailable responses."
+    },
+    {
+      "id": "q13",
+      "type": "truefalse",
+      "text": "True or False: Once `httpx.ASGITransport` tests pass with a fake backend, you never need to test streaming against a real ASGI server like Uvicorn.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "false"
+      ],
+      "explanation": "In-memory `ASGITransport` tests logic fast, but real socket streaming and proxy buffering should also be verified on Uvicorn."
+    },
+    {
+      "id": "q14",
+      "type": "truefalse",
+      "text": "True or False: Defining `BackendClient` as a `Protocol` lets `FlakyFakeBackend` be injected via `Depends(get_backend)` without subclassing.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "true"
+      ],
+      "explanation": "`Protocol` provides structural typing for clean dependency injection and testing."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "In `demo_07.py`, what happens if `SummarizeRequest` receives `text` with only 5 characters?",
+      "options": [
+        {
+          "id": "a",
+          "text": "FastAPI rejects it with `422 Unprocessable Entity` because `min_length=10`"
+        },
+        {
+          "id": "b",
+          "text": "It pads the text to 10 characters"
+        },
+        {
+          "id": "c",
+          "text": "It returns `504`"
+        },
+        {
+          "id": "d",
+          "text": "It streams 5 tokens"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "`Field(min_length=10, max_length=1000)` rejects short inputs at the API boundary."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Which combination of habits defines the Track 27 approach to building AI services with an assistant?",
+      "options": [
+        {
+          "id": "a",
+          "text": "One-shot prompts, `dict[str, Any]`, `time.sleep`, and live API unit tests"
+        },
+        {
+          "id": "b",
+          "text": "Bounded context, tests-first, Pydantic schemas, `Semaphore` + timeouts, FastAPI `Depends` + SSE, and fake-client contract tests"
+        },
+        {
+          "id": "c",
+          "text": "Mutable defaults, `except Exception: pass`, and root Docker containers"
+        },
+        {
+          "id": "d",
+          "text": "Skipping review whenever code compiles"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Every lesson in Track 27 builds toward this disciplined, verifiable workflow."
+    }
+  ]
+}

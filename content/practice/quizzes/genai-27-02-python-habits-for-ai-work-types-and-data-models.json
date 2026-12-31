@@ -1,0 +1,425 @@
+{
+  "title": "GenAI Track 27-02: Python Habits for AI Work: Types and Data Models",
+  "topic": "genai",
+  "difficulty": "intermediate",
+  "module": "genai/27-ai-assisted-development-and-python-for-ai/02-python-habits-for-ai-work-types-and-data-models/README.md",
+  "description": "Static type hints, Pydantic v2 boundary validation for LLM outputs, Protocol structural typing, and masking secrets with SecretStr.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Why are static type hints alone not enough when consuming JSON from an LLM?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Type hints are not checked at runtime against external JSON payloads; you need runtime validation like Pydantic"
+        },
+        {
+          "id": "b",
+          "text": "Python 3.10+ removes all type hints from `BaseModel`"
+        },
+        {
+          "id": "c",
+          "text": "JSON does not support strings or numbers"
+        },
+        {
+          "id": "d",
+          "text": "Static type checkers only run on JavaScript files"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Static type checkers verify your code before execution; Pydantic validates untrusted runtime JSON at the boundary."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What does `SecretStr` in `ServiceSettings` print when formatted into a log string?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The full plaintext API key"
+        },
+        {
+          "id": "b",
+          "text": "`**********` (masked)"
+        },
+        {
+          "id": "c",
+          "text": "`None`"
+        },
+        {
+          "id": "d",
+          "text": "An MD5 hash of the key"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "`SecretStr` masks its value in `str()`/`repr()` so secrets do not leak into logs or tracebacks."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "In Pydantic v2, which method parses and validates a raw JSON string directly into a `BaseModel`?",
+      "options": [
+        {
+          "id": "a",
+          "text": "`Model.from_json()`"
+        },
+        {
+          "id": "b",
+          "text": "`Model.dict()`"
+        },
+        {
+          "id": "c",
+          "text": "`Model.model_validate_json()`"
+        },
+        {
+          "id": "d",
+          "text": "`Model.json_loads()`"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Pydantic v2 uses `model_validate_json()` (replacing v1's `parse_raw()`)."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "In `demo_02.py`, why did `'{\"category\": \"unknown\", \"confidence\": 1.5, \"summary\": \"ok\"}'` produce 3 validation errors?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Because the JSON syntax had a trailing comma"
+        },
+        {
+          "id": "b",
+          "text": "Because `SecretStr` rejected the summary"
+        },
+        {
+          "id": "c",
+          "text": "Because `model_validate_json` only allows 2 fields"
+        },
+        {
+          "id": "d",
+          "text": "`category` was not in `Literal`, `confidence > 1.0`, and `summary` had fewer than 5 characters"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Pydantic validates all fields and reports every constraint violation in `ValidationError.errors()`."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Why is `Literal['billing', 'bug', 'feature']` preferable to `str` for a classification field?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It rejects unexpected category strings at the boundary instead of passing them downstream"
+        },
+        {
+          "id": "b",
+          "text": "It makes JSON parsing 100x faster"
+        },
+        {
+          "id": "c",
+          "text": "It encrypts the category string"
+        },
+        {
+          "id": "d",
+          "text": "It allows any arbitrary string from the LLM"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "`Literal` restricts the field to an explicit set of allowed values."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "How do you unwrap the actual secret string from a `SecretStr` when building an HTTP `Authorization` header?",
+      "options": [
+        {
+          "id": "a",
+          "text": "`str(settings.api_key)`"
+        },
+        {
+          "id": "b",
+          "text": "`settings.api_key.get_secret_value()`"
+        },
+        {
+          "id": "c",
+          "text": "`repr(settings.api_key)`"
+        },
+        {
+          "id": "d",
+          "text": "`settings.api_key.unmask()`"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "`get_secret_value()` returns the underlying string only at the exact point where it is needed."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What does `@field_validator('summary')` in `TriageResult` do?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Converts `summary` to uppercase"
+        },
+        {
+          "id": "b",
+          "text": "Deletes the `summary` field before serialization"
+        },
+        {
+          "id": "c",
+          "text": "Strips whitespace and raises `ValueError` if the result is blank"
+        },
+        {
+          "id": "d",
+          "text": "Calls an external LLM to rewrite the summary"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "In `demo_02.py`, `strip_summary` normalizes surrounding whitespace and rejects blank strings."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Why should you avoid passing `dict[str, Any]` between modules in an AI application?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Python dictionaries cannot be returned from functions"
+        },
+        {
+          "id": "b",
+          "text": "Dictionaries are immutable"
+        },
+        {
+          "id": "c",
+          "text": "`dict` does not support string keys"
+        },
+        {
+          "id": "d",
+          "text": "Key typos and missing fields are invisible to static type checkers and fail late at runtime"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Explicit `BaseModel` or `dataclass` types catch field typos statically and validate shapes at boundaries."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What advantage does `typing.Protocol` provide for model client interfaces?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Structural subtyping: test fakes satisfy the interface without inheriting from a base class"
+        },
+        {
+          "id": "b",
+          "text": "It automatically retries failed HTTP requests"
+        },
+        {
+          "id": "c",
+          "text": "It serializes classes into Dockerfiles"
+        },
+        {
+          "id": "d",
+          "text": "It replaces `asyncio`"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "`Protocol` enables clean dependency injection and testing with duck-typed fakes verified by static checkers."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "In `ServiceSettings`, what does `timeout_s: float = Field(default=10.0, gt=0.0, le=60.0)` enforce?",
+      "options": [
+        {
+          "id": "a",
+          "text": "`timeout_s` can be negative"
+        },
+        {
+          "id": "b",
+          "text": "`timeout_s` defaults to `10.0` and must be strictly greater than `0.0` and at most `60.0`"
+        },
+        {
+          "id": "c",
+          "text": "`timeout_s` is always `60.0`"
+        },
+        {
+          "id": "d",
+          "text": "`timeout_s` is masked like a secret"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "`gt=0.0` and `le=60.0` prevent zero/negative or absurdly large timeout configurations."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Which method serializes a Pydantic v2 `BaseModel` instance into a Python dictionary?",
+      "options": [
+        {
+          "id": "a",
+          "text": "`.to_dict()`"
+        },
+        {
+          "id": "b",
+          "text": "`.asdict()`"
+        },
+        {
+          "id": "c",
+          "text": "`.model_dump()`"
+        },
+        {
+          "id": "d",
+          "text": "`.json()`"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Pydantic v2 uses `.model_dump()` (replacing v1's `.dict()`)."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Why is enforcing `Field(ge=0.0, le=1.0)` in Python necessary even if your prompt asks the LLM for a number between 0 and 1?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Prompts are deterministic compilers"
+        },
+        {
+          "id": "b",
+          "text": "Pydantic sends `Field` constraints as HTTP headers"
+        },
+        {
+          "id": "c",
+          "text": "LLMs cannot output floating-point numbers"
+        },
+        {
+          "id": "d",
+          "text": "Prompts are probabilistic requests, not hard guarantees; Python must enforce the invariant"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "LLMs can still emit out-of-range numbers or wrong types, so code must enforce the contract."
+    },
+    {
+      "id": "q13",
+      "type": "truefalse",
+      "text": "True or False: In Pydantic v2, `TriageResult.model_validate_json(...)` raises `ValidationError` when constraints fail.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "true"
+      ],
+      "explanation": "`ValidationError` is raised with structured error locations and messages for every invalid field."
+    },
+    {
+      "id": "q14",
+      "type": "truefalse",
+      "text": "True or False: Using `Protocol` requires every test double to explicitly inherit from the `Protocol` class.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "false"
+      ],
+      "explanation": "`Protocol` uses structural subtyping (PEP 544); matching the method signatures is sufficient."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "In `demo_02.py`, what is `good.model_dump()['summary']` after validating `'  502 on /v1/chat  '`?",
+      "options": [
+        {
+          "id": "a",
+          "text": "`'502 on /v1/chat'` (leading/trailing spaces stripped)"
+        },
+        {
+          "id": "b",
+          "text": "`'  502 on /v1/chat  '`"
+        },
+        {
+          "id": "c",
+          "text": "`'502'`"
+        },
+        {
+          "id": "d",
+          "text": "`None`"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The `@field_validator('summary')` strips surrounding whitespace before storing the validated value."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Where should secrets like `OPENAI_API_KEY` live in a Python AI service?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Hardcoded as a string literal in `main.py`"
+        },
+        {
+          "id": "b",
+          "text": "Loaded from environment variables / secret manager into a `SecretStr` settings field, never committed to git"
+        },
+        {
+          "id": "c",
+          "text": "Committed in `.env` inside the repository"
+        },
+        {
+          "id": "d",
+          "text": "Logged at startup for debugging"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Secrets belong in environment/secret-manager injection and `SecretStr` fields, never in source control or logs."
+    }
+  ]
+}

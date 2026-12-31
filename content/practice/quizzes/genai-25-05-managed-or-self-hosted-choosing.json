@@ -1,0 +1,211 @@
+{
+  "title": "GenAI 25.05: Managed or Self-Hosted: Choosing",
+  "topic": "genai",
+  "difficulty": "intermediate",
+  "module": "genai/25-managed-ai-platforms/05-managed-or-self-hosted-choosing/README.md",
+  "description": "Utilization-adjusted TCO, peak-to-average GPU sizing, vendor lock-in boundaries, compliance and data residency (ZDR, private endpoints, air-gapped enclaves), and defensible architecture decisions.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Why does low GPU utilization (< 30%) penalize self-hosted inference far more than Managed PAYG?",
+      "options": [
+        { "id": "a", "text": "Self-hosted GPUs and MLOps labor are fixed 24/7 costs regardless of idle time, while PAYG bills only per token" },
+        { "id": "b", "text": "Managed PAYG runs without electricity" },
+        { "id": "c", "text": "Self-hosted GPUs cannot serve HTTPS" },
+        { "id": "d", "text": "PAYG charges more when idle" }
+      ],
+      "answer": ["a"],
+      "explanation": "Fixed 24/7 compute and SRE/MLOps overhead remain constant even when traffic drops overnight or between bursts."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Why should self-hosted GPU clusters be sized for peak load rather than average load?",
+      "options": [
+        { "id": "a", "text": "Average load is always higher than peak load" },
+        { "id": "b", "text": "Sizing only for average load causes queue buildup and SLA latency breaches during traffic spikes" },
+        { "id": "c", "text": "vLLM cannot batch requests" },
+        { "id": "d", "text": "GPUs double their VRAM at peak" }
+      ],
+      "answer": ["b"],
+      "explanation": "Because GPU autoscaling takes minutes (image pull + weight load), clusters must hold headroom for peak bursts."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Which requirement forces self-hosting regardless of how low monthly token volume is?",
+      "options": [
+        { "id": "a", "text": "JSON structured outputs" },
+        { "id": "b", "text": "Streaming responses" },
+        { "id": "c", "text": "An air-gapped network or enclave prohibiting any outbound cloud API calls" },
+        { "id": "d", "text": "Using Python 3" }
+      ],
+      "answer": ["c"],
+      "explanation": "In the decision model (`defense_enclave`), air-gap policies override pure TCO math and mandate self-hosting."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What does Zero Data Retention (ZDR) mean on a managed AI platform?",
+      "options": [
+        { "id": "a", "text": "The model forgets the system prompt mid-turn" },
+        { "id": "b", "text": "The platform deletes your IAM roles after each call" },
+        { "id": "c", "text": "Your RAG vector database is wiped hourly" },
+        { "id": "d", "text": "The provider does not log or store prompts/completions beyond processing or use them to train foundation models" }
+      ],
+      "answer": ["d"],
+      "explanation": "ZDR agreements prevent prompt/output persistence and training reuse, addressing common enterprise privacy concerns."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Which layer of a managed AI platform creates the *highest* vendor lock-in?",
+      "options": [
+        { "id": "a", "text": "Proprietary managed agent runtimes, knowledge bases, and platform-specific guardrail schemas" },
+        { "id": "b", "text": "Standard OpenAI-compatible chat-completion calls" },
+        { "id": "c", "text": "Plain Python dataclasses" },
+        { "id": "d", "text": "HTTP TLS encryption" }
+      ],
+      "answer": ["a"],
+      "explanation": "Model inference APIs are easy to abstract behind a gateway, whereas proprietary agent state and KB formats require rewrites to migrate."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "In the lesson's decision script, what was recommended for `fintech_eu` (800M tokens/mo, 40% util, ZDR=True, no custom weights)?",
+      "options": [
+        { "id": "a", "text": "Self-Hosted (air-gap gate)" },
+        { "id": "b", "text": "Managed Provisioned + ZDR" },
+        { "id": "c", "text": "Unencrypted public endpoint" },
+        { "id": "d", "text": "Disable ZDR" }
+      ],
+      "answer": ["b"],
+      "explanation": "At $2,400/mo vs. $13,165/mo self-hosted and with no custom-weight requirement, Managed Provisioned + ZDR wins on both cost and compliance."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What is a 'hybrid' AI serving architecture?",
+      "options": [
+        { "id": "a", "text": "Running half the transformer layers on CPU and half on browser JS" },
+        { "id": "b", "text": "Using two different Python versions" },
+        { "id": "c", "text": "Routing high-volume predictable tasks (embeddings, classification) to self-hosted models while sending complex reasoning/bursts to managed frontier APIs" },
+        { "id": "d", "text": "Mixing SQL and NoSQL databases" }
+      ],
+      "answer": ["c"],
+      "explanation": "Hybrid routing captures low unit cost on steady small-model workloads while keeping frontier reasoning and burst capacity managed."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What should every 'Managed vs. Self-Hosted' architecture decision document include so it remains valid as traffic changes?",
+      "options": [
+        { "id": "a", "text": "A ban on ever changing providers" },
+        { "id": "b", "text": "Only raw GPU MSRP prices" },
+        { "id": "c", "text": "No cost estimates" },
+        { "id": "d", "text": "A quantitative re-evaluation trigger (e.g., monthly spend or utilization threshold)" }
+      ],
+      "answer": ["d"],
+      "explanation": "Explicit re-evaluation triggers prevent premature optimization today while defining when to revisit self-hosting or provisioned throughput."
+    },
+    {
+      "id": "q9",
+      "type": "truefalse",
+      "text": "True or False: Regulated healthcare and financial institutions are always legally forbidden from using managed AI platforms.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Managed cloud platforms support HIPAA, SOC 2, and PCI workloads via BAAs, ZDR, KMS customer-managed keys, and private endpoints."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Which technical control ensures EU data residency on a managed AI platform?",
+      "options": [
+        { "id": "a", "text": "Pinning regional endpoints (e.g., `europe-west4` or `eu-central-1`) instead of global cross-region profiles" },
+        { "id": "b", "text": "Setting temperature to 0" },
+        { "id": "c", "text": "Using a global CDN" },
+        { "id": "d", "text": "Increasing `max_tokens`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Regional endpoints pin inference and data processing to a specific jurisdiction."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "In the lesson's script, why did `high_vol_batch` (4,500M tokens/mo, 75% util, custom weights) select Self-Hosted?",
+      "options": [
+        { "id": "a", "text": "Because `air_gapped` was True" },
+        { "id": "b", "text": "Because it required custom weights and sustained high utilization (>= 45%)" },
+        { "id": "c", "text": "Because PAYG was $0" },
+        { "id": "d", "text": "Because GPUs were free" }
+      ],
+      "answer": ["b"],
+      "explanation": "Custom weights combined with high steady utilization (75%) justify operating a dedicated vLLM cluster."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Which serving capability is uniquely easier to customize when self-hosting with vLLM or SGLang?",
+      "options": [
+        { "id": "a", "text": "Calling AWS IAM" },
+        { "id": "b", "text": "Billing via cloud marketplace" },
+        { "id": "c", "text": "Serving custom merged/quantized weights (FP8/AWQ) and pinning exact immutable model checkpoints" },
+        { "id": "d", "text": "Using Microsoft Entra ID" }
+      ],
+      "answer": ["c"],
+      "explanation": "Self-hosting gives complete control over quantization, speculative decoding, and checkpoint immutability."
+    },
+    {
+      "id": "q13",
+      "type": "truefalse",
+      "text": "True or False: Self-hosting an 8B model on 2 GPUs is usually cheaper than Managed PAYG when monthly spend is only $900/month.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Fixed 24/7 GPU costs plus MLOps engineering time far exceed $900/month."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What is the role of an internal model gateway in reducing platform lock-in?",
+      "options": [
+        { "id": "a", "text": "It forces every team to use one cloud region" },
+        { "id": "b", "text": "It wraps provider-specific SDKs behind one internal schema so backends can swap between Bedrock, Vertex, and vLLM" },
+        { "id": "c", "text": "It disables all logging" },
+        { "id": "d", "text": "It replaces unit tests" }
+      ],
+      "answer": ["b"],
+      "explanation": "A thin gateway isolates application code from vendor SDK changes."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Which three axes summarize a defensible Managed vs. Self-Hosted decision?",
+      "options": [
+        { "id": "a", "text": "Utilization-adjusted TCO, control/lock-in, and compliance/residency gates" },
+        { "id": "b", "text": "Font size, color theme, and IDE plugins" },
+        { "id": "c", "text": "Git branch names, commit count, and PR labels" },
+        { "id": "d", "text": "Only raw token price" }
+      ],
+      "answer": ["a"],
+      "explanation": "Balancing full TCO (with ops), technical control/lock-in, and hard compliance gates yields an architecture decision you can defend."
+    },
+    {
+      "id": "q16",
+      "type": "truefalse",
+      "text": "True or False: Managed Provisioned Throughput eliminates GPU operations while lowering per-token cost for steady high-volume workloads.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Provisioned Throughput offers reserved capacity pricing without requiring your team to manage GPU nodes."
+    }
+  ]
+}

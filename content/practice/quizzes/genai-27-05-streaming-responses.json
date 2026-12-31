@@ -1,0 +1,425 @@
+{
+  "title": "GenAI Track 27-05: Streaming Responses",
+  "topic": "genai",
+  "difficulty": "intermediate",
+  "module": "genai/27-ai-assisted-development-and-python-for-ai/05-streaming-responses/README.md",
+  "description": "Server-Sent Events (SSE) with FastAPI StreamingResponse, token framing, proxy buffering headers, and clean cancellation.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What primary user-facing metric does token streaming improve?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Time-to-First-Token (TTFT) / perceived latency"
+        },
+        {
+          "id": "b",
+          "text": "Total disk size of the Python virtual environment"
+        },
+        {
+          "id": "c",
+          "text": "Number of Docker image layers"
+        },
+        {
+          "id": "d",
+          "text": "Static type-check speed"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Streaming lets users read the beginning of a response in milliseconds instead of waiting for the entire completion."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Which `Content-Type` header is standard for Server-Sent Events (SSE)?",
+      "options": [
+        {
+          "id": "a",
+          "text": "`application/json`"
+        },
+        {
+          "id": "b",
+          "text": "`text/event-stream`"
+        },
+        {
+          "id": "c",
+          "text": "`multipart/form-data`"
+        },
+        {
+          "id": "d",
+          "text": "`application/octet-stream`"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Browsers and SSE clients expect `media_type='text/event-stream'`."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Why must each SSE frame end with a blank line (`\\n\\n`)?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Python's `json.dumps` requires two newlines"
+        },
+        {
+          "id": "b",
+          "text": "FastAPI crashes if strings do not end in `\\n\\n`"
+        },
+        {
+          "id": "c",
+          "text": "The double newline is the SSE event boundary telling the client to dispatch the event"
+        },
+        {
+          "id": "d",
+          "text": "It compresses the HTTP response body"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Without `\\n\\n`, the client buffers incoming lines indefinitely waiting for the event to terminate."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Why can't you raise `HTTPException(status_code=502)` after your generator has already yielded tokens?",
+      "options": [
+        {
+          "id": "a",
+          "text": "`HTTPException` cannot be imported in async files"
+        },
+        {
+          "id": "b",
+          "text": "FastAPI only allows `HTTPException` on `POST` routes"
+        },
+        {
+          "id": "c",
+          "text": "SSE does not support JSON"
+        },
+        {
+          "id": "d",
+          "text": "The `200 OK` status line and headers have already been sent to the client"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "HTTP headers are immutable once streaming begins; mid-stream errors must be sent as an SSE error event."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What should an async streaming generator do if it catches `asyncio.CancelledError`?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Clean up upstream resources in `finally` and re-raise `CancelledError`"
+        },
+        {
+          "id": "b",
+          "text": "Swallow `CancelledError` and `return` silently"
+        },
+        {
+          "id": "c",
+          "text": "Call `time.sleep(10)`"
+        },
+        {
+          "id": "d",
+          "text": "Restart the FastAPI server"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Re-raising `CancelledError` after cleanup lets Starlette/Uvicorn finish task cancellation cleanly."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Why send `data: [DONE]\\n\\n` at the end of a token stream?",
+      "options": [
+        {
+          "id": "a",
+          "text": "To trigger a `422` validation error"
+        },
+        {
+          "id": "b",
+          "text": "So the client can distinguish normal completion from an unexpected socket drop"
+        },
+        {
+          "id": "c",
+          "text": "To clear the client's cookies"
+        },
+        {
+          "id": "d",
+          "text": "To disable `Cache-Control`"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "An explicit terminal event confirms the stream finished rather than terminating mid-sentence."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Which headers help prevent reverse proxies (like Nginx) from buffering SSE chunks until the response finishes?",
+      "options": [
+        {
+          "id": "a",
+          "text": "`Content-Length: 0`"
+        },
+        {
+          "id": "b",
+          "text": "`Cache-Control: max-age=3600`"
+        },
+        {
+          "id": "c",
+          "text": "`Cache-Control: no-cache` and `X-Accel-Buffering: no`"
+        },
+        {
+          "id": "d",
+          "text": "`Accept: application/xml`"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "`Cache-Control: no-cache` and `X-Accel-Buffering: no` instruct proxies to flush chunks immediately."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Why is SSE often preferred over WebSockets for LLM token streaming?",
+      "options": [
+        {
+          "id": "a",
+          "text": "WebSockets cannot transmit UTF-8 text"
+        },
+        {
+          "id": "b",
+          "text": "SSE supports binary video frames"
+        },
+        {
+          "id": "c",
+          "text": "FastAPI does not support WebSockets"
+        },
+        {
+          "id": "d",
+          "text": "Token streaming is unidirectional per request, and SSE works over standard HTTP with simpler proxy/auth handling"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "SSE avoids WebSocket upgrade complexity when the client only needs to receive a stream of tokens for one prompt."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "In `demo_05.py`, what does `await request.is_disconnected()` check inside `generate_tokens`?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Whether the client has closed the connection so the generator can stop early"
+        },
+        {
+          "id": "b",
+          "text": "Whether the local disk is full"
+        },
+        {
+          "id": "c",
+          "text": "Whether Pydantic is installed"
+        },
+        {
+          "id": "d",
+          "text": "Whether the prompt is valid JSON"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Checking `request.is_disconnected()` lets the server stop generating and save upstream model tokens."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "How does `demo_05.py` consume the SSE stream using `httpx.AsyncClient`?",
+      "options": [
+        {
+          "id": "a",
+          "text": "`await client.get('/v1/stream')` and `.json()`"
+        },
+        {
+          "id": "b",
+          "text": "`async with client.stream('GET', '/v1/stream', ...) as resp:` and `resp.aiter_lines()`"
+        },
+        {
+          "id": "c",
+          "text": "`requests.get(..., stream=True)`"
+        },
+        {
+          "id": "d",
+          "text": "`client.post('/v1/stream').text`"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "`client.stream(...)` with `resp.aiter_lines()` reads chunks incrementally as they arrive."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What happens if you omit `try ... finally` cleanup in a streaming endpoint when a user hits Stop in the browser?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The browser automatically refunds the API cost"
+        },
+        {
+          "id": "b",
+          "text": "FastAPI converts the stream into a `422` response"
+        },
+        {
+          "id": "c",
+          "text": "The upstream model stream may keep running until completion, wasting compute and API credits"
+        },
+        {
+          "id": "d",
+          "text": "Nothing; upstream HTTP connections close themselves before `yield`"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Explicit `try ... finally` ensures the upstream `httpx` stream is closed immediately on cancellation."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "In `demo_05.py`, what was the exact `Content-Type` header returned by `/v1/stream`?",
+      "options": [
+        {
+          "id": "a",
+          "text": "`application/json`"
+        },
+        {
+          "id": "b",
+          "text": "`text/plain`"
+        },
+        {
+          "id": "c",
+          "text": "`application/sse`"
+        },
+        {
+          "id": "d",
+          "text": "`text/event-stream; charset=utf-8`"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "FastAPI `StreamingResponse` with `media_type='text/event-stream'` sets `text/event-stream; charset=utf-8`."
+    },
+    {
+      "id": "q13",
+      "type": "truefalse",
+      "text": "True or False: Proxy buffering can cause an SSE response to arrive all at once instead of token by token.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "true"
+      ],
+      "explanation": "Proxies buffer responses by default unless disabled via headers like `X-Accel-Buffering: no` and `Cache-Control: no-cache`."
+    },
+    {
+      "id": "q14",
+      "type": "truefalse",
+      "text": "True or False: In SSE, a single newline `\\n` after `data: {...}` is enough to flush an event to `EventSource`.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "false"
+      ],
+      "explanation": "SSE requires a blank line (`\\n\\n`) to delimit each event."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "How should an error that occurs mid-stream be communicated to an SSE client?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Emit a typed SSE error frame like `event: error\\ndata: {\"message\": \"...\"}\\n\\n` and close"
+        },
+        {
+          "id": "b",
+          "text": "Change the already-sent `200` status code to `500`"
+        },
+        {
+          "id": "c",
+          "text": "Hang the connection until the client times out"
+        },
+        {
+          "id": "d",
+          "text": "Send `data: [DONE]\\n\\n` without any error info"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Sending a structured `event: error` frame lets the UI display a clear message instead of hanging."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "In `demo_05.py`, why did `Cleanup log` print `closed_after_5_tokens` twice?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Because `finally` failed to run"
+        },
+        {
+          "id": "b",
+          "text": "Because the `finally` block ran on both requests, and in-memory `ASGITransport` buffered the 5 tiny tokens before `break`"
+        },
+        {
+          "id": "c",
+          "text": "Because `CancelledError` is never raised in Python"
+        },
+        {
+          "id": "d",
+          "text": "Because `StreamingResponse` runs every generator twice"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "In-memory `ASGITransport` runs fast enough for 5 tiny yields to complete before `break`, while `finally` reliably runs in both cases."
+    }
+  ]
+}

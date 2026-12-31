@@ -1,0 +1,417 @@
+{
+  "title": "GenAI Context Engineering 04: Memory Tiers & Forgetting",
+  "topic": "genai",
+  "difficulty": "intermediate",
+  "module": "genai/24-context-engineering/04-memory-short-term-long-term-and-retrieved/README.md",
+  "description": "Separating working and long-term memory, key-superseding writes, scored retrieval, and intentional forgetting via TTLs.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What is the primary difference between working memory and long-term memory?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Working memory holds a small bounded buffer for the active task; long-term memory persists durable facts across steps/sessions"
+        },
+        {
+          "id": "b",
+          "text": "Working memory is stored in a vector DB; long-term memory is not"
+        },
+        {
+          "id": "c",
+          "text": "Long-term memory is never retrieved into context"
+        },
+        {
+          "id": "d",
+          "text": "Working memory never evicts items"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Memory tiers are defined by lifetime and scope."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "How does key-superseding write prevent contradictory facts in long-term memory?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It refuses all updates"
+        },
+        {
+          "id": "b",
+          "text": "Writing a new value under an existing key overwrites the stale entry"
+        },
+        {
+          "id": "c",
+          "text": "It appends both values so the model chooses"
+        },
+        {
+          "id": "d",
+          "text": "It doubles the TTL"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Upserting by canonical key ensures pg-new.internal replaces pg-old.internal."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "In Lesson 04's MemoryManager, what happened to deploy_token at Step 10?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It was promoted to working memory"
+        },
+        {
+          "id": "b",
+          "text": "Its importance doubled"
+        },
+        {
+          "id": "c",
+          "text": "It was deleted by forget_expired because its TTL of 5 steps had elapsed"
+        },
+        {
+          "id": "d",
+          "text": "It superseded db_host"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Created at step 1 with ttl_steps=5, it expired by step 10 (10 - 1 >= 5)."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What eviction policy did the working memory buffer use when a 3rd item was added with working_limit=2?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Random eviction"
+        },
+        {
+          "id": "b",
+          "text": "LFU"
+        },
+        {
+          "id": "c",
+          "text": "TTL-only"
+        },
+        {
+          "id": "d",
+          "text": "FIFO (popped the oldest item, last_cmd)"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "self.working.pop(0) evicts the oldest working-memory entry."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Why does MemoryManager.retrieve combine importance, recency, and query_terms overlap?",
+      "options": [
+        {
+          "id": "a",
+          "text": "To surface relevant, fresh, high-importance facts within a token budget"
+        },
+        {
+          "id": "b",
+          "text": "To guarantee every memory is returned"
+        },
+        {
+          "id": "c",
+          "text": "To sort memories alphabetically"
+        },
+        {
+          "id": "d",
+          "text": "To bypass TTL checks"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Combining all three prevents stale trivia from crowding out critical current facts."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What is the risk of writing every user utterance into long-term memory?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It makes the system prompt shorter"
+        },
+        {
+          "id": "b",
+          "text": "It pollutes retrieval with low-value noise and increases contradiction risk"
+        },
+        {
+          "id": "c",
+          "text": "It disables working memory"
+        },
+        {
+          "id": "d",
+          "text": "It speeds up retrieval"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Memory writes should be gated by importance or explicit state changes."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What does 'forgetting on purpose' accomplish?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Deletes the system prompt"
+        },
+        {
+          "id": "b",
+          "text": "Prevents the model from using tools"
+        },
+        {
+          "id": "c",
+          "text": "Removes expired transient state and superseded facts before they mislead the agent"
+        },
+        {
+          "id": "d",
+          "text": "Increases token usage per turn"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Intentional forgetting keeps memory accurate and bounded."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "In Lesson 04's script, why did db_host=pg-new.internal score higher (0.784) than region=eu-west-1 (0.620)?",
+      "options": [
+        {
+          "id": "a",
+          "text": "db_host had a shorter key"
+        },
+        {
+          "id": "b",
+          "text": "region was expired"
+        },
+        {
+          "id": "c",
+          "text": "region had 0 query overlap"
+        },
+        {
+          "id": "d",
+          "text": "db_host was written more recently (step 6 vs step 1) and had higher importance (0.95 vs 0.90)"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Higher importance and newer created_step produced a higher combined score."
+    },
+    {
+      "id": "q9",
+      "type": "truefalse",
+      "text": "True or False: Long-term memory should be dumped in full into every prompt regardless of token budget.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "false"
+      ],
+      "explanation": "Long-term memory should be selectively retrieved and packed within long_term_budget."
+    },
+    {
+      "id": "q10",
+      "type": "truefalse",
+      "text": "True or False: Ephemeral operational facts like temporary deploy tokens should carry a TTL.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "true"
+      ],
+      "explanation": "TTLs prevent transient state from lingering and causing stale actions later."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Why does recency use exponential decay exp(-0.12 * age) instead of a hard step cutoff?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Exponential decay is required by JSON"
+        },
+        {
+          "id": "b",
+          "text": "It degrades scores smoothly with age rather than dropping abruptly"
+        },
+        {
+          "id": "c",
+          "text": "It makes old memories score higher than new ones"
+        },
+        {
+          "id": "d",
+          "text": "It eliminates the need for query terms"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Smooth decay avoids cliff effects at arbitrary age boundaries."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What happens in retrieve() before scoring begins?",
+      "options": [
+        {
+          "id": "a",
+          "text": "All working memory is cleared"
+        },
+        {
+          "id": "b",
+          "text": "All keys are uppercased"
+        },
+        {
+          "id": "c",
+          "text": "forget_expired(current_step) prunes expired entries"
+        },
+        {
+          "id": "d",
+          "text": "long_term_budget is doubled"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Expiring first ensures dead entries are never scored or returned."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "If two entries fit in long_term_budget=90 (30 + 25 = 55 tokens), what happens to a third 40-token entry?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It is skipped because 55 + 40 = 95 > 90"
+        },
+        {
+          "id": "b",
+          "text": "It is truncated to 35 tokens"
+        },
+        {
+          "id": "c",
+          "text": "Budget expands to 95"
+        },
+        {
+          "id": "d",
+          "text": "The first entry is deleted"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Budget packing skips entries that would exceed long_term_budget."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Which memory failure occurs when an agent remembers both 'db=old' and 'db=new' as separate vector chunks?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Buffer underflow"
+        },
+        {
+          "id": "b",
+          "text": "TTL starvation"
+        },
+        {
+          "id": "c",
+          "text": "Token overflow"
+        },
+        {
+          "id": "d",
+          "text": "Stale contradiction"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Without superseding or conflict resolution, retrieval can surface contradictory facts."
+    },
+    {
+      "id": "q15",
+      "type": "truefalse",
+      "text": "True or False: Working memory is meant to persist permanently across unrelated user sessions weeks apart.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "false"
+      ],
+      "explanation": "Working memory is ephemeral scratchpad state for the current task."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What is the key takeaway of Lesson 04?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Store everything forever"
+        },
+        {
+          "id": "b",
+          "text": "Bound working memory, supersede mutable keys, score retrieval under budget, and expire transient facts"
+        },
+        {
+          "id": "c",
+          "text": "Never use long-term memory"
+        },
+        {
+          "id": "d",
+          "text": "Replace system prompts with working memory"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Disciplined writing, scored reading, and intentional forgetting keep memory reliable."
+    }
+  ]
+}

@@ -1,0 +1,417 @@
+{
+  "title": "GenAI Context Engineering 02: Selecting & Ranking",
+  "topic": "genai",
+  "difficulty": "intermediate",
+  "module": "genai/24-context-engineering/02-selecting-and-ranking-what-to-include/README.md",
+  "description": "Retrieval as constrained selection, minimum relevance filtering, Maximal Marginal Relevance (MMR) deduplication, and token-budget packing.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Why is naive top-k vector retrieval often wasteful for context engineering?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It frequently packs near-duplicate overlapping chunks and ignores token length"
+        },
+        {
+          "id": "b",
+          "text": "Vector search cannot return more than 2 chunks"
+        },
+        {
+          "id": "c",
+          "text": "It always sorts chunks alphabetically"
+        },
+        {
+          "id": "d",
+          "text": "It strips out all numbers"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Fixed top-k ignores redundancy and variable chunk token sizes."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What does a minimum relevance threshold (min_score) prevent?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Selecting chunks that are too short"
+        },
+        {
+          "id": "b",
+          "text": "Injecting low-signal distractor chunks when the query is off-topic"
+        },
+        {
+          "id": "c",
+          "text": "Using Jaccard similarity"
+        },
+        {
+          "id": "d",
+          "text": "Exceeding output_reserve"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Filtering below min_score keeps irrelevant chunks out even if budget remains."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What two quantities does Maximal Marginal Relevance (MMR) balance?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Token length and cache hit rate"
+        },
+        {
+          "id": "b",
+          "text": "System prompt size and history length"
+        },
+        {
+          "id": "c",
+          "text": "Query relevance and dissimilarity to already-selected chunks"
+        },
+        {
+          "id": "d",
+          "text": "Latency and temperature"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "MMR = lambda * base_score - (1 - lambda) * max_sim_to_selected."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What happens in MMR if you set lambda_div = 1.0?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Only the shortest chunks are picked"
+        },
+        {
+          "id": "b",
+          "text": "All chunks are dropped"
+        },
+        {
+          "id": "c",
+          "text": "Similarity penalty is doubled"
+        },
+        {
+          "id": "d",
+          "text": "Deduplication turns off and selection becomes pure relevance ranking"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "When lambda_div = 1.0, the (1 - lambda_div) * max_sim term is zero."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "In Lesson 02's worked example, why was doc_b1 (base=0.84) selected before doc_a2 (base=0.90)?",
+      "options": [
+        {
+          "id": "a",
+          "text": "doc_a2 was a near-duplicate of already-selected doc_a1, lowering its MMR score"
+        },
+        {
+          "id": "b",
+          "text": "doc_a2 exceeded the 560-token budget"
+        },
+        {
+          "id": "c",
+          "text": "doc_a2 had a score below min_score"
+        },
+        {
+          "id": "d",
+          "text": "doc_b1 was shorter than doc_a2"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "High Jaccard overlap with doc_a1 penalized doc_a2's marginal relevance."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Why should retrieval stop based on budget_tokens rather than a fixed chunk count k?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Vector databases don't support k"
+        },
+        {
+          "id": "b",
+          "text": "Chunk token lengths vary widely, so a fixed k has unpredictable budget impact"
+        },
+        {
+          "id": "c",
+          "text": "Token budgets eliminate the need for embeddings"
+        },
+        {
+          "id": "d",
+          "text": "Models reject prompts with more than 3 chunks"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Packing until budget_tokens ensures retrieval never overflows its allocation."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What is the risk of setting lambda_div too low (e.g., 0.1)?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Selecting only duplicates"
+        },
+        {
+          "id": "b",
+          "text": "Exceeding the token budget"
+        },
+        {
+          "id": "c",
+          "text": "Picking off-topic chunks merely because they share no words with earlier picks"
+        },
+        {
+          "id": "d",
+          "text": "Crashing the tokenizer"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Over-weighting diversity causes MMR to prefer unrelated text over relevant evidence."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "In Lesson 02's code, which chunk was filtered out before the MMR loop even started?",
+      "options": [
+        {
+          "id": "a",
+          "text": "doc_a1"
+        },
+        {
+          "id": "b",
+          "text": "doc_b1"
+        },
+        {
+          "id": "c",
+          "text": "doc_c1"
+        },
+        {
+          "id": "d",
+          "text": "doc_d1 (base_score=0.12 < min_score=0.35)"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "doc_d1 scored 0.12, below the 0.35 relevance floor."
+    },
+    {
+      "id": "q9",
+      "type": "truefalse",
+      "text": "True or False: Leaving unused tokens in the retrieval budget is better than filling them with low-relevance noise.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "true"
+      ],
+      "explanation": "Irrelevant chunks act as distractors that degrade attention and raise hallucination risk."
+    },
+    {
+      "id": "q10",
+      "type": "truefalse",
+      "text": "True or False: Repeating the same paragraph three times in the retrieved block improves factual accuracy.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "false"
+      ],
+      "explanation": "Near-duplicates waste budget and crowd out distinct supporting facts."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "In select_mmr_under_budget, what condition skips a candidate during the inner loop?",
+      "options": [
+        {
+          "id": "a",
+          "text": "If base_score > 0.9"
+        },
+        {
+          "id": "b",
+          "text": "If used_tokens + cand.tokens > budget_tokens"
+        },
+        {
+          "id": "c",
+          "text": "If cand has fewer than 10 words"
+        },
+        {
+          "id": "d",
+          "text": "If selected is empty"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Candidates that would overflow budget_tokens are skipped."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What does jaccard_sim(A, B) measure in the Lesson 02 script?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Cosine distance of neural embeddings"
+        },
+        {
+          "id": "b",
+          "text": "Edit distance in bytes"
+        },
+        {
+          "id": "c",
+          "text": "Ratio of shared unique tokens to total unique tokens between two chunks"
+        },
+        {
+          "id": "d",
+          "text": "Token count difference"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Jaccard similarity is |A & B| / |A | B|."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "If a chunk of 190 tokens doesn't fit in the remaining 150 tokens of budget, what does budget-packing do?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Continues checking smaller remaining candidates that might fit"
+        },
+        {
+          "id": "b",
+          "text": "Truncates the 190-token chunk mid-sentence"
+        },
+        {
+          "id": "c",
+          "text": "Expands budget_tokens"
+        },
+        {
+          "id": "d",
+          "text": "Raises a ValueError"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The loop skips oversized candidates and can still pick smaller fitting chunks."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What range of lambda_div typically balances relevance and diversity well?",
+      "options": [
+        {
+          "id": "a",
+          "text": "0.00 to 0.05"
+        },
+        {
+          "id": "b",
+          "text": "-1.0 to 0.0"
+        },
+        {
+          "id": "c",
+          "text": "0.99 to 1.00"
+        },
+        {
+          "id": "d",
+          "text": "0.50 to 0.75"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Values around 0.5-0.75 keep relevance primary while penalizing near-duplicates."
+    },
+    {
+      "id": "q15",
+      "type": "truefalse",
+      "text": "True or False: MMR requires re-calling the LLM for every candidate chunk.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "false"
+      ],
+      "explanation": "MMR is a fast, deterministic scoring step run in host code before calling the LLM."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "In the worked example, how many tokens were used out of the 560-token budget?",
+      "options": [
+        {
+          "id": "a",
+          "text": "560 / 560"
+        },
+        {
+          "id": "b",
+          "text": "540 / 560 (doc_a1 + doc_b1 + doc_c1)"
+        },
+        {
+          "id": "c",
+          "text": "370 / 560"
+        },
+        {
+          "id": "d",
+          "text": "180 / 560"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Three distinct chunks totaling 180 + 190 + 170 = 540 tokens were selected."
+    }
+  ]
+}

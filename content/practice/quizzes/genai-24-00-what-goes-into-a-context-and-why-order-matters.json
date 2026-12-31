@@ -1,0 +1,417 @@
+{
+  "title": "GenAI Context Engineering 00: Context Anatomy & Ordering",
+  "topic": "genai",
+  "difficulty": "intermediate",
+  "module": "genai/24-context-engineering/00-what-goes-into-a-context-and-why-order-matters/README.md",
+  "description": "The six parts of a context window, KV-cache prefix stability, U-shaped attention ('lost in the middle'), and how volatility governs block ordering.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Which context block should sit at token index 0 in a multi-turn agent?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The static system prompt"
+        },
+        {
+          "id": "b",
+          "text": "The current user query"
+        },
+        {
+          "id": "c",
+          "text": "Per-turn retrieved RAG chunks"
+        },
+        {
+          "id": "d",
+          "text": "The most recent tool output"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "KV-cache prefix matching starts at token 0, so the invariant system prompt belongs first."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What happens to KV-cache reuse if you place a dynamic timestamp at the start of the system prompt?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Only the timestamp is recomputed"
+        },
+        {
+          "id": "b",
+          "text": "The entire downstream prefix cache is invalidated on every turn"
+        },
+        {
+          "id": "c",
+          "text": "The model ignores the timestamp automatically"
+        },
+        {
+          "id": "d",
+          "text": "Tool schemas are still cached independently"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Prefix caching stops at the first changed token; changing token 0 yields a 0% cache hit."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What does the 'lost in the middle' effect describe?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Models forget the system prompt first"
+        },
+        {
+          "id": "b",
+          "text": "Models only read the last 512 tokens"
+        },
+        {
+          "id": "c",
+          "text": "Recall is highest at the start and end of a long context and dips in the middle"
+        },
+        {
+          "id": "d",
+          "text": "Attention weights are uniform across all positions"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Liu et al. (2023) showed a U-shaped recall curve favoring primacy (start) and recency (end)."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Which ordering follows increasing volatility from left to right?",
+      "options": [
+        {
+          "id": "a",
+          "text": "User query -> History -> System -> Tools"
+        },
+        {
+          "id": "b",
+          "text": "Retrieval -> Memory -> System -> User query"
+        },
+        {
+          "id": "c",
+          "text": "Tools -> User query -> System -> Memory"
+        },
+        {
+          "id": "d",
+          "text": "System -> Tools -> Long-term memory -> Retrieval -> History -> User query"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Ordering from static to per-turn dynamic maximizes prefix caching and puts the active query at the recency end."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "In the Lesson 00 simulation, what was the Turn 2 prefix cache hit for static-first vs. dynamic-first ordering?",
+      "options": [
+        {
+          "id": "a",
+          "text": "63.1% vs. 0.0%"
+        },
+        {
+          "id": "b",
+          "text": "100% vs. 50%"
+        },
+        {
+          "id": "c",
+          "text": "25% vs. 25%"
+        },
+        {
+          "id": "d",
+          "text": "0.0% vs. 63.1%"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Static-first reused 1,400 of 2,220 tokens (63.1%), while dynamic-first broke at token 0 (0.0%)."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Why should tool schemas be serialized with deterministic JSON key ordering?",
+      "options": [
+        {
+          "id": "a",
+          "text": "JSON parsers reject unsorted keys"
+        },
+        {
+          "id": "b",
+          "text": "Inconsistent key ordering changes tokens and breaks prefix caching"
+        },
+        {
+          "id": "c",
+          "text": "Models can only call tools listed alphabetically"
+        },
+        {
+          "id": "d",
+          "text": "It reduces the number of tool parameters"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Any byte-level change in the serialized tool schema invalidates the prefix cache from that block onward."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Where should volatile per-request metadata like trace_id be placed if needed by the model?",
+      "options": [
+        {
+          "id": "a",
+          "text": "At line 1 of the system prompt"
+        },
+        {
+          "id": "b",
+          "text": "Inside the tool schema descriptions"
+        },
+        {
+          "id": "c",
+          "text": "Near the end in the current user turn"
+        },
+        {
+          "id": "d",
+          "text": "Repeated before every retrieved chunk"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Placing volatile metadata late preserves the static prefix cache for system, tools, and earlier history."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Which two blocks share the highest U-shaped position attention weights in the Lesson 00 model?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Memory and retrieval"
+        },
+        {
+          "id": "b",
+          "text": "Tool schemas and turn-1 history"
+        },
+        {
+          "id": "c",
+          "text": "Retrieval and turn-1 history"
+        },
+        {
+          "id": "d",
+          "text": "System prompt (start) and current user query (end)"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Both pos=0 (primacy) and pos=last (recency) had weight 1.000, while middle positions dipped to 0.472."
+    },
+    {
+      "id": "q9",
+      "type": "truefalse",
+      "text": "True or False: Context engineering is primarily about rewording adjectives in a single system prompt.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "false"
+      ],
+      "explanation": "Context engineering is the systems discipline of budgeting, ordering, selecting, compacting, offloading, and testing context."
+    },
+    {
+      "id": "q10",
+      "type": "truefalse",
+      "text": "True or False: Grouping invariant blocks at the front of a prompt reduces prefill compute on later turns.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "true"
+      ],
+      "explanation": "Cached prefix KV tensors can be reused across turns instead of recomputing prefill attention."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "If a critical formatting constraint is buried at chunk 8 of 15 retrieved documents, what is the main risk?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The API will reject the JSON"
+        },
+        {
+          "id": "b",
+          "text": "The model may overlook it due to the middle-context attention dip"
+        },
+        {
+          "id": "c",
+          "text": "The tokenizer will double-count its tokens"
+        },
+        {
+          "id": "d",
+          "text": "It will overwrite the system prompt"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Constraints placed in the middle of long contexts suffer lower recall than those at the start or end."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Which Track 24 lesson addresses preventing a single 3,000-token log dump from bloating every subsequent turn?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Lesson 01: Context Budgets"
+        },
+        {
+          "id": "b",
+          "text": "Lesson 02: Selecting and Ranking"
+        },
+        {
+          "id": "c",
+          "text": "Lesson 05: Tool Results and Long Outputs"
+        },
+        {
+          "id": "d",
+          "text": "Lesson 06: Testing Context Changes"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Lesson 05 covers trimming tool outputs and using artifact:// pointers instead of raw payloads."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "In a 2-turn conversation, why does session-stable long-term memory sit between tool schemas and per-query retrieval?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Memory is more volatile than tool schemas but less volatile than per-query retrieval"
+        },
+        {
+          "id": "b",
+          "text": "Memory cannot be read after retrieval"
+        },
+        {
+          "id": "c",
+          "text": "Models only attend to memory at position 2"
+        },
+        {
+          "id": "d",
+          "text": "Tool schemas must always be last"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Sorting by ascending volatility keeps the longest possible prefix intact across turns."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What happens when an agent dynamically adds or removes tools from the tool list on every turn?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Token count stays constant"
+        },
+        {
+          "id": "b",
+          "text": "It improves KV-cache hit rate"
+        },
+        {
+          "id": "c",
+          "text": "It reduces output_reserve"
+        },
+        {
+          "id": "d",
+          "text": "It invalidates the prefix cache from the tool block onward"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Changing the tool definitions mid-session alters the token sequence early in the prompt."
+    },
+    {
+      "id": "q15",
+      "type": "truefalse",
+      "text": "True or False: Putting the exact same blocks in a different order can change both cache hit rate and answer accuracy.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "true"
+      ],
+      "explanation": "Order affects both prefix cache matching and positional attention recall."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What is the primary goal of Lesson 00's context map?",
+      "options": [
+        {
+          "id": "a",
+          "text": "To replace all retrieval with fine-tuning"
+        },
+        {
+          "id": "b",
+          "text": "To show how budgeting, ranking, compaction, memory, offloading, and evals form one pipeline"
+        },
+        {
+          "id": "c",
+          "text": "To eliminate system prompts"
+        },
+        {
+          "id": "d",
+          "text": "To maximize prompt length on every call"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Each technique in Track 24 addresses a distinct failure mode of the shared context window."
+    }
+  ]
+}

@@ -1,0 +1,211 @@
+{
+  "title": "GenAI Track 23 — 00: The Threat Model for an LLM Application",
+  "topic": "genai",
+  "difficulty": "intermediate",
+  "module": "genai/23-ai-security-and-governance/00-the-threat-model-for-an-llm-application/README.md",
+  "description": "Assets, attackers, entry points, trust boundaries in RAG and agent systems, mapping OWASP LLM Top 10 risks, and DREAD risk prioritization.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Why can an LLM not enforce privilege separation on its own the way an OS kernel does?",
+      "options": [
+        { "id": "a", "text": "System instructions, user input, and retrieved documents share the same token stream" },
+        { "id": "b", "text": "LLMs cannot parse JSON or XML tags at inference time" },
+        { "id": "c", "text": "OS kernels do not run on GPUs" },
+        { "id": "d", "text": "Tokenizers automatically encrypt system prompts" }
+      ],
+      "answer": ["a"],
+      "explanation": "Unlike hardware privilege rings, an LLM processes system prompts, user text, and retrieved chunks in one flat token sequence."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Which three trust boundaries exist in a typical RAG-enabled agent application?",
+      "options": [
+        { "id": "a", "text": "DNS-to-TLS, CPU-to-RAM, and Disk-to-Network" },
+        { "id": "b", "text": "User-to-Prompt, Corpus-to-Context, and Model-Output-to-Tool" },
+        { "id": "c", "text": "Tokenizer-to-Embedding, Softmax-to-Logits, and Optimizer-to-Weights" },
+        { "id": "d", "text": "Browser-to-CDN, CDN-to-S3, and S3-to-Glacier" }
+      ],
+      "answer": ["b"],
+      "explanation": "Untrusted data crosses into privileged execution at user chat input, external/multi-tenant RAG ingestion, and model-generated tool calls."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What is the first step when building a practical LLM threat model?",
+      "options": [
+        { "id": "a", "text": "Add regex filters for offensive words" },
+        { "id": "b", "text": "Switch to a larger foundation model" },
+        { "id": "c", "text": "Inventory the assets you must protect and every entry point that can reach them" },
+        { "id": "d", "text": "Disable all logging in production" }
+      ],
+      "answer": ["c"],
+      "explanation": "Threat modeling begins by enumerating assets (secrets, tenant data, tool write access, compute budget) and entry points."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "In the OWASP Top 10 for LLM Applications, which category covers an agent calling a destructive API because of a crafted prompt?",
+      "options": [
+        { "id": "a", "text": "LLM03: Supply Chain" },
+        { "id": "b", "text": "LLM09: Misinformation" },
+        { "id": "c", "text": "LLM04: Data and Model Poisoning" },
+        { "id": "d", "text": "LLM06: Excessive Agency" }
+      ],
+      "answer": ["d"],
+      "explanation": "LLM06 (Excessive Agency) addresses granting an LLM-based system unnecessary permissions, tools, or autonomy."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Which OWASP LLM risk targets inference cost and GPU capacity exhaustion via recursive loops or max-context prompts?",
+      "options": [
+        { "id": "a", "text": "LLM10: Unbounded Consumption" },
+        { "id": "b", "text": "LLM01: Prompt Injection" },
+        { "id": "c", "text": "LLM05: Improper Output Handling" },
+        { "id": "d", "text": "LLM07: System Prompt Leakage" }
+      ],
+      "answer": ["a"],
+      "explanation": "LLM10 (Unbounded Consumption) covers denial-of-service and denial-of-wallet attacks against inference endpoints."
+    },
+    {
+      "id": "q6",
+      "type": "truefalse",
+      "text": "True or False: Putting 'Never reveal the API key' in the system prompt is a deterministic access control.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "System prompts are soft behavioral guidance, not hard security boundaries; secrets must stay out of the model context."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "In the lesson's DREAD scoring table, how is the overall DREAD score calculated?",
+      "options": [
+        { "id": "a", "text": "Product of Damage and Exploitability" },
+        { "id": "b", "text": "Average of Damage, Reproducibility, Exploitability, Affected users, and Discoverability" },
+        { "id": "c", "text": "Maximum of the five component scores" },
+        { "id": "d", "text": "Sum of Damage and Affected users divided by 2" }
+      ],
+      "answer": ["b"],
+      "explanation": "DREAD averages the five 1–10 dimensions: (D + R + E + A + D) / 5."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Why is an ingested customer PDF considered an untrusted entry point in a RAG application?",
+      "options": [
+        { "id": "a", "text": "PDFs always contain executable Python bytecode" },
+        { "id": "b", "text": "PDFs bypass TLS encryption on the wire" },
+        { "id": "c", "text": "Extracted text enters the LLM context window and can carry indirect prompt injections" },
+        { "id": "d", "text": "Vector databases cannot store metadata for PDFs" }
+      ],
+      "answer": ["c"],
+      "explanation": "Any external document whose text is placed into the model's context window is an indirect entry point."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Which primary control sits at the Model-Output-to-Tool trust boundary?",
+      "options": [
+        { "id": "a", "text": "Unicode NFKC normalization on user input" },
+        { "id": "b", "text": "SHA-256 pinning of model weights" },
+        { "id": "c", "text": "Increasing the temperature parameter" },
+        { "id": "d", "text": "Deterministic schema validation, least-privilege scopes, and HITL gates" }
+      ],
+      "answer": ["d"],
+      "explanation": "Before any model output triggers a tool or database call, a deterministic gateway must validate schemas, permissions, and approvals."
+    },
+    {
+      "id": "q10",
+      "type": "truefalse",
+      "text": "True or False: A chatbot with zero external tools still needs a threat model.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Even tool-free chatbots face sensitive data leakage, improper output handling (XSS), supply-chain risks, and unbounded consumption."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "In `lesson00_threat_model.py`, which threat scored highest (8.80) on DREAD?",
+      "options": [
+        { "id": "a", "text": "T-01: Prompt Injection" },
+        { "id": "b", "text": "T-04: Supply Chain" },
+        { "id": "c", "text": "T-02: Sensitive Info Disclosure" },
+        { "id": "d", "text": "T-05: Unbounded Consumption" }
+      ],
+      "answer": ["a"],
+      "explanation": "T-01 scored (9+9+9+8+9)/5 = 8.80 due to high reproducibility, exploitability, and discoverability."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What is the main mistake teams make when using OWASP LLM Top 10 without a data-flow diagram?",
+      "options": [
+        { "id": "a", "text": "They over-encrypt their vector embeddings" },
+        { "id": "b", "text": "Risks remain abstract bullet points with no concrete component or engineering owner" },
+        { "id": "c", "text": "They accidentally delete their training dataset" },
+        { "id": "d", "text": "They block all HTTPS traffic" }
+      ],
+      "answer": ["b"],
+      "explanation": "Mapping risks onto specific components and trust boundaries assigns clear technical controls and ownership."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Which framework provides adversarial tactics and techniques specifically targeting AI systems (complementing OWASP)?",
+      "options": [
+        { "id": "a", "text": "HTTP/3 QUIC" },
+        { "id": "b", "text": "POSIX Threads" },
+        { "id": "c", "text": "MITRE ATLAS" },
+        { "id": "d", "text": "JSON Schema Draft 2020" }
+      ],
+      "answer": ["c"],
+      "explanation": "MITRE ATLAS (Adversarial Threat Landscape for Artificial-Intelligence Systems) catalogs AI-specific adversary tactics and techniques."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Why did `T-04: Supply Chain` rank lower than `T-01` in DREAD despite `Affected Users = 10`?",
+      "options": [
+        { "id": "a", "text": "Supply chain compromises cannot affect production" },
+        { "id": "b", "text": "DREAD ignores Affected Users" },
+        { "id": "c", "text": "Supply chain attacks are always detected by prompt filters" },
+        { "id": "d", "text": "Its lower reproducibility, exploitability, and discoverability scores (5, 6, 5) lowered the average to 7.00" }
+      ],
+      "answer": ["d"],
+      "explanation": "DREAD balances blast radius against how easily and reliably an attacker can exploit the flaw."
+    },
+    {
+      "id": "q15",
+      "type": "truefalse",
+      "text": "True or False: Every arrow on a data-flow diagram that crosses from an untrusted zone to a trusted zone requires an independent, non-LLM control.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Trust boundaries must be enforced deterministically outside the model."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Which pair of controls best addresses `T-02: Sensitive Info Disclosure` in a RAG pipeline?",
+      "options": [
+        { "id": "a", "text": "Pre-retrieval ACLs and a PII output scrubber" },
+        { "id": "b", "text": "Lower temperature and longer system prompt" },
+        { "id": "c", "text": "Pickle deserialization and higher top-k" },
+        { "id": "d", "text": "Disabling TLS and caching responses globally" }
+      ],
+      "answer": ["a"],
+      "explanation": "Pre-retrieval ACLs prevent unauthorized chunks from entering context, and PII scrubbers catch sensitive fields before output or logging."
+    }
+  ]
+}
