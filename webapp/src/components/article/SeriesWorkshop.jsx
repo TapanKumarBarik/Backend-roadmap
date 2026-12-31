@@ -110,7 +110,7 @@ export default function SeriesWorkshop({ course, replay, videoId, setMissing, sw
       <div ref={host} style={{ margin: '16px 0' }} />
       <footer>
         {(replay || available) && <button type="button" onClick={watch}>
-          {replay && course.alternate ? 'Related chapter' : '▶ Watch'} at {formatClock(Math.floor(t))}
+          {replay && course.alternate?.[videoId] ? 'Related chapter' : '▶ Watch'} at {formatClock(Math.floor(t))}
         </button>}
         <button type="button" onClick={() => labs?.select(index)}>Reset exercise</button>
       </footer>

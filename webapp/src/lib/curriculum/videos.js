@@ -13,6 +13,7 @@
  * @property {string} published     when it was uploaded, ISO 8601 in UTC
  * @property {string} [module]      the module it belongs to, as a folder under content/ (no README.md)
  * @property {string} [lesson]      the author's own lesson id, if they keep one ("SD-A-001")
+ * @property {string} [pdf]          site-relative course guide, optionally with a page fragment
  * @property {number} [seconds]     its length
  * @property {string} [summary]     one paragraph about it, from the video's description
  * @property {string[]} [chapters]  "0:23 Accept now, work later", one per line of the description's chapter list
@@ -28,6 +29,8 @@
  * @property {string} published
  * @property {string|null} file     the module's README.md, as in docs-index.json (null: not attached to a module yet)
  * @property {string|null} lesson
+ * @property {string} [pdf]
+ * @property {boolean} [shared]     multiple videos use this module
  * @property {number|null} seconds
  * @property {string} summary
  * @property {Array<[number, string]>} chapters  [second, name]
@@ -161,11 +164,11 @@ export function releaseDay(published, now = Date.now()) {
 }
 
 /**
- * The address of a video's PDF notes: the notes folder and the video's lesson id (the PDFs are named for the lesson), or null for a video with no lesson id.
- * @param {{ lesson?: string | null }} video
+ * Prefer the course guide when present. Individual lesson PDFs are named for the lesson id.
+ * @param {{ lesson?: string | null, pdf?: string }} video
  * @param {{ folder: string, extension: string }} notes site.config.json -> content.notes
  */
-export const notesAddress = (video, notes) => (video.lesson ? `/${notes.folder}/${video.lesson}${notes.extension}` : null);
+export const notesAddress = (video, notes) => video.pdf || (video.lesson ? `/${notes.folder}/${video.lesson}${notes.extension}` : null);
 
 /** The key the app knows a module by: its folder's README. */
 export const moduleFile = (folder) => `${folder}/README.md`;
@@ -177,6 +180,12 @@ export const moduleFile = (folder) => `${folder}/README.md`;
  */
 export function resolveVideos(registry) {
   const order = new Map(registry.playlists.map((p, i) => [p.id, i]));
+  const seen = new Set();
+  const shared = new Set();
+  for (const { module } of registry.videos) {
+    if (module && seen.has(module)) shared.add(module);
+    seen.add(module);
+  }
   return registry.videos
     .map((v) => ({
       id: v.id,
@@ -186,6 +195,8 @@ export function resolveVideos(registry) {
       published: v.published,
       file: v.module ? moduleFile(v.module) : null,
       lesson: v.lesson || null,
+      ...(v.pdf && { pdf: v.pdf }),
+      ...(shared.has(v.module) && { shared: true }),
       seconds: typeof v.seconds === 'number' ? v.seconds : null,
       summary: v.summary || '',
       chapters: /** @type {Array<[number, string]>} */ ((v.chapters || []).map(parseChapterLine).filter(Boolean))

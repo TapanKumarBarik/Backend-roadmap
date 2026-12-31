@@ -1,4 +1,4 @@
-import { routeUrl } from '../../lib/curriculum/moduleUrl.js';
+import { videoLessonUrl } from '../../lib/curriculum/moduleUrl.js';
 import { stripOrdinal } from '../../lib/curriculum/curriculumPosition.js';
 import { formatClock } from '../../lib/curriculum/videos.js';
 import { sharpThumbnailUrl, fallBackToStandardThumbnail, watchUrl } from '../../lib/markdown/video.js';
@@ -12,11 +12,11 @@ import '../../styles/videos.css';
 export default function VideoCard({ video, node, onOpenFile, eager = false, fresh = false }) {
   // The registry is checked at build time, so a video with a module has one; the index (node) may simply not have loaded yet.
   const internal = !!video.file;
-  const href = internal ? routeUrl(video.file) : watchUrl(video.id);
+  const href = internal ? videoLessonUrl(video) : watchUrl(video.id);
 
   function open(e) {
     // A click meant for a new tab, or a video that has no module to open, is the link's own business.
-    if (!internal || e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return;
+    if (!internal || video.shared || e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return;
     e.preventDefault();
     onOpenFile(video.file);
   }

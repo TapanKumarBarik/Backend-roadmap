@@ -8,7 +8,7 @@ import { parseChapterLine } from '../curriculum/videos.js';
 /** @typedef {{ id: string, title: string, url: string }} Playlist */
 /** @typedef {{ playlists: Playlist[], videos: import('../curriculum/videos.js').VideoEntry[] }} Registry */
 
-export const VIDEO_KEYS = new Set(['id', 'title', 'playlist', 'number', 'published', 'module', 'lesson', 'seconds', 'summary', 'chapters']);
+export const VIDEO_KEYS = new Set(['id', 'title', 'playlist', 'number', 'published', 'module', 'lesson', 'pdf', 'seconds', 'summary', 'chapters']);
 export const PLAYLIST_KEYS = new Set(['id', 'title', 'url']);
 // A playlist's id is how the videos name it, so it is written plainly.
 export const PLAYLIST_ID = /^[a-z0-9][a-z0-9-]*$/;
@@ -68,6 +68,9 @@ export function validateRegistry(registry, { hasModule }) {
       problems.push(`${label}: "published" must be a UTC time like 2026-10-31T08:44:32Z`);
     }
     if (v.seconds !== undefined && (!Number.isInteger(v.seconds) || v.seconds < 1)) problems.push(`${label}: "seconds" must be a whole number`);
+    if (v.pdf !== undefined && (typeof v.pdf !== 'string' || !/^\/(?:notes|downloads)\/(?:[\w-]+\/)*[\w-]+\.pdf(?:#page=[1-9]\d*)?$/.test(v.pdf))) {
+      problems.push('Video ' + v.id + ' needs a local PDF under /notes/ or /downloads/.');
+    }
     if (v.lesson !== undefined) {
       if (seenLessons.has(v.lesson)) problems.push(`${label}: lesson id ${v.lesson} is used twice`);
       seenLessons.add(v.lesson);

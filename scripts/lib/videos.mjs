@@ -42,6 +42,8 @@ export function validateAgainstContent(registry) {
   const { folder, extension } = config.content.notes;
   return [
     ...validateRegistry(registry, { hasModule: (module) => fs.existsSync(path.join(CONTENT_ROOT, module, 'README.md')) }),
+    ...registry.videos.filter((v) => typeof v.pdf === 'string' && !fs.existsSync(path.join(ROOT, 'webapp', 'public', v.pdf.split('#')[0])))
+      .map((v) => 'Missing course PDF for ' + v.id + ' at ' + v.pdf),
     ...validateNotes(registry, { folder: `webapp/public/${folder}`, hasNotes: (lesson) => fs.existsSync(path.join(ROOT, 'webapp', 'public', folder, `${lesson}${extension}`)) })
   ];
 }

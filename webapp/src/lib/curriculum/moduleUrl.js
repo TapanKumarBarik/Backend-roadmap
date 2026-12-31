@@ -34,3 +34,8 @@ export function routeUrl(path, heading) {
   if (url) return url + (heading ? '#' + heading : '');
   return '/#' + encodeURIComponent(path) + (heading ? '@' + heading : '');
 }
+
+// A shared lesson needs a selection as well as a path, including on refresh or in a new tab.
+export function videoLessonUrl(video) {
+  return routeUrl(video.file) + (video.shared ? '?video=' + encodeURIComponent(video.id) : '');
+}

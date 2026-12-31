@@ -1,3 +1,4 @@
+import { videoLessonUrl } from './moduleUrl.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
@@ -192,4 +193,12 @@ test('a video with a lesson id is offered with its PDF notes, at the notes folde
   assert.equal(notesAddress({ lesson: 'SD-B-010' }, notes), '/notes/system-design/SD-B-010.pdf');
   assert.equal(notesAddress({ lesson: null }, notes), null);
   assert.equal(notesAddress({}, notes), null);
+});
+
+test('shared lesson links select the requested upload and its guide', () => {
+  const pdf = '/notes/course/guide.pdf#page=98';
+  const videos = resolveVideos({ ...registry, videos: registry.videos.map((v) => ({ ...v, pdf })) });
+  assert.equal(videoLessonUrl(videos[1]), '/x/a/?video=ccccccccccc');
+  assert.equal(videoLessonUrl(videos[2]), '/x/a/?video=bbbbbbbbbbb');
+  assert.equal(notesAddress(videos[1], { folder: 'notes', extension: '.pdf' }), pdf);
 });

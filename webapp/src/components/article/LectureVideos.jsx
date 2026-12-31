@@ -2,7 +2,7 @@ import { lazy, Suspense, useRef, useState } from 'react';
 import { PlayIcon, YoutubeIcon } from '../common/icons.jsx';
 import { PLAYER_ALLOW, embedUrl, sharpThumbnailUrl, thumbnailUrl, fallBackToStandardThumbnail, watchUrl } from '../../lib/markdown/video.js';
 import { formatClock, nextVideo, notesAddress } from '../../lib/curriculum/videos.js';
-import { routeUrl } from '../../lib/curriculum/moduleUrl.js';
+import { videoLessonUrl } from '../../lib/curriculum/moduleUrl.js';
 import { followInApp } from '../../lib/linkClick.js';
 import { LECTURE } from '../../config/videos.js';
 import { NOTES } from '../../config/index.js';
@@ -21,6 +21,12 @@ const workshops = {
   '3IG7HM7k0VA': lazy(() => import('./PagedWorkshop.jsx')),
   uQzAnb1wbBU: lazy(() => import('./RagWorkshop.jsx')),
   uVEzrCp1WYI: lazy(() => import('./workshops/hnsw.js')),
+  '1eOEYhky3vo': lazy(() => import('./workshops/lora.js')),
+  xZBXrzIMAg0: lazy(() => import('./workshops/neural.js')),
+  _GoCY33Svl0: lazy(() => import('./workshops/backprop.js')),
+  NyTdP07WxxA: ChatbotWorkshop,
+  wxkDffHTgzg: lazy(() => import('./workshops/AgentWorkshop.jsx')),
+  OmFjKWBPmX4: lazy(() => import('./workshops/McpWorkshop.jsx')),
   EsNLOrR1Vsc: ChatbotWorkshop,
   '3y4OiIC7cDg': ChatbotWorkshop
 };
@@ -32,22 +38,27 @@ const workshops = {
 export default function LectureVideos({ videos, playlists, allVideos = [], onOpenFile }) {
   const player = useRef(null);
   const [replayCount, setReplayCount] = useState(0);
-  const [picked, setPicked] = useState(0);
+  const [picked, setPicked] = useState(() => {
+    const requested = new URLSearchParams(window.location.search).get('video');
+    const index = videos.findIndex((v) => v.id === requested);
+    return index >= 0 ? index : Math.max(0, videos.findIndex((v) => v.playlist === 'full-courses'));
+  });
   // null: the thumbnail is showing; a number: the player is open and started at that second.
   const [start, setStart] = useState(null);
-  const [missing, setMissing] = useState(false);
-  const [showPublic, setShowPublic] = useState(false);
   const video = videos[picked] || videos[0];
   const Workshop = workshops[video.id];
-  const hasLocal = import.meta.env.DEV && Workshop === ChatbotWorkshop && !missing;
+  const project = video.id === 'wxkDffHTgzg' || video.id === 'OmFjKWBPmX4';
   const playlist = playlists.find((p) => p.id === video.playlist);
   const playing = start !== null;
-  const notes = notesAddress(video, NOTES); // the video's PDF notes, when it has a lesson id
+  const notes = notesAddress(video, NOTES);
   // The video after this one in its playlist: its lesson when it has one (so the text comes with it), else the video itself.
   const next = nextVideo(allVideos, video);
   const current = playing ? video.chapters.reduce((at, [t], i) => (t <= start ? i : at), -1) : -1;
 
   function choose(i) {
+    const url = new URL(window.location.href);
+    url.searchParams.set('video', videos[i].id);
+    window.history.replaceState(window.history.state, '', url);
     setPicked(i);
     setStart(null);
   }
@@ -59,23 +70,8 @@ export default function LectureVideos({ videos, playlists, allVideos = [], onOpe
     setStart(0);
   }
 
-  // Use one player and one set of exercises. Keep both public videos available locally.
-  if (hasLocal && !showPublic) {
-    return (
-      <Suspense fallback={<p role="status">Loading workshop…</p>}>
-        <Workshop setMissing={setMissing} switchPlayer={
-          <button type="button" onClick={() => setShowPublic(true)}>View YouTube lessons</button>
-        } />
-      </Suspense>
-    );
-  }
-
   return (
     <section className="lecture" aria-label={videos.length > 1 ? LECTURE.many : LECTURE.one}>
-      {hasLocal && <button className="lecture-pick" type="button" onClick={() => {
-        setStart(null);
-        setShowPublic(false);
-      }}>← Back to episode 12 · Design an AI Chatbot at Scale</button>}
       <figure ref={player} className={'video' + (playing ? ' playing' : '')} data-video={video.id}>
         {playing
           ? (
@@ -110,7 +106,7 @@ export default function LectureVideos({ videos, playlists, allVideos = [], onOpe
 
       {Workshop && (
         <Suspense fallback={<p role="status">Loading exercises…</p>}>
-          <Workshop videoId={video.id} replay={(second) => {
+          <Workshop key={video.id} videoId={video.id} replay={(second) => {
             setReplayCount((count) => count + 1);
             setStart(second);
             player.current?.scrollIntoView({ block: 'center' });
@@ -122,12 +118,12 @@ export default function LectureVideos({ videos, playlists, allVideos = [], onOpe
         <p className="lecture-next">
           <span className="lecture-h">{LECTURE.next}</span>{' '}
           {next.file
-            ? <a href={routeUrl(next.file)} onClick={followInApp(() => onOpenFile(next.file))}>{next.title}</a>
+            ? <a href={videoLessonUrl(next)} onClick={next.shared ? undefined : followInApp(() => onOpenFile(next.file))}>{next.title}</a>
             : <a href={watchUrl(next.id)} target="_blank" rel="noopener noreferrer">{next.title}</a>}
         </p>
       )}
 
-      {video.chapters.length > 0 && (
+      {!project && video.chapters.length > 0 && (
         <div className="lecture-chapters">
           <div className="lecture-h" id={`chapters-${video.id}`}>{LECTURE.chapters}</div>
           <ol aria-labelledby={`chapters-${video.id}`}>

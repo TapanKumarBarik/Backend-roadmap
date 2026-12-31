@@ -16,6 +16,6 @@ const config = {
   }
 };
 
-export default function McpWorkshop() {
-  return <ProjectWorkshop config={config} chapters={chapters} />;
+export default function McpWorkshop({ replay }) {
+  return <ProjectWorkshop replay={replay} config={config} chapters={chapters} />;
 }

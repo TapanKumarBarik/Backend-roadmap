@@ -82,7 +82,7 @@ The sync does not make a scheduled video public: nothing in this repository can 
 
 ## The PDF notes of a video
 
-Each video's lesson id (`"lesson": "SD-B-010"`) names its PDF notes: `webapp/public/notes/system-design/SD-B-010.pdf` (the folder is `site.config.json -> content.notes`). The module's video card links to it as **Free PDF notes**, so a new video needs no change to the module's text. `npm run check` fails with the video's id when a video has a lesson id and no PDF, so a link that goes nowhere cannot be deployed. A video with no lesson id (a full course of a phase, for instance) has no PDF link.
+Each video's lesson id (`"lesson": "SD-B-010"`) names its PDF notes: `webapp/public/notes/system-design/SD-B-010.pdf` (the folder is `site.config.json -> content.notes`). The module's video card links to it as **Free PDF notes**, so a new video needs no change to the module's text. `npm run check` fails with the video's id when a video has a lesson id and no PDF, so a link that goes nowhere cannot be deployed. For a full course or a Short, use an explicit `"pdf"` path instead, such as `"/notes/genai/lora.pdf"` or `"/notes/system-design/Phase7_AI_GenAI_System_Design_Notes.pdf#page=98"`. Paths must point to a PDF under the site's `/notes/` or `/downloads/` folder. Both the video directory and the lesson link to that file. For multiple recordings of the same lesson, the directory adds `?video=<YouTube ID>` to select the recording and its notes.
 
 ## A video written into a module's text
 

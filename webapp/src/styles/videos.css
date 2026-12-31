@@ -41,6 +41,9 @@
 .vid-group-h a { margin-left: auto; font-size: 13px; color: var(--link); text-decoration: underline; text-underline-offset: 3px; }
 
 .vid-grid { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(236px, 1fr)); gap: 22px 16px; }
+.vid-grid > li { display: flex; flex-direction: column; min-width: 0; }
+.vid-grid .vid-card { height: auto; flex: 1; }
+.vid-pdf { align-self: flex-start; padding: 7px 0; font-size: 13px; font-weight: 600; color: var(--link); text-underline-offset: 3px; }
 .vid-card { display: flex; flex-direction: column; gap: 9px; height: 100%; color: var(--fg); text-decoration: none; border-radius: var(--r-md); }
 .vid-card:focus-visible { outline: 2px solid var(--link); outline-offset: 4px; }
 

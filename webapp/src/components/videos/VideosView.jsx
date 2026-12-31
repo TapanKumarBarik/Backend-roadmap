@@ -1,8 +1,8 @@
 import { useMemo, useState } from 'react';
 import { SearchIcon, YoutubeIcon } from '../common/icons.jsx';
-import { formatTotal, totals, isFresh, releaseDay } from '../../lib/curriculum/videos.js';
+import { formatTotal, totals, isFresh, releaseDay, notesAddress } from '../../lib/curriculum/videos.js';
 import VideoCard from './VideoCard.jsx';
-import { YOUTUBE } from '../../config/index.js';
+import { NOTES, YOUTUBE } from '../../config/index.js';
 import { VIDEOS_PAGE } from '../../config/videos.js';
 import '../../styles/videos.css';
 
@@ -11,7 +11,7 @@ import '../../styles/videos.css';
 // content/videos.json, kept up to date by `npm run videos:sync` (docs/VIDEOS.md).
 export default function VideosView({ videoData, nodeByFile, onOpenFile }) {
   const [query, setQuery] = useState('');
-  const [only, setOnly] = useState('all');
+  const [only, setOnly] = useState(() => new URLSearchParams(window.location.search).get('playlist') === 'full-courses' ? 'full-courses' : 'all');
 
   // undefined: still loading; null: none, or they could not be loaded (see hooks/useVideos.js).
   const loading = videoData === undefined;
@@ -84,9 +84,15 @@ export default function VideosView({ videoData, nodeByFile, onOpenFile }) {
                   <a href={playlist.url} target="_blank" rel="noopener noreferrer">{VIDEOS_PAGE.playlist}</a>
                 </div>
                 <ul className="vid-grid">
-                  {items.map((v, i) => (
-                    <li key={v.id}><VideoCard video={v} node={v.file ? nodeByFile[v.file] : null} onOpenFile={onOpenFile} eager={group === 0 && i < 4} fresh={isFresh(v, now)} /></li>
-                  ))}
+                  {items.map((v, i) => {
+                    const pdf = notesAddress(v, NOTES);
+                    return (
+                      <li key={v.id}>
+                        <VideoCard video={v} node={v.file ? nodeByFile[v.file] : null} onOpenFile={onOpenFile} eager={group === 0 && i < 4} fresh={isFresh(v, now)} />
+                        {pdf && <a className="vid-pdf" href={pdf} target="_blank" rel="noopener noreferrer" aria-label={'PDF notes for ' + v.title}>PDF notes ↗</a>}
+                      </li>
+                    );
+                  })}
                 </ul>
               </section>
             ))}

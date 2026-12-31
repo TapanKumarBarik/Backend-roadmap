@@ -16,6 +16,6 @@ const config = {
   }
 };
 
-export default function AgentWorkshop() {
-  return <ProjectWorkshop config={config} chapters={chapters} />;
+export default function AgentWorkshop({ replay }) {
+  return <ProjectWorkshop replay={replay} config={config} chapters={chapters} />;
 }

@@ -61,7 +61,7 @@ function Transcript({ hint, seek, available, chapters, assets }) {
   </>;
 }
 
-export default function ProjectWorkshop({ config, chapters }) {
+export default function ProjectWorkshop({ config, chapters, replay }) {
   const { episode, recording, bundle, lab, title, duration, reference } = config;
   const assets = '/downloads/genai/' + recording + '/';
   const player = useRef(null);
@@ -78,6 +78,11 @@ export default function ProjectWorkshop({ config, chapters }) {
     setVisited(prior => ({ ...prior, [name]: true }));
   }
   function seek(time) {
+    if (replay) {
+      setActive(Math.max(0, chapters.findLastIndex(ch => ch.start <= time)));
+      replay(Math.floor(time));
+      return;
+    }
     const video = player.current;
     if (!video || !available) return;
     video.currentTime = time;
@@ -85,7 +90,7 @@ export default function ProjectWorkshop({ config, chapters }) {
     video.play().catch(() => {});
   }
   function jump(time) {
-    if (available) seek(time);
+    if (available || replay) seek(time);
     else setActive(chapters.findIndex(ch => ch.start === time));
   }
   function resume() {
@@ -95,7 +100,7 @@ export default function ProjectWorkshop({ config, chapters }) {
 
   return <section className="tw agent-workshop" aria-label={'Episode ' + episode + ' workshop'}>
     <div className="tw-tools agent-title"><strong>Episode {episode} · {config.format ?? 'Python workshop'}</strong><span>{duration} · {chapters.length} chapters</span></div>
-    {import.meta.env.DEV && !missing && <video ref={player} controls playsInline preload="metadata"
+    {!replay && import.meta.env.DEV && !missing && <video ref={player} controls playsInline preload="metadata"
       aria-label={title} poster={assets + 'Thumbnail.png'}
       src={'/recordings/' + recording + '.mp4'} onLoadedMetadata={() => setAvailable(true)}
       onError={() => { setMissing(true); setAvailable(false); }}
@@ -105,7 +110,7 @@ export default function ProjectWorkshop({ config, chapters }) {
       }}>
       <track kind="captions" label="English" srcLang="en" src={assets + 'captions.vtt'} />
     </video>}
-    {missing && <div className="tw-body">The recording is unavailable here. Follow the chapters with the transcript, source code and offline workshop.</div>}
+    {!replay && missing && <div className="tw-body">The recording is unavailable here. Follow the chapters with the transcript, source code and offline workshop.</div>}
     <div className="tw-tools agent-links">
       <a href={assets + bundle} download>Workshop ZIP</a>
       <a href={assets + 'Guide.pdf'} target="_blank" rel="noreferrer">40-page guide</a>
@@ -141,7 +146,7 @@ export default function ProjectWorkshop({ config, chapters }) {
         <footer><a href={assets + 'lab.html'} target="_blank" rel="noreferrer">Open lab separately ↗</a>
           {available && <button type="button" onClick={resume}>Resume video</button>}</footer>
       </div>}
-      {visited.Transcript && <div hidden={section !== 'Transcript'}><Transcript hint={config.hint} assets={assets} chapters={chapters} available={available} seek={seek} /></div>}
+      {visited.Transcript && <div hidden={section !== 'Transcript'}><Transcript hint={config.hint} assets={assets} chapters={chapters} available={available || !!replay} seek={seek} /></div>}
       {section === 'Resources' && <div className="agent-resources">
         {downloads(config, chapters.length).map(([file, title, detail]) => <a key={file} href={assets + file} download>{title} ↓<small>{detail}</small></a>)}
         <a href={reference.href} target="_blank" rel="noreferrer">{reference.label} ↗<small>{reference.detail}</small></a>

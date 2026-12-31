@@ -37,12 +37,7 @@ const lessonWorkshops = {
   'genai/22-model-compression-and-on-device-inference/03-pruning-and-sparsity/README.md': lazy(() => import('./workshops/PruningWorkshop.jsx')),
   'genai/22-model-compression-and-on-device-inference/04-distillation-for-smaller-serving-models/README.md': lazy(() => import('./workshops/DistillationWorkshop.jsx')),
   'genai/22-model-compression-and-on-device-inference/01-weight-quantisation-in-depth/README.md': lazy(() => import('./workshops/QuantizationWorkshop.jsx')),
-  'genai/03-landmark-models-bert-gpt-and-moe/17-mixture-of-experts-explained/README.md': lazy(() => import('./workshops/MoeWorkshop.jsx')),
-  'genai/13-model-context-protocol-mcp/18-build-your-own-mcp-server/README.md': lazy(() => import('./workshops/McpWorkshop.jsx')),
-  'genai/10-ai-agents/18-build-an-ai-agent-from-scratch/README.md': lazy(() => import('./workshops/AgentWorkshop.jsx')),
-  'genai/04-training-fine-tuning-and-alignment/12-lora-low-rank-adaptation/README.md': lazy(() => import('./workshops/lora.js')),
-  'neural-networks/00-perceptrons-mlps-and-backpropagation/09-capstone-mlp-from-scratch-in-numpy/README.md': lazy(() => import('./workshops/neural.js')),
-  'neural-networks/00-perceptrons-mlps-and-backpropagation/06-backpropagation-step-by-step-derivation/README.md': lazy(() => import('./workshops/backprop.js'))
+  'genai/03-landmark-models-bert-gpt-and-moe/17-mixture-of-experts-explained/README.md': lazy(() => import('./workshops/MoeWorkshop.jsx'))
 };
 
 const CommentsSection = lazy(() => import('./CommentsSection.jsx'));

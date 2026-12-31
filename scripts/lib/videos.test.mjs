@@ -148,6 +148,17 @@ test('a video whose lesson has no PDF is named, so no module page offers a link 
   assert.deepEqual(validateNotes({ playlists, videos: [video({ lesson: 'SD-A-001' })] }, options), []);
 });
 
-test('the real registry is whole: every module exists and every video with a lesson id has its PDF in the notes folder', () => {
-  assert.deepEqual(validateAgainstContent(loadRegistry()), []);
+test('course guides accept local PDFs with optional page numbers only', () => {
+  const check = (pdf) => validateRegistry({ playlists, videos: [video({ pdf })] }, where);
+  assert.deepEqual(check('/notes/course/guide.pdf#page=5'), []);
+  assert.deepEqual(check('/downloads/genai/agent13/Guide.pdf'), []);
+  for (const url of ['/notes/../guide.pdf', '/notes/a.pdf#page=0', 'https://example.org/a.pdf', '/notes/missing.html']) {
+    assert.ok(check(url).length > 0, url);
+  }
+});
+
+test('each registered upload opens a real module and has a PDF', () => {
+  const registry = loadRegistry();
+  assert.deepEqual(validateAgainstContent(registry), []);
+  assert.deepEqual(registry.videos.filter((v) => !v.module || !(v.lesson || v.pdf)).map((v) => v.id), []);
 });

@@ -54,6 +54,16 @@
       "id": "full-courses",
       "title": "Full Courses",
       "url": "https://www.youtube.com/playlist?list=PLYpnbf0QzXp4"
+    },
+    {
+      "id": "earlier-editions",
+      "title": "Earlier editions",
+      "url": "https://www.youtube.com/playlist?list=UUHuJH0xefndK8oRCDcImrjw"
+    },
+    {
+      "id": "shorts",
+      "title": "Shorts",
+      "url": "https://www.youtube.com/playlist?list=UUSHHuJH0xefndK8oRCDcImrjw"
     }
   ],
   "videos": [
@@ -74,7 +84,8 @@
         "1:10:36 Cypher: writing the graph",
         "1:24:30 Inside Neo4j",
         "1:39:57 Mini project: movie recommender"
-      ]
+      ],
+      "pdf": "/notes/knowledge-graphs/property-graphs.pdf"
     },
     {
       "id": "j-qIbSU2hsg",
@@ -94,7 +105,8 @@
         "51:53 Reasoning and validation (SHACL)",
         "1:03:41 Building real systems and GraphRAG",
         "1:16:51 Final project and course recap"
-      ]
+      ],
+      "pdf": "/notes/knowledge-graphs/ontologies.pdf"
     },
     {
       "id": "p0uO6MyQgz0",
@@ -563,7 +575,8 @@
         "50:22 19 · Stateless vs Stateful Components",
         "53:15 Outro: what's next"
       ],
-      "module": "system-design/01-core-fundamentals/01-what-is-system-design"
+      "module": "system-design/01-core-fundamentals/01-what-is-system-design",
+      "pdf": "/notes/system-design/Phase1_Core_Fundamentals_Notes.pdf"
     },
     {
       "id": "dg9TLKQ2oa0",
@@ -2999,7 +3012,8 @@
         "1:23:30 23 · Backward Compatibility",
         "1:27:08 Outro: what's next"
       ],
-      "module": "backend/02-api-layer-and-request-handling/08-restful-architecture-and-best-practices"
+      "module": "backend/02-api-layer-and-request-handling/08-restful-architecture-and-best-practices",
+      "pdf": "/notes/system-design/Phase2_APIs_Notes.pdf"
     },
     {
       "id": "W4iN2fepwPw",
@@ -3045,7 +3059,8 @@
         "1:53:36 33 · Database Selection and Trade-offs",
         "1:56:56 Outro: what's next"
       ],
-      "module": "backend/04-databases-and-data-layer/00-relational-vs-non-relational"
+      "module": "backend/04-databases-and-data-layer/00-relational-vs-non-relational",
+      "pdf": "/notes/system-design/Phase2_Databases_Notes.pdf"
     },
     {
       "id": "jYNpsiAFSKs",
@@ -3072,7 +3087,8 @@
         "45:28 14 · Identifying SPOFs in a Design",
         "48:55 Outro: what's next"
       ],
-      "module": "backend/14-system-design-interview-practice/00-capacity-estimation-and-back-of-envelope-math"
+      "module": "backend/14-system-design-interview-practice/00-capacity-estimation-and-back-of-envelope-math",
+      "pdf": "/notes/system-design/Phase2_Estimation_Notes.pdf"
     },
     {
       "id": "i99yhBKgwCI",
@@ -3116,7 +3132,8 @@
         "2:53:40 29 · Connection Pooling and Keep-Alive",
         "2:57:14 30 · Network Timeouts: The Random 502",
         "3:01:00 Outro: what's next"
-      ]
+      ],
+      "pdf": "/notes/system-design/Phase2_Networking_Notes.pdf"
     },
     {
       "id": "kkeKIBjH-1I",
@@ -4247,7 +4264,8 @@
         "46:50 14 · Autoscaling",
         "50:17 Outro: what's next"
       ],
-      "module": "system-design/06-load-balancing/01-load-balancer-fundamentals"
+      "module": "system-design/06-load-balancing/01-load-balancer-fundamentals",
+      "pdf": "/notes/system-design/Phase3_Caching_Scaling_Traffic_Notes.pdf#page=2"
     },
     {
       "id": "jaUvfGkycuc",
@@ -4275,7 +4293,8 @@
         "51:37 15 · Backpressure",
         "55:12 Outro: what's next"
       ],
-      "module": "system-design/08-performance-and-traffic/01-stateless-service-design"
+      "module": "system-design/08-performance-and-traffic/01-stateless-service-design",
+      "pdf": "/notes/system-design/Phase3_Caching_Scaling_Traffic_Notes.pdf#page=146"
     },
     {
       "id": "7CKKs052pYk",
@@ -4307,7 +4326,8 @@
         "1:05:48 19 · Caching in Python Applications",
         "1:09:53 Outro: what's next"
       ],
-      "module": "system-design/07-caching/01-why-cache-and-where"
+      "module": "system-design/07-caching/01-why-cache-and-where",
+      "pdf": "/notes/system-design/Phase3_Caching_Scaling_Traffic_Notes.pdf#page=61"
     },
     {
       "id": "issfo1pNPaI",
@@ -5308,7 +5328,8 @@
         "1:18:55 22 · Linearizability and Serializability",
         "1:22:55 Outro: what's next"
       ],
-      "module": "system-design/09-distributed-systems/01-distributed-systems-101"
+      "module": "system-design/09-distributed-systems/01-distributed-systems-101",
+      "pdf": "/notes/system-design/Phase4_Distributed_Systems_Messaging_Notes.pdf#page=2"
     },
     {
       "id": "8DIOFBn-jU4",
@@ -5341,7 +5362,8 @@
         "1:12:33 20 · Pub/Sub and Fan-Out",
         "1:16:26 Outro: what's next"
       ],
-      "module": "system-design/10-messaging/01-why-use-a-message-broker-decoupling-load-levelling-the-costs"
+      "module": "system-design/10-messaging/01-why-use-a-message-broker-decoupling-load-levelling-the-costs",
+      "pdf": "/notes/system-design/Phase4_Distributed_Systems_Messaging_Notes.pdf#page=91"
     },
     {
       "id": "9o-5CODGFQE",
@@ -7120,7 +7142,8 @@
         "1:02:23 18 · Static Stability",
         "1:05:51 Outro: what's next"
       ],
-      "module": "system-design/11-reliability-and-sre/01-availability-math"
+      "module": "system-design/11-reliability-and-sre/01-availability-math",
+      "pdf": "/notes/system-design/Phase5_Architecture_Reliability_Security_Observability_Notes.pdf#page=2"
     },
     {
       "id": "dV7cAhItcCk",
@@ -7151,7 +7174,8 @@
         "1:02:28 18 · Feature Flags",
         "1:06:03 Outro: what's next"
       ],
-      "module": "system-design/14-observability-and-delivery/01-observability-vs-monitoring"
+      "module": "system-design/14-observability-and-delivery/01-observability-vs-monitoring",
+      "pdf": "/notes/system-design/Phase5_Architecture_Reliability_Security_Observability_Notes.pdf#page=367"
     },
     {
       "id": "V4Ah5htv8qM",
@@ -7184,7 +7208,8 @@
         "1:11:11 20 · Supply Chain Security",
         "1:14:56 Outro: what's next"
       ],
-      "module": "system-design/13-security/01-authentication-vs-authorization"
+      "module": "system-design/13-security/01-authentication-vs-authorization",
+      "pdf": "/notes/system-design/Phase5_Architecture_Reliability_Security_Observability_Notes.pdf#page=238"
     },
     {
       "id": "f2bw1RGMESU",
@@ -7217,7 +7242,8 @@
         "1:08:51 20 · Configuration Management",
         "1:12:32 Outro: what's next"
       ],
-      "module": "system-design/12-architecture-patterns/01-monolith-vs-microservices"
+      "module": "system-design/12-architecture-patterns/01-monolith-vs-microservices",
+      "pdf": "/notes/system-design/Phase5_Architecture_Reliability_Security_Observability_Notes.pdf#page=117"
     },
     {
       "id": "JG_V-8BTQD8",
@@ -8922,7 +8948,8 @@
         "43:06 13 · Backup and Archival",
         "46:55 Outro: what's next"
       ],
-      "module": "system-design/15-storage/01-object-storage-fundamentals"
+      "module": "system-design/15-storage/01-object-storage-fundamentals",
+      "pdf": "/notes/system-design/Phase6_Advanced_Specialized_Systems_Notes.pdf#page=2"
     },
     {
       "id": "e1hkj5Q_bm4",
@@ -8958,7 +8985,8 @@
         "1:20:35 23 · Green Software",
         "1:24:10 Outro: what's next"
       ],
-      "module": "system-design/19-cloud-and-platform/01-cloud-service-models"
+      "module": "system-design/19-cloud-and-platform/01-cloud-service-models",
+      "pdf": "/notes/system-design/Phase6_Advanced_Specialized_Systems_Notes.pdf#page=326"
     },
     {
       "id": "WtMARx7vJcM",
@@ -8981,7 +9009,8 @@
         "33:17 10 · Deployment Stamps",
         "36:34 Outro: what's next"
       ],
-      "module": "system-design/18-multi-tenant-saas/01-tenant-isolation-strategies"
+      "module": "system-design/18-multi-tenant-saas/01-tenant-isolation-strategies",
+      "pdf": "/notes/system-design/Phase6_Advanced_Specialized_Systems_Notes.pdf#page=255"
     },
     {
       "id": "0HxX0uGD77s",
@@ -9009,7 +9038,8 @@
         "52:17 15 · Top-K Heavy Hitters",
         "56:01 Outro: what's next"
       ],
-      "module": "system-design/17-realtime-and-data/01-real-time-messaging"
+      "module": "system-design/17-realtime-and-data/01-real-time-messaging",
+      "pdf": "/notes/system-design/Phase6_Advanced_Specialized_Systems_Notes.pdf#page=150"
     },
     {
       "id": "xb-m8ndF2Fg",
@@ -9034,7 +9064,8 @@
         "39:44 12 · Search Scaling",
         "43:27 Outro: what's next"
       ],
-      "module": "system-design/16-search/01-full-text-search-basics"
+      "module": "system-design/16-search/01-full-text-search-basics",
+      "pdf": "/notes/system-design/Phase6_Advanced_Specialized_Systems_Notes.pdf#page=82"
     },
     {
       "id": "EsNLOrR1Vsc",
@@ -9959,7 +9990,8 @@
         "51:35 15 · Tenant-Aware RAG",
         "55:15 Outro: what's next"
       ],
-      "module": "system-design/20-ai-and-genai-system-design/01-llm-application-architecture"
+      "module": "system-design/20-ai-and-genai-system-design/01-llm-application-architecture",
+      "pdf": "/notes/system-design/Phase7_AI_GenAI_System_Design_Notes.pdf#page=2"
     },
     {
       "id": "aEbSvR5zh5c",
@@ -9984,7 +10016,8 @@
         "39:40 12 · AI Data Privacy",
         "43:15 Outro: what's next"
       ],
-      "module": "system-design/20-ai-and-genai-system-design/28-agentic-workflows"
+      "module": "system-design/20-ai-and-genai-system-design/28-agentic-workflows",
+      "pdf": "/notes/system-design/Phase7_AI_GenAI_System_Design_Notes.pdf#page=178"
     },
     {
       "id": "KoCDRr67_vk",
@@ -10009,7 +10042,8 @@
         "40:47 12 · Inference Latency",
         "44:17 Outro: what's next"
       ],
-      "module": "system-design/20-ai-and-genai-system-design/16-llm-token-usage-cost-estimation"
+      "module": "system-design/20-ai-and-genai-system-design/16-llm-token-usage-cost-estimation",
+      "pdf": "/notes/system-design/Phase7_AI_GenAI_System_Design_Notes.pdf#page=98"
     },
     {
       "id": "1lOyXV6P9Es",
@@ -11952,7 +11986,8 @@
         "47:18 15 · Senior vs Staff Expectations",
         "50:40 Outro: what's next"
       ],
-      "module": "system-design/21-interview-framework/01-system-design-interview-framework"
+      "module": "system-design/21-interview-framework/01-system-design-interview-framework",
+      "pdf": "/notes/system-design/Phase8_Interview_Design_Problems_Notes.pdf#page=2"
     },
     {
       "id": "qww4IfBnhYU",
@@ -12329,7 +12364,8 @@
         "1:18:48 Build a scheduler and page replacement simulator",
         "1:20:16 Final interview question and the solution to seat 12"
       ],
-      "module": "cs-core/00-how-a-program-runs/00-what-an-operating-system-does"
+      "module": "cs-core/00-how-a-program-runs/00-what-an-operating-system-does",
+      "pdf": "/notes/cs-core/operating-systems-complete-guide.pdf"
     },
     {
       "id": "hnAlnx1M4TE",
@@ -12349,7 +12385,8 @@
         "1:14:05 Leaderboards and Choosing a Model",
         "1:24:27 Coming up in Part 2"
       ],
-      "module": "genai/15-evaluation-observability-and-safety/00-why-genai-evaluation-is-hard"
+      "module": "genai/15-evaluation-observability-and-safety/00-why-genai-evaluation-is-hard",
+      "pdf": "/notes/azure-study-pack/llm-evaluation-handbook.pdf"
     },
     {
       "id": "K1-AFtK9LBs",
@@ -12370,7 +12407,8 @@
         "1:03:32 Tasks, Conversations, Fine-tunes, Tools",
         "1:14:44 Capstone: The PolicyPal Launch Report"
       ],
-      "module": "genai/15-evaluation-observability-and-safety/00-why-genai-evaluation-is-hard"
+      "module": "genai/15-evaluation-observability-and-safety/00-why-genai-evaluation-is-hard",
+      "pdf": "/notes/azure-study-pack/llm-evaluation-handbook.pdf#page=106"
     },
     {
       "id": "qLN9Achk-9A",
@@ -12424,7 +12462,8 @@
         "57:03 Choose the right architecture",
         "58:33 Find the bug in the model",
         "1:00:23 Can you rebuild it?"
-      ]
+      ],
+      "pdf": "/notes/genai/attention-is-all-you-need.pdf"
     },
     {
       "id": "xFPFVTGfEEY",
@@ -12460,7 +12499,8 @@
         "38:31 Find the broken cache",
         "40:34 A fair speed test",
         "42:30 The last train home"
-      ]
+      ],
+      "pdf": "/notes/genai/kv-cache.pdf"
     },
     {
       "id": "GlsDtGkKraM",
@@ -12492,7 +12532,8 @@
         "31:12 A confident answer can be wrong",
         "33:10 Choose the rule for the job",
         "35:10 Can you predict the next token?"
-      ]
+      ],
+      "pdf": "/notes/genai/how-llms-generate-text.pdf"
     },
     {
       "id": "yygx2QtjJA4",
@@ -12524,7 +12565,8 @@
         "31:38 Where to cut a long document",
         "33:34 When the model changes",
         "35:26 Find the card yourself"
-      ]
+      ],
+      "pdf": "/notes/genai/tokenization-and-embeddings.pdf"
     },
     {
       "id": "lE8iNjBL3Tw",
@@ -12556,7 +12598,8 @@
         "33:22 Why FlashAttention 2 looks different",
         "35:27 Will it speed up my application?",
         "37:36 Can you defend the result?"
-      ]
+      ],
+      "pdf": "/notes/genai/flashattention.pdf"
     },
     {
       "id": "3IG7HM7k0VA",
@@ -12588,7 +12631,8 @@
         "34:35 Trace one request through vLLM",
         "36:40 Debug the storm before adding hardware",
         "38:50 Your turn at the ticket desk"
-      ]
+      ],
+      "pdf": "/notes/genai/pagedattention.pdf"
     },
     {
       "id": "uQzAnb1wbBU",
@@ -12636,7 +12680,8 @@
         "1:10:29 RAG, long context or fine-tuning?",
         "1:12:36 Design the service in an interview",
         "1:14:41 The final support shift"
-      ]
+      ],
+      "pdf": "/notes/genai/rag-from-scratch.pdf"
     },
     {
       "id": "uVEzrCp1WYI",
@@ -12684,7 +12729,809 @@
         "1:12:14 Debug a real search incident",
         "1:14:35 Design vector search in an interview",
         "1:17:00 The final search challenge"
+      ],
+      "pdf": "/notes/genai/hnsw.pdf"
+    },
+    {
+      "id": "1eOEYhky3vo",
+      "title": "LoRA & QLoRA From Scratch | Fine-Tune a Model Without Changing Its Base Weights",
+      "playlist": "full-courses",
+      "number": 12,
+      "published": "2026-12-29T01:06:34Z",
+      "seconds": 4710,
+      "module": "genai/04-training-fine-tuning-and-alignment/12-lora-low-rank-adaptation",
+      "pdf": "/notes/genai/lora.pdf",
+      "summary": "One order. Two charges. A chatbot tells Maya to mail her headphones back. Can we fix the decision while keeping the original model frozen?",
+      "chapters": [
+        "0:00 The ticket that keeps coming back",
+        "2:00 Should we fine-tune at all?",
+        "4:05 From words to a training signal",
+        "6:14 Read a weight matrix like a recipe",
+        "8:15 What full fine-tuning would change",
+        "10:17 Discover rank without a textbook",
+        "12:21 Read the LoRA diagram",
+        "14:18 Shapes you can check by eye",
+        "16:14 Follow one ticket through the adapter",
+        "18:18 Count what you actually train",
+        "20:29 Why one matrix starts at zero",
+        "22:40 One training step by hand",
+        "24:52 Train a small adapter in Python",
+        "27:01 How the training loop learns",
+        "29:10 Read a learning curve honestly",
+        "31:21 Build a dataset worth learning from",
+        "33:40 Which tokens should receive loss?",
+        "35:48 Where should the adapters go?",
+        "38:02 What QLoRA actually quantizes",
+        "40:06 Quantize four weights by hand",
+        "42:17 The intuition behind NormalFloat 4",
+        "44:30 Double quantization without the jargon",
+        "46:40 A forward pass with quantized weights",
+        "48:53 Why memory spikes still happen",
+        "51:12 Plan a real QLoRA run",
+        "53:26 Configure the trainable adapter",
+        "55:36 The first real-model smoke test",
+        "57:49 Batch size, sequence length and training cost",
+        "1:00:12 Evaluate the behavior you care about",
+        "1:02:29 Debug a disappointing fine-tune",
+        "1:04:53 Save the adapter and prove it reloads",
+        "1:07:08 Merge the adapter by hand",
+        "1:09:10 When merging changes the answer",
+        "1:11:26 Serve several adapters safely",
+        "1:13:45 RAG, LoRA or full fine-tuning?",
+        "1:16:09 Your final adapter challenge"
       ]
+    },
+    {
+      "id": "xZBXrzIMAg0",
+      "title": "Neural Networks From Scratch | From One Neuron to Reading Handwriting in Python",
+      "playlist": "full-courses",
+      "number": 13,
+      "published": "2026-12-29T01:08:52Z",
+      "seconds": 5400,
+      "module": "neural-networks/00-perceptrons-mlps-and-backpropagation/09-capstone-mlp-from-scratch-in-numpy",
+      "pdf": "/notes/genai/neural.pdf",
+      "summary": "Two networks get every training example right. One says inspect the next box with a score of 98%. The other says 2%. How can both be right on the training data?",
+      "chapters": [
+        "0:00 Two lights and a handwritten number",
+        "2:24 What goes into a neuron?",
+        "4:50 Weights, bias and a score",
+        "7:13 Draw the decision boundary",
+        "9:37 From a score to a probability",
+        "12:06 The four points one neuron cannot separate",
+        "14:34 Give a neuron a hinge",
+        "17:07 Wire the first complete network",
+        "19:32 Trace a forward pass by hand",
+        "22:06 Check all four cases",
+        "24:34 Read an entire layer as a matrix",
+        "27:05 What makes a network deep?",
+        "29:40 How wrong was the prediction?",
+        "32:14 Learn the meaning of a derivative",
+        "34:44 Take a gradient descent step",
+        "37:06 Train one actual neuron",
+        "39:43 How hidden neurons get credit",
+        "42:20 Check the math before trusting it",
+        "44:53 Build a network in plain Python",
+        "47:21 One update across four examples",
+        "49:53 Watch a boundary learn",
+        "52:23 How to stop a network learning",
+        "54:56 The box nobody labeled",
+        "57:29 Design a fair test",
+        "1:00:01 From handwriting to a grid",
+        "1:02:32 Who wrote the test digits?",
+        "1:05:01 Build a ten-way classifier",
+        "1:07:33 Softmax with three numbers",
+        "1:10:00 Teach the correct class",
+        "1:12:32 Run the digit experiment",
+        "1:14:58 Read the training log",
+        "1:17:32 The unfamiliar handwriting exam",
+        "1:19:56 Investigate a confident mistake",
+        "1:22:19 Draw a digit yourself",
+        "1:24:46 From a model to a service",
+        "1:27:26 Can you teach it back?"
+      ]
+    },
+    {
+      "id": "_GoCY33Svl0",
+      "title": "Backpropagation by Hand | Follow Every Gradient in a Neural Network",
+      "playlist": "full-courses",
+      "number": 14,
+      "published": "2026-12-29T01:08:24Z",
+      "seconds": 4499,
+      "module": "neural-networks/00-perceptrons-mlps-and-backpropagation/06-backpropagation-step-by-step-derivation",
+      "pdf": "/notes/genai/backprop.pdf",
+      "summary": "Your coffee arrived a minute early. Your sandwich arrived two minutes late. Both estimates depend on a single shared setting. Should it go up or down?",
+      "chapters": [
+        "0:00 One order, two wrong predictions",
+        "2:18 Write down the job",
+        "4:38 Meet the seven adjustable numbers",
+        "7:01 Run the forward pass",
+        "9:25 One number to minimize",
+        "11:51 What a derivative measures",
+        "14:19 The addition rule",
+        "16:42 Multiplication and the other input",
+        "19:08 Why the square loses its two",
+        "21:37 The chain rule in ordinary units",
+        "24:09 Follow the coffee branch",
+        "26:35 Follow the kitchen branch",
+        "29:05 Where the two paths meet",
+        "31:30 Can the gradient pass the gate?",
+        "34:01 Find the first weight gradient",
+        "36:36 Read the gradient as a whole",
+        "39:16 Make one simultaneous update",
+        "41:50 Did the whole network improve?",
+        "44:24 Verify the answer with two predictions",
+        "46:53 Break the backward pass",
+        "49:25 Build the backward pass in Python",
+        "51:51 How automatic differentiation works",
+        "54:30 Two orders in one batch",
+        "56:59 See the matrix behind the arithmetic",
+        "59:28 Change the question to yes or no",
+        "1:02:00 When gradients fade or explode",
+        "1:04:40 A shortcut through a residual block",
+        "1:07:14 Use the same weight twice",
+        "1:09:42 Train on two orders, test on a third",
+        "1:12:19 Your final receipt"
+      ]
+    },
+    {
+      "id": "NyTdP07WxxA",
+      "title": "Design an AI Chatbot at Scale | System Design Interview & Python Walkthrough",
+      "playlist": "full-courses",
+      "number": 15,
+      "published": "2026-12-29T01:08:05Z",
+      "seconds": 4649,
+      "module": "system-design/20-ai-and-genai-system-design/01-llm-application-architecture",
+      "pdf": "/notes/genai/chatbot.pdf",
+      "summary": "Maya gets two different answers to the same question after her train goes through a tunnel. Can you design a chatbot that remembers the right order, finds the correct policy and resumes the answer without starting over?",
+      "chapters": [
+        "0:00 One book, two answers",
+        "2:24 What should this assistant promise?",
+        "4:49 Follow a message across the system",
+        "7:11 Why a model takes time",
+        "9:49 The first eight hundred milliseconds",
+        "12:25 Size the first model pool",
+        "14:52 What a queue can and cannot fix",
+        "17:23 Make a retry safe",
+        "19:57 Remember the right conversation",
+        "22:31 Pack a prompt without losing the answer",
+        "25:10 Find the policy that belongs to this order",
+        "27:42 Read the original RAG paper",
+        "30:18 Where did the right answer disappear?",
+        "32:56 Give the model a small, checkable job",
+        "35:35 Inside the model serving layer",
+        "38:14 Stream a reply across a broken connection",
+        "40:48 Timeouts, retries and duplicate work",
+        "43:24 Design a safe action boundary",
+        "46:00 Which answers are safe to reuse?",
+        "48:47 Choose what survives a restart",
+        "51:17 Build a tiny help desk in Python",
+        "53:44 Make the example fail on purpose",
+        "56:18 Turn the capacity plan into a simulation",
+        "58:54 What does one day of chat cost?",
+        "1:01:33 Build a test set that can catch a lie",
+        "1:04:12 Read a production trace",
+        "1:06:48 Sale day incident drill",
+        "1:09:35 Release one change at a time",
+        "1:12:15 The system design interview",
+        "1:14:51 One final ride through the system"
+      ]
+    },
+    {
+      "id": "wxkDffHTgzg",
+      "title": "Build an AI Agent From Scratch in Python | Tools, Memory, ReAct, FastAPI & Docker",
+      "playlist": "full-courses",
+      "number": 16,
+      "published": "2026-12-30T13:25:38Z",
+      "seconds": 6305,
+      "module": "genai/10-ai-agents/18-build-an-ai-agent-from-scratch",
+      "pdf": "/downloads/genai/agent13/Guide.pdf",
+      "summary": "A hotel costs ₹2,200 a night. Maya has ₹5,000 for two nights in Goa, including a pickup. Can your AI agent tell when one rupee changes the answer?",
+      "chapters": [
+        "0:00 Can an agent plan a weekend in Goa?",
+        "4:33 When a chatbot becomes an agent",
+        "9:12 Draw the architecture before coding",
+        "13:58 Set up the project and validate a trip",
+        "20:19 Build and test the first tools",
+        "25:53 Function calling without magic",
+        "31:49 Write the agent loop",
+        "38:08 Read the ReAct paper with a running example",
+        "43:45 Connect a real local language model",
+        "50:11 Memory without stale answers",
+        "56:17 Retrieve evidence from hotel policies",
+        "1:02:31 Approval and bounded retries",
+        "1:08:39 Expose the planner through FastAPI",
+        "1:15:05 Debug a bad request and a missing model",
+        "1:21:03 Package and run the service in Docker",
+        "1:27:15 Measure latency, capacity and cost",
+        "1:33:12 One agent or a team?",
+        "1:39:05 Final build, interview and assignment"
+      ]
+    },
+    {
+      "id": "OmFjKWBPmX4",
+      "title": "Build Your Own MCP Server in Python From Scratch | Tools, Resources, Prompts & Docker",
+      "playlist": "full-courses",
+      "number": 17,
+      "published": "2026-12-30T13:36:01Z",
+      "seconds": 6546,
+      "module": "genai/13-model-context-protocol-mcp/18-build-your-own-mcp-server",
+      "pdf": "/downloads/genai/mcp14/Guide.pdf",
+      "summary": "Two readers. One last copy. What happens if the first reservation succeeds but the reply gets lost?",
+      "chapters": [
+        "0:00 One book, two readers",
+        "5:29 Who speaks MCP?",
+        "11:09 Create the project and test the catalog",
+        "17:29 Build the first MCP server",
+        "23:30 Write a Python client that starts the server",
+        "29:53 Watch the JSON-RPC conversation",
+        "36:12 Design a result the client can trust",
+        "42:08 Publish and read an MCP resource",
+        "48:03 Create a reusable reading prompt",
+        "53:57 Connect a local model and inspect its mistakes",
+        "1:00:10 Give the library a SQLite ledger",
+        "1:06:34 Add a hold tool with explicit approval",
+        "1:12:47 Race two readers and test recovery",
+        "1:18:56 Switch to Streamable HTTP",
+        "1:25:18 Package the reading service with Docker",
+        "1:31:34 When the hold works but the client fails",
+        "1:37:31 Budget the work before you scale",
+        "1:43:11 Rebuild the story and take it further"
+      ]
+    },
+    {
+      "id": "NnrnqQerHes",
+      "title": "Networking for System Design Full Course: TCP, DNS, HTTP, TLS",
+      "playlist": "earlier-editions",
+      "number": 1,
+      "published": "2026-11-03T10:33:02Z",
+      "seconds": 4296,
+      "module": "system-design/02-networking-from-zero/06-osi-model",
+      "pdf": "/notes/system-design/Networking-System-Design.pdf",
+      "summary": "All 20 networking lessons of the System Design Interview Prep course in one video. You'll go from the OSI and TCP/IP models to TCP, UDP, IP addressing and routing; then DNS resolution and traffic management (GeoDNS, failover, anycast); then HTTP, HTTPS and the TLS 1.3 handshake, certificates and mTLS; then HTTP/1.1 vs HTTP/2 vs HTTP/3, WebSockets, SSE and streaming; and finally proxies, CDNs, connection pooling and timeouts.",
+      "chapters": [
+        "0:00 Intro: what's in Networking",
+        "0:55 01 · The OSI Model Explained: L4 vs L7 & TLS Termination",
+        "4:42 02 · The TCP/IP Model: What Happens When You Type a URL",
+        "8:01 03 · TCP Explained: ACKs, Flow & Congestion Control, HOL Blocking",
+        "10:57 04 · TCP Handshake, FIN/RST & TIME_WAIT Explained",
+        "14:20 05 · UDP vs TCP: When Speed Beats Reliability",
+        "17:27 06 · IP Addresses, Subnets & CIDR Explained",
+        "21:22 07 · Ports, Sockets & Routing Explained",
+        "24:43 08 · How DNS Resolution Works",
+        "28:23 09 · DNS Traffic Management: GeoDNS, Failover & Anycast",
+        "31:38 10 · HTTP Fundamentals: Methods, Idempotency, 401 vs 403, ETags",
+        "35:23 11 · HTTPS & the TLS 1.3 Handshake Explained",
+        "39:21 12 · Certificates & PKI: Chain of Trust, SNI, mTLS",
+        "42:47 13 · HTTP/1.1 vs HTTP/2 vs HTTP/3 Explained",
+        "46:18 14 · WebSockets: Handshake, Heartbeats & Scaling",
+        "49:34 15 · SSE vs Long Polling vs WebSockets",
+        "53:06 16 · HTTP Streaming, Chunked Transfer & Backpressure",
+        "56:34 17 · Forward Proxy vs Reverse Proxy",
+        "59:57 18 · CDNs Explained: Edges, Cache Keys & Invalidation",
+        "1:03:53 19 · Connection Pooling & Keep-Alive Explained",
+        "1:07:27 20 · Network Timeouts & the Random 502 Bug",
+        "1:11:13 Outro: what's next"
+      ]
+    },
+    {
+      "id": "_CmMoNDOfTM",
+      "title": "Service Discovery: Client-Side vs Server-Side, DNS & Kubernetes",
+      "playlist": "earlier-editions",
+      "number": 2,
+      "published": "2026-11-03T05:53:50Z",
+      "seconds": 231,
+      "module": "system-design/06-load-balancing/08-service-discovery",
+      "pdf": "/notes/system-design/SD-G-008.pdf",
+      "summary": "Your order service needs to call payments, but payments runs as twelve containers whose IPs change on every deploy. Hard-coding addresses is impossible. Services need a way to find each other.",
+      "chapters": [
+        "0:00 Moving targets",
+        "0:21 The service registry",
+        "0:50 Client-side discovery",
+        "1:19 Server-side discovery",
+        "1:44 DNS-based discovery",
+        "2:12 Example: Kubernetes Service",
+        "2:44 Service mesh: both styles",
+        "3:08 Recap + interview questions"
+      ]
+    },
+    {
+      "id": "QpJs5iZ5PW4",
+      "title": "Reverse Proxy Config in Production: Timeouts, Retries, Buffering",
+      "playlist": "earlier-editions",
+      "number": 3,
+      "published": "2026-11-03T05:55:25Z",
+      "seconds": 202,
+      "module": "system-design/06-load-balancing/09-reverse-proxy-config-in-production",
+      "pdf": "/notes/system-design/SD-G-009.pdf",
+      "summary": "You put NGINX in front of your API, keep the defaults, and ship. Then a slow client ties up workers, a dead backend makes requests hang for a minute, and a retry storm takes everything down. A reverse proxy is only as good as its configuration.",
+      "chapters": [
+        "0:00 Default config, bad day",
+        "0:22 Reverse proxy & upstreams",
+        "0:45 Routing & buffering",
+        "1:09 Timeouts",
+        "1:32 Retries, carefully",
+        "1:56 Protect the backends",
+        "2:19 Example: Envoy sidecar",
+        "2:45 Recap + interview questions"
+      ]
+    },
+    {
+      "id": "x5CQQlGjHzI",
+      "title": "Load Shedding & Traffic Shaping: Survive Overload (Black Friday)",
+      "playlist": "earlier-editions",
+      "number": 4,
+      "published": "2026-11-03T05:57:53Z",
+      "seconds": 202,
+      "module": "system-design/06-load-balancing/10-load-shedding-traffic-shaping",
+      "pdf": "/notes/system-design/SD-G-010.pdf",
+      "summary": "Black Friday: five times the normal traffic, and everything slows down together until nothing works. The counterintuitive fix is to reject some requests on purpose so the important ones survive.",
+      "chapters": [
+        "0:00 Black Friday meltdown",
+        "0:22 Why overload collapses",
+        "0:46 Load shedding",
+        "1:06 Not all traffic is equal",
+        "1:27 Admission control",
+        "1:58 Example: Black Friday",
+        "2:25 Shape before overload",
+        "2:47 Recap + interview questions"
+      ]
+    },
+    {
+      "id": "U8woswzGEqU",
+      "title": "Global Server Load Balancing: GSLB, Anycast & Regional Failover",
+      "playlist": "earlier-editions",
+      "number": 5,
+      "published": "2026-11-03T06:08:57Z",
+      "seconds": 224,
+      "module": "system-design/06-load-balancing/11-global-server-load-balancing",
+      "pdf": "/notes/system-design/SD-G-011.pdf",
+      "summary": "Your app runs in one region: users far away wait 200 ms per round trip, and one outage takes everyone offline. With several regions, how does each user reach the right one, and what happens when one goes dark?",
+      "chapters": [
+        "0:00 One region isn't enough",
+        "0:23 What a GSLB does",
+        "0:48 DNS-based GSLB",
+        "1:20 Anycast",
+        "1:46 Example: Azure Front Door",
+        "2:15 Data locality",
+        "2:40 When a region fails",
+        "3:04 Recap + interview questions"
+      ]
+    },
+    {
+      "id": "yRbMITBGucU",
+      "title": "Failover Strategies: Active-Active vs Active-Passive, Hot/Warm/Cold",
+      "playlist": "earlier-editions",
+      "number": 6,
+      "published": "2026-11-03T06:11:09Z",
+      "seconds": 216,
+      "module": "system-design/06-load-balancing/12-failover-strategies",
+      "pdf": "/notes/system-design/SD-G-012.pdf",
+      "summary": "3 AM, your primary region goes down. Do you have a second region already serving, an idle standby, or just backups and a runbook? That decides whether you're down for seconds, minutes, or hours.",
+      "chapters": [
+        "0:00 The 3 AM outage",
+        "0:19 Active-passive",
+        "0:43 Hot, warm, cold standby",
+        "1:09 Active-active",
+        "1:35 Detect, then move traffic",
+        "2:02 Example: promote the passive region",
+        "2:32 Failback & practice",
+        "2:55 Recap + interview questions"
+      ]
+    },
+    {
+      "id": "ztCj4aYzn70",
+      "title": "Blue-Green Deployments & Canary Releases with Weighted Traffic",
+      "playlist": "earlier-editions",
+      "number": 7,
+      "published": "2026-11-03T06:13:10Z",
+      "seconds": 201,
+      "module": "system-design/06-load-balancing/13-blue-green-deployments-canary-releases-with-weighted-traffic",
+      "pdf": "/notes/system-design/SD-G-013.pdf",
+      "summary": "What if a new version got only 5% of traffic first, you watched the numbers, and you could switch back in seconds? Load balancers make that easy with blue-green deployments and weighted traffic splitting.",
+      "chapters": [
+        "0:00 Deploying without fear",
+        "0:20 Blue-green deployment",
+        "0:43 Weighted target groups",
+        "1:10 Example: a 5% canary",
+        "1:35 Automate the rollout",
+        "1:55 Traps",
+        "2:21 Also for migrations",
+        "2:46 Recap + interview questions"
+      ]
+    },
+    {
+      "id": "c3GulyfJZfk",
+      "title": "Autoscaling Explained: Which Metric? (CPU vs RPS vs Queue Depth)",
+      "playlist": "earlier-editions",
+      "number": 8,
+      "published": "2026-11-03T06:16:29Z",
+      "seconds": 206,
+      "module": "system-design/06-load-balancing/14-autoscaling-explained",
+      "pdf": "/notes/system-design/SD-G-014.pdf",
+      "summary": "Your API needs four servers at night and forty at lunch. Autoscaling adds and removes capacity as demand changes, but scale on the wrong signal, or too slowly, and it can't save you.",
+      "chapters": [
+        "0:00 4 servers at night, 40 at lunch",
+        "0:22 Reactive: target tracking",
+        "0:47 Which metric?",
+        "1:15 Reactive scaling lags",
+        "1:40 Cooldowns & limits",
+        "2:03 Example: KEDA + Celery",
+        "2:29 Remember the whole system",
+        "2:52 Recap + interview questions"
+      ]
+    },
+    {
+      "id": "PZEhEtB9Fnk",
+      "title": "Why Cache and Where: Hit Ratio, Cache Layers & What Not to Cache",
+      "playlist": "earlier-editions",
+      "number": 9,
+      "published": "2026-11-03T06:20:27Z",
+      "seconds": 210,
+      "module": "system-design/07-caching/01-why-cache-and-where",
+      "pdf": "/notes/system-design/SD-F-001.pdf",
+      "summary": "Every product page runs the same database query thousands of times a second for data that changes once a day. What if most of those requests never reached the database? That's what a cache does.",
+      "chapters": [
+        "0:00 The same query, thousands of times",
+        "0:24 What a cache is",
+        "0:49 Hit ratio",
+        "1:14 Where caching happens",
+        "1:43 Freshness vs speed",
+        "2:05 Example: products in Redis",
+        "2:32 What not to cache",
+        "2:56 Recap + interview questions"
+      ]
+    },
+    {
+      "id": "gPti0lEEOEM",
+      "title": "\"Fast\" is NOT a requirement: turn it into a number",
+      "playlist": "shorts",
+      "number": 1,
+      "published": "2026-11-04T15:30:25Z",
+      "seconds": 51,
+      "module": "system-design/01-core-fundamentals/04-non-functional-requirements",
+      "pdf": "/notes/system-design/SD-A-004.pdf",
+      "summary": "In a design review, \"fast\", \"reliable\" and \"scalable\" mean nothing. Turn each one into a number: p99 under 200 ms, 99.9% uptime, 10,000 requests per second at peak."
+    },
+    {
+      "id": "lXhSIhoEviA",
+      "title": "Too many features in your system design interview? Keep 3 to 5",
+      "playlist": "shorts",
+      "number": 2,
+      "published": "2026-11-05T07:30:05Z",
+      "seconds": 60,
+      "module": "system-design/01-core-fundamentals/03-functional-requirements",
+      "pdf": "/notes/system-design/SD-A-003.pdf",
+      "summary": "Analytics, accounts, QR codes, a browser extension... write them down, then park them. Keep three to five core use cases and go deep. The test: without this feature, does the product still work?"
+    },
+    {
+      "id": "mq4IZUdXc5g",
+      "title": "Little's Law: How Many Requests Are In Flight?",
+      "playlist": "shorts",
+      "number": 3,
+      "published": "2026-11-06T07:30:00Z",
+      "seconds": 74,
+      "module": "system-design/01-core-fundamentals/09-throughput-and-littles-law",
+      "pdf": "/notes/system-design/SD-A-009.pdf",
+      "summary": "In flight = throughput × latency. 5,000 requests/s at 50 ms = 250 in flight. If latency doubles, so does that number, and your connection pool runs dry."
+    },
+    {
+      "id": "WM2BL8HgfCg",
+      "title": "CAP Theorem Is NOT \"Pick Two\"",
+      "playlist": "shorts",
+      "number": 4,
+      "published": "2026-11-07T07:30:18Z",
+      "seconds": 54,
+      "module": "system-design/01-core-fundamentals/13-cap-theorem",
+      "pdf": "/notes/system-design/SD-A-013.pdf",
+      "summary": "During a network partition, a distributed system must choose: refuse to answer (consistent) or answer with stale data (available). That's the real CAP theorem."
+    },
+    {
+      "id": "MxVausa8VKk",
+      "title": "One Packet Lost: Does the Download Start Again?",
+      "playlist": "shorts",
+      "number": 5,
+      "published": "2026-11-27T07:30:08Z",
+      "seconds": 63,
+      "module": "system-design/02-networking-from-zero/02-packets",
+      "pdf": "/notes/system-design/SD-N-002.pdf",
+      "summary": "So only the missing piece is sent again: about 1,460 bytes, not the whole photo. That's why data travels in small numbered packets, and why your photo arrives perfect even when the network isn't."
+    },
+    {
+      "id": "XC5IZ7Jb8fY",
+      "title": "TCP ACK Numbers Explained Simply",
+      "playlist": "shorts",
+      "number": 6,
+      "published": "2026-11-28T07:30:37Z",
+      "seconds": 65,
+      "module": "system-design/02-networking-from-zero/08-tcp-sequence-numbers-and-acks",
+      "pdf": "/notes/system-design/SD-N-008.pdf",
+      "summary": "So the ACK number is the next byte the receiver expects. ACK 2,001 means: I have everything up to byte 2,000, send me 2,001 next. One number confirms everything before it."
+    },
+    {
+      "id": "ouEmrqy2lU4",
+      "title": "Why a Web Page Waits 200 ms Before Loading",
+      "playlist": "shorts",
+      "number": 7,
+      "published": "2026-11-29T07:30:26Z",
+      "seconds": 70,
+      "module": "system-design/02-networking-from-zero/07-what-happens-when-you-type-a-url",
+      "pdf": "/notes/system-design/SD-N-007.pdf",
+      "summary": "So most of that wait isn't data, it's waiting for replies: DNS, the TCP handshake, the TLS handshake, then HTTP. That's why caching DNS and keeping connections open make the web feel fast."
+    },
+    {
+      "id": "Q17IblvF2uo",
+      "title": "TCP Three-Way Handshake Explained With a Phone Call",
+      "playlist": "shorts",
+      "number": 8,
+      "published": "2026-11-30T07:30:38Z",
+      "seconds": 69,
+      "module": "system-design/02-networking-from-zero/09-tcp-three-way-handshake",
+      "pdf": "/notes/system-design/SD-N-009.pdf",
+      "summary": "So that's the TCP three-way handshake. Each side needs to know its voice reaches the other. Two messages only prove one direction. Three prove both, and then the data can flow."
+    },
+    {
+      "id": "wGfLqtUbw24",
+      "title": "Why Downloads Start Slow, Then Speed Up (TCP Slow Start)",
+      "playlist": "shorts",
+      "number": 9,
+      "published": "2026-12-01T07:30:13Z",
+      "seconds": 76,
+      "module": "system-design/02-networking-from-zero/10-tcp-flow-and-congestion-control",
+      "pdf": "/notes/system-design/SD-N-010.pdf",
+      "summary": "So TCP starts small and doubles its window every round trip, until it sees a loss. Then it cuts back and grows carefully again. That's slow start and congestion control, and it's why short transfers rarely reach full speed."
+    },
+    {
+      "id": "sMJD5RmlZg8",
+      "title": "How a Server Runs Out of Ports (TIME_WAIT Math)",
+      "playlist": "shorts",
+      "number": 10,
+      "published": "2026-12-02T07:30:36Z",
+      "seconds": 78,
+      "module": "system-design/02-networking-from-zero/11-tcp-closing-time-wait-and-ports",
+      "pdf": "/notes/system-design/SD-N-011.pdf",
+      "summary": "So every closed connection holds its port for about 60 seconds. With 28,000 ports, that's only about 470 new connections a second to one address. Reuse connections with a pool, and the problem disappears."
+    },
+    {
+      "id": "XB21VYlxzNM",
+      "title": "\"DNS Takes 48 Hours\" Is a Myth: It's the TTL",
+      "playlist": "shorts",
+      "number": 11,
+      "published": "2026-12-03T07:30:27Z",
+      "seconds": 50,
+      "module": "system-design/02-networking-from-zero/16-dns-records-ttl-and-migrations",
+      "pdf": "/notes/system-design/SD-N-016.pdf",
+      "summary": "So DNS changes don't travel anywhere. Caches keep the old answer until its TTL runs out. Lower the TTL days before a change, and the switch takes minutes, not days."
+    },
+    {
+      "id": "5TA-iO9q22A",
+      "title": "401 vs 403 Explained in 60 Seconds (HTTP Status Codes)",
+      "playlist": "shorts",
+      "number": 12,
+      "published": "2026-12-04T07:30:23Z",
+      "seconds": 57,
+      "module": "system-design/02-networking-from-zero/19-http-status-codes-and-caching",
+      "pdf": "/notes/system-design/SD-N-019.pdf",
+      "summary": "So, 401 means the server doesn't know who you are: send valid credentials and try again. 403 means it knows exactly who you are, and the answer is still no. Logging in again won't help."
+    },
+    {
+      "id": "h15fB10j75A",
+      "title": "What HTTPS Hides (and What It Doesn't)",
+      "playlist": "shorts",
+      "number": 13,
+      "published": "2026-12-05T07:30:23Z",
+      "seconds": 50,
+      "module": "system-design/02-networking-from-zero/21-tls-1-3-handshake",
+      "pdf": "/notes/system-design/SD-N-021.pdf",
+      "summary": "So HTTPS hides what you say: the page, the full path, cookies and passwords. But it doesn't hide who you talk to, or how much. Your IP, the site's IP and the domain name are still visible."
+    },
+    {
+      "id": "APFppZnPC4U",
+      "title": "Public vs Private Keys Explained With One Padlock",
+      "playlist": "shorts",
+      "number": 14,
+      "published": "2026-12-06T07:30:08Z",
+      "seconds": 69,
+      "module": "system-design/02-networking-from-zero/20-why-encryption-public-and-private-keys",
+      "pdf": "/notes/system-design/SD-N-020.pdf",
+      "summary": "So that's public key encryption. The public key is an open padlock you can hand to anyone. The private key never leaves its owner. What the public key locks, only the private key can open."
+    },
+    {
+      "id": "V1p2Af6NcXY",
+      "title": "Why Web Pages Feel Slow: Round Trips, Not Bandwidth",
+      "playlist": "shorts",
+      "number": 15,
+      "published": "2026-12-07T07:30:35Z",
+      "seconds": 64,
+      "module": "system-design/02-networking-from-zero/01-what-is-a-network",
+      "pdf": "/notes/system-design/SD-N-001.pdf",
+      "summary": "So fetching forty files one after another, at 50 milliseconds each, is two whole seconds of waiting. Fetch six at a time and it drops to about 350 milliseconds. Fewer round trips, faster pages."
+    },
+    {
+      "id": "-8HgAAXf1cY",
+      "title": "How to Model \"Cancel Order\" in a REST API",
+      "playlist": "shorts",
+      "number": 16,
+      "published": "2026-12-07T13:30:15Z",
+      "seconds": 69,
+      "module": "system-design/03-api-design/01-rest-principles",
+      "pdf": "/notes/system-design/SD-C-001.pdf",
+      "summary": "You can PATCH the status, but that hides refunds and restocking behind a field. Cleaner: model cancellation as its own resource, or a custom cancel action, and return 409 if the order has already shipped."
+    },
+    {
+      "id": "SHesH6vb8dQ",
+      "title": "Why the Internet Ran Out of IP Addresses (IPv4 vs IPv6)",
+      "playlist": "shorts",
+      "number": 17,
+      "published": "2026-12-08T07:30:39Z",
+      "seconds": 68,
+      "module": "system-design/02-networking-from-zero/03-ip-addresses",
+      "pdf": "/notes/system-design/SD-N-003.pdf",
+      "summary": "IPv4 has only about 4.3 billion addresses, and the free ones ran out. The internet survives with two fixes: IPv6, with a practically endless supply, and private addresses that millions of homes reuse."
+    },
+    {
+      "id": "aUiFKh4tI14",
+      "title": "GraphQL N+1 Problem Explained (and the DataLoader Fix)",
+      "playlist": "shorts",
+      "number": 18,
+      "published": "2026-12-08T13:30:38Z",
+      "seconds": 78,
+      "module": "system-design/03-api-design/02-graphql-for-system-design",
+      "pdf": "/notes/system-design/SD-C-002.pdf",
+      "summary": "With naive resolvers, fifty products means one query for the list plus fifty for reviews: N plus one. DataLoader fixes it by collecting the keys and running one batched query instead."
+    },
+    {
+      "id": "nB9sqVSIM6s",
+      "title": "How One Server Port Handles Thousands of Users",
+      "playlist": "shorts",
+      "number": 19,
+      "published": "2026-12-09T07:30:24Z",
+      "seconds": 70,
+      "module": "system-design/02-networking-from-zero/04-ports-and-sockets",
+      "pdf": "/notes/system-design/SD-N-004.pdf",
+      "summary": "A connection is named by four values: client address, client port, server address, server port. The server's side is the same for everyone, but the client side is always different. One port, thousands of unique connections."
+    },
+    {
+      "id": "ySmjQuyrwP0",
+      "title": "How to Evolve a Protobuf Schema Safely (gRPC)",
+      "playlist": "shorts",
+      "number": 20,
+      "published": "2026-12-09T13:30:30Z",
+      "seconds": 62,
+      "module": "system-design/03-api-design/03-grpc-protocol-buffers",
+      "pdf": "/notes/system-design/SD-C-003.pdf",
+      "summary": "In protobuf, the field number is the real identity, not the name. Adding a field with a new number is safe. Never reuse or change a number or a type, and reserve the numbers you remove."
+    },
+    {
+      "id": "in1B1G9soPs",
+      "title": "Why the Internet Is Built in Layers (One Simple Example)",
+      "playlist": "shorts",
+      "number": 21,
+      "published": "2026-12-10T07:30:07Z",
+      "seconds": 64,
+      "module": "system-design/02-networking-from-zero/05-protocols-and-layers",
+      "pdf": "/notes/system-design/SD-N-005.pdf",
+      "summary": "Nothing above the bottom layer changes. Only the link layer, the physical connection, is new. That's the whole point of layers: each one does one job, and you can swap one without touching the rest."
+    },
+    {
+      "id": "gwIBO8rsEL4",
+      "title": "REST vs GraphQL vs gRPC for a Public API",
+      "playlist": "shorts",
+      "number": 22,
+      "published": "2026-12-10T13:30:13Z",
+      "seconds": 76,
+      "module": "system-design/03-api-design/04-rest-vs-graphql-vs-grpc",
+      "pdf": "/notes/system-design/SD-C-004.pdf",
+      "summary": "For a public partner API, REST usually wins: it's universal, easy to call with curl or any HTTP library, cache friendly and simple to document. Use GraphQL for your own apps and gRPC between internal services."
+    },
+    {
+      "id": "lxrYriXKptc",
+      "title": "Layer 4 vs Layer 7 Load Balancer Explained",
+      "playlist": "shorts",
+      "number": 23,
+      "published": "2026-12-11T07:30:10Z",
+      "seconds": 66,
+      "module": "system-design/02-networking-from-zero/06-osi-model",
+      "pdf": "/notes/system-design/SD-N-006.pdf",
+      "summary": "A layer 4 load balancer only sees addresses and ports: very fast, but it can't read the request. A layer 7 load balancer reads the HTTP request itself, so it can route by path, headers or cookies."
+    },
+    {
+      "id": "VaDwCg5QvyA",
+      "title": "Why You Shouldn't PATCH an Order Status to Cancel It",
+      "playlist": "shorts",
+      "number": 24,
+      "published": "2026-12-11T13:30:33Z",
+      "seconds": 56,
+      "module": "system-design/03-api-design/05-api-resource-modeling-uri-design",
+      "pdf": "/notes/system-design/SD-C-005.pdf",
+      "summary": "A cancel isn't a field change: it triggers refunds, restocking and emails. A PATCH hides all that behind a field, and makes validation and permissions awkward. Model the action explicitly instead."
+    },
+    {
+      "id": "8g5aL_loCno",
+      "title": "Why Video Calls Use UDP Instead of TCP",
+      "playlist": "shorts",
+      "number": 25,
+      "published": "2026-12-12T07:30:15Z",
+      "seconds": 55,
+      "module": "system-design/02-networking-from-zero/12-udp-vs-tcp",
+      "pdf": "/notes/system-design/SD-N-012.pdf",
+      "summary": "For live audio, a resent packet arrives too late to be useful. It's better to skip it and play the next one. That's why calls, live video and games use UDP: freshness beats completeness."
+    },
+    {
+      "id": "8T9cfbdWh6M",
+      "title": "Which API Changes Break Clients? (Versioning Basics)",
+      "playlist": "shorts",
+      "number": 26,
+      "published": "2026-12-12T13:30:16Z",
+      "seconds": 61,
+      "module": "system-design/03-api-design/06-api-versioning-without-breaking-clients",
+      "pdf": "/notes/system-design/SD-C-006.pdf",
+      "summary": "Adding optional fields, new endpoints or optional parameters is safe, as long as clients ignore unknown fields. Removing, renaming, changing a type or meaning, or making something required breaks clients."
+    },
+    {
+      "id": "JlNk9VT5nSE",
+      "title": "CIDR Explained: What Does /16 Actually Mean?",
+      "playlist": "shorts",
+      "number": 27,
+      "published": "2026-12-13T07:30:28Z",
+      "seconds": 78,
+      "module": "system-design/02-networking-from-zero/13-subnets-and-cidr",
+      "pdf": "/notes/system-design/SD-N-013.pdf",
+      "summary": "The number after the slash is how many bits are fixed for the network. A /16 fixes 16 bits and leaves 16 for hosts: 65,536 addresses. A /24 leaves 8 bits: 256 addresses."
+    },
+    {
+      "id": "JIdcWxUj9kY",
+      "title": "Why Offset Pagination Gets Slow (Use Cursors Instead)",
+      "playlist": "shorts",
+      "number": 28,
+      "published": "2026-12-13T13:30:20Z",
+      "seconds": 64,
+      "module": "system-design/03-api-design/07-api-pagination",
+      "pdf": "/notes/system-design/SD-C-007.pdf",
+      "summary": "With offset pagination, the database still walks past every skipped row and throws it away. The deeper the page, the slower the query. Cursor pagination says where you stopped instead, so every page is fast."
+    },
+    {
+      "id": "p9CFbaoRNCQ",
+      "title": "How a Server Holds 100,000 Connections on One Port",
+      "playlist": "shorts",
+      "number": 29,
+      "published": "2026-12-14T07:30:25Z",
+      "seconds": 68,
+      "module": "system-design/02-networking-from-zero/14-routing-and-nat",
+      "pdf": "/notes/system-design/SD-N-014.pdf",
+      "summary": "The server's listening port is shared by every connection. The operating system creates a new socket for each client, told apart by the client's address and port. The limit isn't ports, it's memory and file descriptors."
+    },
+    {
+      "id": "bBbxmrs_e70",
+      "title": "One API Parameter That Can Take Down Your Database",
+      "playlist": "shorts",
+      "number": 30,
+      "published": "2026-12-14T13:30:34Z",
+      "seconds": 52,
+      "module": "system-design/03-api-design/08-api-filtering-sorting-field-selection-without-table-scans",
+      "pdf": "/notes/system-design/SD-C-008.pdf",
+      "summary": "Never pass filter and sort parameters straight to SQL. Keep an allow list of fields, each backed by an index, and reject anything else with a 400. One unindexed sort can saturate the database."
+    },
+    {
+      "id": "R_C_zPM-1QM",
+      "title": "How a DNS Lookup Works: Root, TLD, Authoritative",
+      "playlist": "shorts",
+      "number": 31,
+      "published": "2026-12-15T07:30:15Z",
+      "seconds": 58,
+      "module": "system-design/02-networking-from-zero/15-dns-lookup-step-by-step",
+      "pdf": "/notes/system-design/SD-N-015.pdf",
+      "summary": "On a cold cache, the resolver walks down the tree: the root points to the dot com servers, they point to the site's own name server, and that one gives the real address. Then everyone caches it."
+    },
+    {
+      "id": "_HSwgcoFI5M",
+      "title": "How Payment APIs Never Charge Twice (Idempotency Keys)",
+      "playlist": "shorts",
+      "number": 32,
+      "published": "2026-12-15T13:30:38Z",
+      "seconds": 58,
+      "module": "system-design/03-api-design/09-idempotency-keys",
+      "pdf": "/notes/system-design/SD-C-009.pdf",
+      "summary": "The client sends a unique idempotency key with the request, and the same key on every retry. The server recognises the key, and returns the original result instead of charging again."
     }
   ]
 }
