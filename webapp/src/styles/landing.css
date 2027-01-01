@@ -10,7 +10,18 @@
 
 /* ── hero ───────────────────────────────────────────────────────────── */
 .lp-hero { display: flex; flex-wrap: wrap; gap: 40px 56px; align-items: stretch; padding: 24px 0 36px; }
-.lp-hero-main { flex: 1 1 520px; min-width: 0; max-width: 760px; }
+.lp-hero-main { flex: 1.35 1 420px; min-width: 0; max-width: 700px; }
+.lp-sequence { flex: 1 1 340px; align-self: center; min-width: 0; border-block: 1px solid var(--fg); }
+.lp-sequence h2 { margin: 0; padding: 16px 0; font: 700 13px/1.4 var(--mono); text-transform: uppercase; letter-spacing: .08em; }
+.lp-sequence ol { margin: 0; padding: 0; list-style: none; }
+.lp-sequence a { display: grid; grid-template-columns: 34px 1fr 18px; gap: 14px; padding: 13px 6px 13px 0; align-items: center; border-top: 1px solid var(--border); color: var(--fg); }
+.lp-sequence a:is(:hover, :focus-visible) { background: var(--bg-sunken); }
+.lp-sequence a:focus-visible { outline: 2px solid var(--link); outline-offset: 2px; }
+.lp-sequence strong { font: 750 16px/1.3 var(--head); }
+.lp-sequence small { display: block; margin-top: 3px; font-size: 13px; line-height: 1.35; color: var(--fg-muted); }
+.lp-sequence svg { width: 16px; height: 16px; }
+.lp-step-number { display: grid; width: 34px; height: 34px; place-items: center; font: 600 13px var(--mono); border: 1px solid var(--border); background: var(--bg-raised); }
+.lp-sequence li:first-child .lp-step-number, .lp-sequence a:is(:hover, :focus-visible) .lp-step-number { background: var(--accent); color: var(--accent-fg); border-color: var(--accent); }
 .lp-eyebrow {
   margin: 0 0 18px; font-family: var(--mono); font-size: 12.5px; font-weight: 600; letter-spacing: .12em; text-transform: uppercase; color: var(--signal);
 }

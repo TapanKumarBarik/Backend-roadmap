@@ -3,8 +3,8 @@
     "name": "Backend Roadmap",
     "url": "https://backendroadmap.com",
     "license": "MIT (code), CC BY-SA 4.0 (content)",
-    "title": "Backend Developer Roadmap | System Design, DSA and AI",
-    "description": "A free, hands-on curriculum for backend, system design, DSA, machine learning, GenAI and Linux, with 500+ coding problems you run in your browser.",
+    "title": "Backend Developer Roadmap | Free Lessons and Hands-On Labs",
+    "description": "Follow a free backend developer roadmap from HTTP and REST APIs to SQL, caching and system design. Run code, try interactive labs and build an AI backend.",
     "logo": "/icon-512.png",
     "socialImage": "/og-image.png"
   },

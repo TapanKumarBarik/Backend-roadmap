@@ -82,3 +82,26 @@ test('URL query serialization round-trip maintains node list and vnodes', () => 
   const parsed = fromQuery(`?${query}`);
   assert.deepEqual(parsed, state);
 });
+
+test('changing only the token count never moves modulo keys', () => {
+  const keys = [0, 1, 2, 3, 4, 5];
+  const before = buildRing(['b', 'a', 'c'], 1);
+  const after = buildRing(['a', 'b', 'c'], 16);
+  assert.equal(calculateMigration(keys, before, after).moduloMoved, 0);
+  // A B C A B C -> A B A B A B. The first two stay in place.
+  for (const original of [before, after]) {
+    const result = calculateMigration(keys, original, buildRing(['b', 'a'], 2));
+    assert.equal(result.moduloMoved, 4);
+    assert.equal(result.naivePct, 67);
+  }
+  assert.equal(calculateMigration([], before, after).total, 0);
+  assert.deepEqual(normalize({ nodes: ['node-a', 'node-b', 'node-a'] }).nodes, ['node-a', 'node-b']);
+});
+
+test('the twelve-slot lesson splits the departing ranges between A and B', () => {
+  const ring = ['A', 'B', 'C', 'A', 'C', 'B'].map((nodeId, i) => ({ nodeId, token: i * 2 }));
+  const after = ring.filter((p) => p.nodeId !== 'C');
+  const keys = Array.from({ length: 12 }, (_, i) => i);
+  assert.equal(calculateMigration(keys, ring, after).moved, 4);
+  assert.deepEqual([3, 4, 7, 8].map((k) => routeKey(k, after).assignedNodeId), ['A', 'A', 'B', 'B']);
+});

@@ -202,10 +202,10 @@ function renderStats(analysis, currentRing) {
 
   // Migration banner
   const banner = $('hr-migration-note');
-  if (previousRing && previousRing.length !== currentRing.length) {
+  if (previousRing && (previousRing.length !== currentRing.length || previousRing.some((p, i) => p.vnodeId !== currentRing[i].vnodeId))) {
     const mig = calculateMigration(keys, previousRing, currentRing);
     banner.hidden = false;
-    banner.textContent = advice.migrationEfficiency(mig.moved, mig.total, mig.naivePct);
+    banner.textContent = advice.migrationEfficiency(mig);
   } else {
     banner.hidden = true;
   }

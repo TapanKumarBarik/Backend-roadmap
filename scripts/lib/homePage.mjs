@@ -3,11 +3,11 @@ import { watchPath } from '../../webapp/src/lib/curriculum/watch.js';
 // plain headed sections. The words come from the landing page's own wording (webapp/src/config/landing.js), the numbers
 // from the build's stats and the videos from content/videos.json, so this cannot drift from what the app shows. The app
 // replaces all of it when it starts (see scripts/build/prerender.mjs).
-import { HERO, HOME_META, INSIDE, LIBRARY, OPEN_SOURCE, PICK, VIDEO } from '../../webapp/src/config/landing.js';
+import { HERO, FIRST_STEPS, HOME_META, INSIDE, LIBRARY, OPEN_SOURCE, PICK, VIDEO } from '../../webapp/src/config/landing.js';
 import { LISTING_COPY } from '../../webapp/src/config/paths.js';
 import { TRUST } from '../../webapp/src/config/trust.js';
 import { SITE_LINKS } from '../../webapp/src/config/siteLinks.js';
-import { PATH_ROUTE, pathUrl, VIDEOS_ROUTE, pageUrl } from '../../webapp/src/lib/appPages.js';
+import { PATH_ROUTE, pathUrl, VIDEOS_ROUTE, TOPIC_ROUTE, pageUrl } from '../../webapp/src/lib/appPages.js';
 import { totals } from '../../webapp/src/lib/curriculum/videos.js';
 import { escapeHtml } from '../../webapp/src/lib/markdown/escapeHtml.js';
 import { watchUrl } from '../../webapp/src/lib/markdown/video.js';
@@ -48,9 +48,11 @@ export function homePage({ stats, videos, tree, titles, config, urlOf }) {
   const clips = newest.map((v) => `<li>${link(watchPath(v) || (v.file && urlOf(v.file)) || watchUrl(v.id), v.title)}</li>`).join('');
 
   const body = [
-    `<header><h1>${esc(config.site.name)}: ${esc(HERO.headline)}</h1><p>${esc(HERO.lead)}</p></header>`,
+    `<header><h1>${esc(HERO.headline)}</h1><p>${esc(HERO.lead)}</p></header>`,
+    section(FIRST_STEPS.heading, `<ol>${FIRST_STEPS.items.map(({ href, title, detail }) => `<li>${link(href, title)} · ${esc(detail)}</li>`).join('')}</ol>`),
     section(SITE_LINKS.tools.label, `<p>${link("/tools/caching-strategies/", "Try the caching lab")} or ${link(SITE_LINKS.tools.url, "browse all labs")}.</p>`),
     paths && section(PICK.heading, `<p>${esc(PICK.sub)}</p><ul>${paths}</ul><p>${link(pageUrl(PATH_ROUTE), LISTING_COPY.allPaths)}</p>`),
+    stats.topics?.length && section('Topic guides', `<ul>${stats.topics.map((t) => `<li>${link(pageUrl(TOPIC_ROUTE, t.id), t.title)}</li>`).join('')}</ul>`),
     library && section(LIBRARY.heading, `<p>${esc(LIBRARY.sub)}</p><ul>${library}</ul>`),
     section(INSIDE.heading, `<p>${esc(INSIDE.sub)}</p><ul>${inside}</ul>`),
     clips && section(VIDEO.heading, `<p>${esc(VIDEO.sub(count, seconds))}</p><ul>${clips}</ul><p>${link(pageUrl(VIDEOS_ROUTE), LISTING_COPY.allVideos)} · ${link(config.youtube.channel, VIDEO.label)}</p>`),

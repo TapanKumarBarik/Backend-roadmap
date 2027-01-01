@@ -305,5 +305,13 @@
   "knowledge-graphs/09-neo4j-in-depth/03-centrality-and-community-detection/README.md": {
     "title": "Leiden Algorithm Explained with a Six-Node Neo4j Example",
     "description": "Follow the three phases of Leiden, calculate modularity for two triangles and compare Louvain, PageRank and community detection in Neo4j GDS."
+  },
+  "system-design/04-databases/11-database-locks-deadlocks/README.md": {
+    "title": "Types of Database Locks in DBMS: Examples and Deadlocks",
+    "description": "Compare shared, exclusive, intention and gap locks. Use a PostgreSQL lock compatibility table to see what happens when two buyers book the last seat."
+  },
+  "system-design/06-load-balancing/05-consistent-hashing-explained/README.md": {
+    "title": "Why Use Virtual Nodes in Consistent Hashing?",
+    "description": "Trace 12 keys around a hash ring, remove one server and see which keys move. Compare one token with multiple virtual nodes in the interactive simulator."
   }
 }

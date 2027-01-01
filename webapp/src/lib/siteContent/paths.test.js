@@ -63,3 +63,14 @@ test('stepProblem speaks the checker words for what was found', () => {
 test('the file is written in one layout', () => {
   assert.equal(serializePaths({ paths: [] }), '{\n  "paths": []\n}\n');
 });
+
+test('path headings and project links are optional, with local links only', () => {
+  const project = (href) => path({ heading: 'HTTP roadmap', milestone: {
+    title: 'Build a cache', description: 'Test conditional requests.', resources: [{ title: 'Read', href }]
+  } });
+  assert.deepEqual(pathsProblems(file(project('/videos/NyTdP07WxxA/')), where), []);
+  for (const bad of ['//outside.org/', '/topics/../', 'javascript:void(0)', '']) {
+    assert.match(pathsProblems(file(project(bad)), where).join(' '), /resources/);
+  }
+  assert.match(pathsProblems(file(path({ heading: ' ' })), where).join(' '), /heading/);
+});

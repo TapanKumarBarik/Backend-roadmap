@@ -1,14 +1,62 @@
-# Lesson 11: Database Locks & Deadlocks — Shared vs Exclusive, Lock Ordering
+# Lesson 11: Types of Database Locks in DBMS and Deadlocks
 
 <!-- hero: hld -->
 **Track 04: Databases · Lesson 11 of 33** · Prerequisites: [Lesson 09: Isolation Levels & Write Skew](../09-isolation-levels-write-skew/README.md), [Lesson 10: MVCC Explained](../10-mvcc-explained/README.md)
 
+## What are the types of locks in a DBMS?
+
+**Shared (S) and exclusive (X) locks** are the two basic modes. Two transactions can hold a shared lock on the same item. An exclusive lock conflicts with both modes. To decide who waits, ask what is locked, which mode each transaction requests and how long the first one holds it.
+
+| Lock type | What it means | Example |
+| --- | --- | --- |
+| Shared (S) | Multiple readers can hold it together | Read a seat and prevent changes while verifying the price |
+| Exclusive (X) | Only one holder in the S/X model | Change the seat owner |
+| Intention (IS, IX) | Signals plans to lock items lower in a hierarchy | Two InnoDB transactions can hold IX on a table while updating different records |
+| Gap or next-key | Protects a gap between index entries or a record and the gap before it | An InnoDB range scan can prevent an insert into the protected gap |
+
+**Row and table describe scope.** Shared and exclusive describe compatibility. A lock on one row can block another writer of that row while the rest of the table stays available. The exact modes depend on the engine. See [InnoDB locking](https://dev.mysql.com/doc/refman/8.4/en/innodb-locking.html) for record, gap and intention locks.
+
+## Can two buyers book the last seat?
+
+Seat 7 is available. Both buyers saw it on the seating chart. In PostgreSQL at Read Committed, let each buyer run this statement in a separate transaction. Assume `seat_id` is the primary key. Use buyer 101 in the first session and 202 in the second.
+
+```sql
+BEGIN;
+UPDATE seats
+SET booked_by = 101
+WHERE seat_id = 7 AND booked_by IS NULL
+RETURNING seat_id, booked_by;
+-- Pause here until the second session starts its UPDATE.
+COMMIT;
+```
+
+1. **Buyer 101** gets back `(7, 101)` and holds the row lock. Wait for the commit before confirming the booking.
+2. **Buyer 202** tries the same update with `202` while the first transaction is open. It waits. This is contention. There is no cycle.
+3. **If 101 commits**, PostgreSQL checks the condition again. The seat has an owner, so 202 gets zero rows. **If 101 rolls back**, 202 can claim the seat and commit.
+
+The condition `booked_by IS NULL` makes the difference. Without it, the second writer can wait and then overwrite the first booking. A plain `SELECT` can still see the previously committed version during the wait. See [PostgreSQL Read Committed](https://www.postgresql.org/docs/current/transaction-iso.html#XACT-READ-COMMITTED).
+
+## PostgreSQL row lock compatibility
+
+Read across the row for the lock already held. Each column shows what happens when a **different transaction** requests that mode on the same row with normal waiting enabled. The column names omit `FOR`.
+
+| Held mode | Key share | Share | No key update | Update |
+| --- | --- | --- | --- | --- |
+| `FOR KEY SHARE` | OK | OK | OK | Wait |
+| `FOR SHARE` | OK | OK | Wait | Wait |
+| `FOR NO KEY UPDATE` | OK | Wait | Wait | Wait |
+| `FOR UPDATE` | Wait | Wait | Wait | Wait |
+
+For example, a foreign key check can protect the referenced key with `FOR KEY SHARE` while another transaction edits an unrelated description. Deleting that row must wait. See the [PostgreSQL lock tables](https://www.postgresql.org/docs/current/explicit-locking.html#LOCKING-ROWS).
+
+**Try it** · [Take the locks quiz](/practice/quiz/db-database-locks-deadlocks/) or [detect a deadlock cycle in code](/practice/code/deadlock-detection/).
+
 > [!sixty]
-> 1. **Shared (S) locks allow concurrent readers; Exclusive (X) locks serialize writers.** `S + S` is compatible, while `S + X` and `X + X` wait; in PostgreSQL, plain `SELECT` takes no row lock at all (MVCC), while `UPDATE`/`DELETE`/`FOR UPDATE` take an exclusive row lock until `COMMIT`.
-> 2. **Deadlocks are circular waits—prevent them with one global lock order.** If Transfer 1 locks `A` then `B` and Transfer 2 locks `B` then `A`, they deadlock; locking in ascending ID order (`ORDER BY id FOR UPDATE`) makes cycles impossible.
-> 3. **Treat `deadlock detected` (`40P01`) as an expected, retryable event.** PostgreSQL waits `deadlock_timeout` (1 s) before checking for cycles and aborts one victim—your app must retry the **entire** transaction (up to ~3 times with jitter).
-> 4. **Always set `lock_timeout` on schema migrations.** An `ALTER TABLE` waiting for `ACCESS EXCLUSIVE` behind one long `SELECT` queues *every* subsequent `SELECT` and `INSERT` behind it—exhausting your connection pool in seconds.
-> 5. **Use `SKIP LOCKED` for multi-worker job queues.** Replacing naive `FOR UPDATE` with `FOR UPDATE SKIP LOCKED` lets 10 workers dequeue 200 jobs/s instead of serializing at 20 jobs/s.
+> 1. A plain PostgreSQL read uses a snapshot. Writers can still block other writers.
+> 2. If one booking locks seat 7 then requests 8 while another holds 8 and requests 7, both wait. Acquire seats in increasing ID order to prevent this cycle.
+> 3. When PostgreSQL aborts a deadlock victim (`40P01`), roll back and retry the whole transaction with bounded backoff if safe.
+> 4. Set a short `lock_timeout` for migrations so a queued schema change does not stall traffic indefinitely.
+> 5. Use `SKIP LOCKED` for independent queue jobs when out-of-order work is acceptable.
 
 > [!TIP]
 > **Free PDF Notes:** [Download SD-E-011.pdf](/notes/system-design/SD-E-011.pdf)
@@ -41,7 +89,7 @@ After this lecture you will be able to:
 | **Lock escalation** | Many row locks become one table lock | SQL Server at ~5,000 locks; not Postgres |
 | **`lock_timeout`** | Give up waiting for a lock after N | Saves you from queued migrations |
 | **`SKIP LOCKED`** | Skip rows already locked by others | Multi-worker job queues |
-| **`deadlock_timeout`** | Postgres waits this long (1 s) before running the cycle check | Why deadlocks cost at least a second |
+| **`deadlock_timeout`** | Postgres waits this long (1 s) before running the cycle check | Delay before checking for a cycle |
 
 ---
 
@@ -104,7 +152,8 @@ Only shared + shared can be held together: many readers can share a lock; one wr
 | `UPDATE` (non-key columns) | `FOR NO KEY UPDATE` | Exclusive until commit; allows concurrent FK checks |
 | `UPDATE` (key columns) / `DELETE` | `FOR UPDATE` | Exclusive until commit |
 | `SELECT … FOR UPDATE` | `FOR UPDATE` | The same lock, taken explicitly |
-| `SELECT … FOR SHARE` / `FOR KEY SHARE` | shared | Blocks writers; FK checks use `KEY SHARE` |
+| `SELECT … FOR SHARE` | `FOR SHARE` | Blocks updates and deletes |
+| `SELECT … FOR KEY SHARE` | `FOR KEY SHARE` | Allows non-key updates, blocks deletes and key changes |
 
 ### Table-Level Lock Modes You Will Actually Meet
 
@@ -783,7 +832,7 @@ Some databases (SQL Server, Db2) convert thousands of fine-grained row locks int
 
 > [!interview]
 > **Why does `SELECT ... FOR UPDATE SKIP LOCKED` dramatically improve throughput for a multi-worker SQL job queue?**  
-> With plain `FOR UPDATE`, 10 workers all try to lock the same oldest pending row, serializing behind one another (e.g., 20 jobs/s regardless of worker count). `SKIP LOCKED` tells each worker to skip rows already locked by another worker and grab the next available job, scaling linearly (e.g., 10 workers → 200 jobs/s).
+> With plain `FOR UPDATE`, workers can queue behind the oldest pending job. `SKIP LOCKED` lets each worker claim another available job. Throughput depends on job duration, indexes and available capacity.
 
 ---
 

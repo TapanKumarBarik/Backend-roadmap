@@ -25,7 +25,7 @@ export function fnv1a32(str) {
 export function normalize(raw = {}) {
   const givenNodes = Array.isArray(raw.nodes) ? raw.nodes : [];
   const validNodeIds = availableNodes.map((n) => n.id);
-  const nodes = givenNodes.filter((id) => validNodeIds.includes(id));
+  const nodes = [...new Set(givenNodes.filter((id) => validNodeIds.includes(id)))];
   const finalNodes = nodes.length >= 2 ? nodes : defaultNodes.map((n) => n.id);
 
   const rawV = Number(raw.vnodes);
@@ -52,7 +52,8 @@ export function buildRing(nodeIds, vnodesPerNode) {
   for (const nodeId of nodeIds) {
     const info = nodeMap.get(nodeId) || { label: nodeId, color: '#888' };
     for (let v = 0; v < vnodesPerNode; v++) {
-      const vnodeKey = `${nodeId}#v${v}`;
+      // Leave a suffix after the counter so adjacent FNV inputs spread around the ring.
+      const vnodeKey = `${nodeId}#v${v}:ring`;
       const token = fnv1a32(vnodeKey);
       const angle = (token / model.ringSize) * 360;
       ring.push({
@@ -160,29 +161,26 @@ export function analyzeDistribution(keys, ring, activeNodeIds) {
  * Simulates adding or removing a node, calculating how many keys migrate compared to modulo hashing.
  */
 export function calculateMigration(keys, originalRing, modifiedRing) {
-  if (!originalRing.length || !modifiedRing.length) return { moved: 0, movedPct: 0, naivePct: 0 };
-
-  let moved = 0;
-  for (const k of keys) {
-    const prev = routeKey(k, originalRing);
-    const curr = routeKey(k, modifiedRing);
-    if (prev && curr && prev.assignedNodeId !== curr.assignedNodeId) {
-      moved += 1;
-    }
+  const total = keys.length;
+  if (!originalRing.length || !modifiedRing.length || !total) {
+    return { moved: 0, total, movedPct: 0, moduloMoved: 0, naivePct: 0 };
   }
 
-  const total = Math.max(1, keys.length);
-  const movedPct = Math.round((moved / total) * 100);
-
-  // Naive modulo hashing would invalidate ~ (N-1)/N of all keys on node addition/removal
-  const naivePct = Math.round(((originalRing.length - 1) / Math.max(1, originalRing.length)) * 100);
-
-  return {
-    moved,
-    total,
-    movedPct,
-    naivePct: Math.min(90, Math.max(50, naivePct))
-  };
+  // Modulo routing uses a stable ordering of physical servers, independent of token count.
+  const servers = (ring) => [...new Set(ring.map((point) => point.nodeId))].sort();
+  const before = servers(originalRing);
+  const after = servers(modifiedRing);
+  let moved = 0;
+  let moduloMoved = 0;
+  for (const key of keys) {
+    const token = typeof key === 'number' ? key : fnv1a32(key);
+    const prev = routeKey(token, originalRing);
+    const curr = routeKey(token, modifiedRing);
+    if (prev.assignedNodeId !== curr.assignedNodeId) moved++;
+    if (before[token % before.length] !== after[token % after.length]) moduloMoved++;
+  }
+  const pct = (count) => Math.round(100 * count / total);
+  return { moved, total, movedPct: pct(moved), moduloMoved, naivePct: pct(moduloMoved) };
 }
 
 /**

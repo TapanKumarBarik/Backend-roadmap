@@ -130,6 +130,8 @@ html[data-theme="dark"] .pr-level[data-level="advanced"] { --lvl: #ff8a80; }
   color: var(--fg-muted);
   margin: 0 0 var(--space-4);
 }
+.path-milestone-banner .pr-list { margin-bottom: var(--space-4); }
+.path-milestone-banner .pr-list a { color: var(--accent); text-decoration: underline; text-underline-offset: 3px; }
 .path-milestone-deliverables {
   background: var(--bg);
   padding: var(--space-3) var(--space-4);

@@ -5,7 +5,7 @@ import { PRACTICE_ROUTE, pageUrl, pathUrl } from '../../lib/appPages.js';
 import { pathProgress, pickPathNext } from '../../lib/curriculum/learningPaths.js';
 import { routeUrl } from '../../lib/curriculum/moduleUrl.js';
 import { useLoader } from '../../hooks/useLoader.js';
-import { formatDuration } from '../../config/paths.js';
+import { formatDuration, LISTING_COPY } from '../../config/paths.js';
 import { DIFFICULTY } from '../../config/practice.js';
 import { Button } from '../ui/Button.jsx';
 import ProgressBar from '../common/ProgressBar.jsx';
@@ -40,7 +40,7 @@ export default function PathView({ id, paths, statusMap, nodeByFile, activeId, u
     <div id="empty" className="pr-screen">
       <button type="button" className="back-link" onClick={onBack}>← Roadmaps</button>
       <p className="pr-card__meta"><span className="pr-badge">{DIFFICULTY[path.difficulty]}</span><span>{path.topic}</span></p>
-      <h2>{path.title}</h2>
+      <h2>{LISTING_COPY.pathHeading(path)}</h2>
       <p className="pr-lead">{path.goal}</p>
       <p className="path-meta"><span>{path.files.length} modules</span><span>{formatDuration(path.minutes)} of reading</span><span>{path.steps.length} steps</span><span>For: {path.audience}</span></p>
 
@@ -107,6 +107,13 @@ export default function PathView({ id, paths, statusMap, nodeByFile, activeId, u
           <div className="path-milestone-badge"><TrophyIcon className="milestone-trophy" aria-hidden="true" /> Path capstone</div>
           <h3 className="path-milestone-title">{path.milestone.title}</h3>
           <p className="path-milestone-desc">{path.milestone.description}</p>
+          {path.milestone.resources?.length > 0 && (
+            <ul className="pr-list">
+              {path.milestone.resources.map(({ href, title }) => (
+                <li key={href}><a href={href}>{title}</a></li>
+              ))}
+            </ul>
+          )}
           {path.milestone.deliverables?.length > 0 && (
             <div className="path-milestone-deliverables">
               <strong>Milestone Deliverables & Verification:</strong>

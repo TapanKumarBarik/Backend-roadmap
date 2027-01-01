@@ -12,7 +12,7 @@ const fmt = (n) => (typeof n === 'number' ? n.toLocaleString('en-US') : '');
 // pre-render step): the description under the title in a search result, with the real count, and the line that names
 // who is behind the site.
 export const HOME_META = {
-  description: (modules) => `Follow a free backend developer roadmap with ${modules ? fmt(modules.written) : 'hundreds of'} modules. Build APIs, design scalable systems and practise DSA and AI with interactive labs.`,
+  description: (modules) => `Learn backend development from HTTP and REST APIs to SQL and system design. Explore ${modules ? fmt(modules.written) : 'hundreds of'} modules, coding problems and interactive labs for free.`,
   credit: (name) => `Created and maintained by ${name}.`
 };
 
@@ -21,17 +21,29 @@ export const FALLBACK_START_FILE = 'backend/01-request-response-fundamentals/00-
 
 export const HERO = {
   eyebrow: 'Free · No sign-up to read',
-  headline: 'Learn backend development and system design.',
+  headline: 'Backend developer roadmap',
   // Said once, in plain words, and only what is true of every module: the interview questions are in the newer ones (see INSIDE).
-  lead: 'Start with an HTTP request, then build APIs, scale databases and explore AI. Run code, solve interview problems and test your ideas in interactive labs.',
+  lead: 'Follow a request from the browser to the database. Build a REST API, practise SQL and see how a service handles more traffic in interactive system design labs.',
   // The primary button starts this learning path (an id from paths.json). If it is missing, it opens
   // FALLBACK_START_FILE instead.
   startPath: 'production-core',
   exploreLabel: 'See all learning paths',
-  startLabel: 'Start Production Core',
+  startLabel: 'Start with HTTP',
   searchLabel: (modules) => (modules ? `Search ${fmt(modules.written)} modules and topics` : 'Search modules and topics'),
   // The line under the search box: what there is, in numbers that come from the build (the videos from videos.json).
   facts: (modules, videos) => [modules && `${fmt(modules.written)} modules`, videos && `${videos} video lectures`, 'free to read'].filter(Boolean).join(' · ')
+};
+
+// Real addresses let readers open a step in a new tab without selecting a different learning path.
+export const FIRST_STEPS = {
+  heading: 'What to learn in order',
+  items: [
+    { title: 'HTTP and request flow', detail: 'Trace a browser request', href: '/backend/01-request-response-fundamentals/00-system-overview-and-request-flow/' },
+    { title: 'REST API design', detail: 'Choose resources and methods', href: '/backend/02-api-layer-and-request-handling/08-restful-architecture-and-best-practices/' },
+    { title: 'SQL and database locks', detail: 'Keep the last seat from selling twice', href: '/system-design/04-databases/11-database-locks-deadlocks/' },
+    { title: 'Scaling with consistent hashing', detail: 'Move keys when a server joins', href: '/system-design/06-load-balancing/05-consistent-hashing-explained/' },
+    { title: 'AI backend engineering', detail: 'Build a service with retrieval and streaming', href: '/paths/ai-backend/' }
+  ]
 };
 
 // The lessons read most this month (api/routes/popular.js): shown only when there are enough of them to be a real list.
@@ -51,8 +63,8 @@ export const TOPICS_LINE = {
 
 // The learning paths, as cards. The numbers come from the stats (`stats.paths`).
 export const PICK = {
-  heading: 'Not sure where to begin? Follow a path to the end.',
-  sub: 'A path is a short, ordered route with a finish line. Choose one and work through it in order.',
+  heading: 'Choose a learning path',
+  sub: 'Pick a goal, see the lessons in order and put them to work in a final project.',
   startLabel: 'Start this path',
   // The flagship paths each end in a project; the card names it on one line.
   projectLabel: (title) => `Final project: ${title}`,

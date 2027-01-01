@@ -1,14 +1,41 @@
-# Lesson 05: Consistent Hashing Explained — Hash Ring, Virtual Nodes, Rendezvous
+# Lesson 05: Consistent Hashing and Why We Use Virtual Nodes
 
 <!-- hero: hld -->
 **Track 06: Load Balancing · Lesson 5 of 14** · Prerequisites: [Lesson 04: Least Connections, EWMA & P2C](../04-least-connections-ewma-power-of-two-choices-explained/README.md)
 
+## Why do we use virtual nodes in consistent hashing?
+
+**Virtual nodes (vnodes) give each physical server several positions on a hash ring.** This can even out the share of keys each server owns. If a server leaves, different neighbors can take its different ranges. With one position, a single neighbor takes the whole range.
+
+A vnode is a position in a routing table. Adding one does not launch a process or create a replica. The same machine still handles every key assigned to its positions.
+
+## A 12-slot ring you can check by hand
+
+Number the slots from 0 to 11. Put one key in each. Walk clockwise from the key to the first token **at or after** its slot, wrapping to 0 if needed. Assume one owner per key.
+
+| Token placement | A owns | B owns | C owns |
+| --- | --- | --- | --- |
+| A at 0, B at 2, C at 9 | 10, 11, 0 | 1, 2 | 3 through 9 |
+| A at 0 and 6, B at 2 and 10, C at 4 and 8 | 11, 0, 5, 6 | 1, 2, 9, 10 | 3, 4, 7, 8 |
+
+The first layout gives C **7 of 12** keys. The second gives each server **4 of 12**. We chose those positions to make the arithmetic easy. Random positions will rarely divide the ring this neatly.
+
+**Now remove C from the second layout.** Before looking below, predict where key 7 will go.
+
+- Slots 3 and 4 pass the missing token at 4 and reach A at 6.
+- Slots 7 and 8 pass the missing token at 8 and reach B at 10.
+- The other eight keys stay put. A and B now own six each.
+
+More tokens cost routing memory and can increase the number of ranges involved in repairs. Measure key counts, request rates and recovery work separately. One hot key still has one primary owner. See [Apache Cassandra’s explanation of multiple tokens](https://cassandra.apache.org/doc/latest/cassandra/architecture/dynamo.html).
+
+**Try it** · [Open the consistent hashing simulator](/tools/consistent-hashing/). Compare one and 16 tokens per server with the same keys. Remove one server each time and check which survivors receive its keys. Then [code the ring lookup](/practice/code/consistent-hash-ring/) and [choose distinct replicas](/practice/code/consistent-hash-replication/).
+
 > [!sixty]
-> 1. **Modulo hashing (`hash(key) % N`) breaks on resize.** Scaling from 8 to 9 cache nodes remaps ~89% of keys at once, turning a scale-out into a database stampede.
-> 2. **Consistent hashing limits movement to $\sim 1/N$.** Placing servers and keys on a circular ring means adding or removing one node only remaps keys in its immediate clockwise arc.
-> 3. **Virtual nodes (100–200 per server) are mandatory.** Without vnodes, physical nodes get uneven ring arcs, and one node dying dumps its entire load onto a single neighbor.
-> 4. **Consistent membership matters.** All clients or LBs must agree on the same node list and hash function, or they will route the same key to different owners.
-> 5. **Hashing does not cure hot keys.** A viral celebrity key still hits one owner node—handle hot keys with replication, local L1 caching, or key splitting.
+> 1. With uniform hashes, moving from eight to nine servers using `hash(key) % N` changes about 89% of assignments.
+> 2. On a ring with fixed existing tokens, each new token takes the interval from its predecessor (exclusive) to itself (inclusive). A ninth equal-weight server expects about 1/9 of the keys.
+> 3. Virtual nodes can smooth ownership and spread recovery work. Choose a count using measurements.
+> 4. Clients need the same membership, tokens and hash function to agree on ownership.
+> 5. For a hot key, consider read replicas or local caching and decide how stale a read may be.
 
 > [!TIP]
 > **Free PDF Notes:** [Download SD-G-005.pdf](/notes/system-design/SD-G-005.pdf)
@@ -19,7 +46,7 @@ Consistent hashing is the backbone of distributed caches, sharded databases, and
 
 After this lecture you will be able to:
 - Quantify why `hash(key) % N` triggers a cache-miss stampede on resize while consistent hashing moves only $\sim 1/N$ of keys.
-- Design a hash ring with virtual nodes (100–200 per physical server) to balance ownership, support heterogeneous weights, and spread failure recovery.
+- Design a hash ring with virtual nodes to balance ownership, support heterogeneous weights, and spread failure recovery.
 - Compare ring hashing (Ketama), Rendezvous / HRW hashing ($O(N)$), Jump hash (append-only buckets), and Maglev preference tables.
 - Protect origin databases during membership changes with off-peak gradual resizes and request coalescing (singleflight).
 - Mitigate hot-key saturation that consistent hashing alone cannot fix.
@@ -40,7 +67,7 @@ After this lecture you will be able to:
 | :--- | :--- | :--- |
 | **Modulo hashing** | `hash(key) % N` | Breaks on every resize |
 | **Consistent hashing** | Ring; next clockwise owns key | Memcached ketama, Cassandra |
-| **Virtual node** | Many ring positions per server | 100–200 vnodes typical |
+| **Virtual node** | Many ring positions per server | Multiple Cassandra tokens per host |
 | **Rendezvous (HRW)** | Highest score(server,key) wins | No ring; $O(N)$ lookup |
 | **Jump / Maglev** | Bucket/table consistent hashes | Jump append-only; Maglev LBs |
 
@@ -119,7 +146,7 @@ At peak $\lambda$, $f=0.9$ can mean ~**9×** origin load → outage.
 
 | Fact | Value |
 | :--- | :--- |
-| Virtual nodes / server | Often 100–200 |
+| Virtual nodes / server | Compare ownership skew against routing and repair costs |
 | Ketama | Popular Memcached ring client |
 | Maglev | Google LB preference tables |
 | Hot key | Still one node — replicate/split |
@@ -365,7 +392,7 @@ print('ownership', Counter(g5(k) for k in keys))
 ---
 
 > [!pitfall]
-> **Common Pitfall — Few Virtual Nodes & Hot Keys:** Running a ring with only 1–5 vnodes per physical server creates wildly skewed arcs (some nodes get 3× traffic) and dumps a failed node's entire load onto one neighbor. Use 100–200 vnodes per server—and remember that consistent hashing still sends a single viral key to one node unless you replicate or split it.
+> **Common pitfall** · Even ownership of keys can hide unequal traffic. Compare the hottest server’s requests per second with the median before increasing the vnode count.
 
 ## 13. Common Mistakes to Avoid
 
@@ -490,7 +517,7 @@ They compute different owners → misses and duplicates; distribute membership c
 > - **Consistent Ring:** Keys and servers hash onto $[0, 2^{32}-1]$; walk clockwise to owner. Adding/removing moves only $\sim 1/N$ of keys.
 >
 > ### 2. Virtual Nodes (Vnodes)
-> - **Count:** 100–200 vnodes per physical server.
+> - **Count:** Compare several token counts using a representative workload and one simulated failure.
 > - **Benefits:** Evens out ring arc sizes, spreads a dead node's keys across all survivors, and supports heterogeneous weights via vnode count.
 >
 > ### 3. Variants
@@ -500,7 +527,7 @@ They compute different owners → misses and duplicates; distribute membership c
 > - **Maglev:** Google LB fixed-size preference lookup table for $O(1)$ packet forwarding.
 >
 > ### 4. Production Checklist
-> - [ ] Use 100–200 virtual nodes per server (scale vnode count for mixed server weights)
+> - [ ] Check range sizes and recovery load with one server removed. Weight tokens for unequal server capacity.
 > - [ ] Keep node membership lists consistent across all clients/LBs
 > - [ ] Pair resizes with request coalescing (`singleflight`) to prevent miss storms
 > - [ ] Handle hot keys separately (local L1 cache, key salting, or read replicas)
@@ -515,7 +542,7 @@ They compute different owners → misses and duplicates; distribute membership c
 
 > [!interview]
 > **Why are virtual nodes (vnodes) essential on a consistent hash ring?**  
-> With only 1 point per server, random hashing produces lopsided arcs, and if one server crashes, 100% of its keys shift onto a single clockwise neighbor (cascading overload). Assigning 100–200 vnodes per server smooths the distribution, spreads failure load across all survivors, and lets you weight bigger servers with more vnodes.
+> With one position, all of a departing server’s primary ranges move to one clockwise neighbor. Interleaved positions can split that load between several successors. Verify which physical machines own those successors.
 
 > [!interview]
 > **Does consistent hashing solve a celebrity hot-key problem?**  

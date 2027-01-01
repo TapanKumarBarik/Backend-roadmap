@@ -253,7 +253,7 @@ export default function App() {
     isSpecialRoute ? null : path,
     isVideosRoute ? heading : null
   );
-  const listingTitle = isPathRoute ? (heading ? paths.find((p) => p.id === heading)?.title : LISTING_COPY.pathsTitle) : isVideosRoute && !heading ? LISTING_COPY.videosTitle : null;
+  const listingTitle = isPathRoute ? (heading ? LISTING_COPY.pathHeading(paths.find((p) => p.id === heading)) : LISTING_COPY.pathsTitle) : isVideosRoute && !heading ? LISTING_COPY.videosTitle : null;
 
   useEffect(() => {
     document.body.classList.toggle('nav-open', navOpen);

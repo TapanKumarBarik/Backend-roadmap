@@ -51,6 +51,7 @@ export const PATH_COPY = {
 // The pages the paths and the videos have at addresses of their own (/paths/, /paths/<id>/, /videos/). The build draws them
 // (scripts/build/prerender.mjs) and the app sets the same titles and descriptions, so what a search result says is what the page says.
 export const LISTING_COPY = {
+  pathHeading: (p) => p?.heading || p?.title,
   pathsTitle: 'Learning paths',
   pathsHeading: 'Learning paths',
   pathsLead: 'A path is an ordered route through the curriculum with a goal, a stated audience, what to know first and a finish line. Choose one and work through it in order.',

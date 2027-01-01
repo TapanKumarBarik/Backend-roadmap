@@ -3,6 +3,8 @@
 <!-- hero: hld -->
 **Track 20: AI & GenAI System Design · Lesson 1 of 39** · Prerequisites: [Lesson 23: Sustainability & Green Software](../../19-cloud-and-platform/23-sustainability-green-software/README.md) · Track 20 Overview: [AI and GenAI System Design](../README.md)
 
+Follow the [AI backend engineer roadmap](/paths/ai-backend/) to build a refund assistant, or [trace one chatbot request](/topics/ai-backend/) to find where an outdated answer came from.
+
 > [!sixty]
 > 1. **Separate the online serving plane from the offline data/eval plane.** Production LLM systems wrap a non-deterministic model in an AI gateway, prompt registry, retrieval pipeline, semantic cache, guardrails, and continuous evaluation.
 > 2. **Stream via SSE to hide generation time.** Users perceive Time to First Token (TTFT, ~300–800 ms) rather than full completion (5–15 s); always separate the TTFT timeout from the total stream timeout.

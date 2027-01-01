@@ -463,9 +463,9 @@
     },
     {
       "id": "ai-backend",
-      "title": "AI backend engineering roadmap",
-      "short": "AI backend engineering",
-      "summary": "Follow a chatbot request from tokens to retrieval, inference and tool calls. Watch the lessons and test where a wrong answer enters the system.",
+      "title": "How a RAG Chatbot Works from Retrieval to Tool Calls",
+      "short": "RAG chatbot",
+      "summary": "Trace a refund question through a RAG chatbot. Find out why it cites an old policy, test the fix and check when a tool can issue a refund.",
       "why": "A customer asks for a refund. The bot quotes last year’s policy. Inspect the retrieved passages before changing the prompt. If the current policy is missing, check indexing and retrieval. If the correct text is present, test whether the answer follows it. Require confirmation before a tool issues a refund.",
       "level": "intermediate",
       "prerequisites": [
@@ -508,6 +508,23 @@
             "genai/10-ai-agents/18-build-an-ai-agent-from-scratch/README.md",
             "genai/13-model-context-protocol-mcp/18-build-your-own-mcp-server/README.md"
           ]
+        }
+      ],
+      "practice": {
+        "quizzes": ["ai-llm-application-architecture", "genai-embeddings-14-hnsw-explained", "genai-rag-01-naive-rag-end-to-end"]
+      },
+      "questions": [
+        {
+          "question": "Why does the bot still say 30 days after the return window changes to 14?",
+          "answer": "Replay a new order with the answer cache bypassed. If the answer changes, check the policy version in the cache key. Otherwise inspect the retrieved passages. An old passage points to indexing or date filters. A correct passage paired with the wrong answer points to generation."
+        },
+        {
+          "question": "How do you test retrieval separately from the answer?",
+          "answer": "Label ten orders with their applicable policy documents. If the right document appears in the top three for eight orders, the hit rate at three is 80%. Now give the model the correct document for all ten and score the dates and citations independently."
+        },
+        {
+          "question": "When can two customers share a cached reply?",
+          "answer": "A public policy summary can be reused within the same shop, policy version and audience. A reply about an individual order depends on the customer’s permissions and order details. Verify access before lookup and never replay a refund action from an answer cache."
         }
       ],
       "next": [

@@ -3,16 +3,16 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Consistent Hashing &amp; Ring Partitioning Lab</title>
-<meta name="description" content="Free consistent hashing simulator: virtual nodes on a hash ring, failover rebalancing and how few keys move when a server joins or leaves.">
+<title>Consistent Hashing Simulator: Hash Ring and Virtual Nodes</title>
+<meta name="description" content="Change the number of virtual nodes, add your own keys and remove a server. See which keys move and how ownership changes across the hash ring.">
 <link rel="canonical" href="%SITE_URL%/tools/consistent-hashing/">
 <link rel="icon" type="image/svg+xml" href="/favicon.svg">
 <meta name="theme-color" content="#111111">
 <meta property="og:site_name" content="%SITE_NAME%">
 <meta property="og:type" content="website">
 <meta property="og:url" content="%SITE_URL%/tools/consistent-hashing/">
-<meta property="og:title" content="Consistent Hashing &amp; Partitioning Lab">
-<meta property="og:description" content="See how distributed caches and databases like Redis Cluster, DynamoDB, and Cassandra balance keys across physical servers using virtual nodes and circular hash rings.">
+<meta property="og:title" content="Consistent Hashing Simulator: Hash Ring and Virtual Nodes">
+<meta property="og:description" content="Change the number of virtual nodes, add your own keys and remove a server. See which keys move and how ownership changes across the hash ring.">
 <meta property="og:image" content="%SITE_SOCIAL_IMAGE%">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
@@ -26,15 +26,15 @@
   <nav aria-label="Related">
     <a class="tool-back" href="/">&larr; Back to the site</a>
     <a href="/tools/">Interactive Labs</a>
-    <a href="/system-design/02-networking-from-zero/">Networking course</a>
+    <a href="/system-design/06-load-balancing/05-consistent-hashing-explained/">Hash ring lesson</a>
     <a href="/practice/">Practice</a>
     <a href="/videos/">Videos</a>
   </nav>
 </header>
 
 <main class="tool-main tool-main--lab">
-  <h1>Consistent hashing</h1>
-  <p class="tool-lead">Take a server out of a live hash ring. See which keys move and how virtual nodes change the distribution.</p>
+  <h1>Consistent hashing simulator</h1>
+  <p class="tool-lead">Start with one virtual node per server. Take a server offline and see who gets its keys. Restore it, set the slider to 16 and repeat. Does the same server take all the keys?</p>
 
   <section aria-labelledby="lab-h" class="tool-card" id="lab">
     <h2 id="lab-h">Interactive Hash Ring</h2>
@@ -86,7 +86,7 @@
       </div>
 
       <div class="hr-details-box">
-        <h3>Server Traffic Allocation</h3>
+        <h3>Key allocation by server</h3>
         <div class="ll-table">
           <table>
             <thead>
@@ -112,21 +112,21 @@
 
   <section aria-labelledby="learn-h" class="tool-prose">
     <h2 id="learn-h">Why Modulo Hashing Fails at Scale</h2>
-    <p>A naive approach to distributing cached data across N database or cache servers uses the modulo operator: <code>serverIndex = hash(key) % N</code>. While this works fine when the cluster never changes, adding or removing a single node changes the denominator from N to N+1 or N-1. As a result, almost every existing key hashes to a completely different index&mdash;invalidating roughly <strong>N / (N+1)</strong> (typically 80% to 90%+) of all cached data instantly, triggering a catastrophic cache stampede on backend databases.</p>
+    <p>Modulo routing assigns a key to <code>hash(key) % N</code>, where N is the number of physical servers in alphabetical order. The simulator compares the owner of each sample key before and after your change. Changing only the token count leaves modulo assignments untouched. Adding a fourth server to three typically moves about three quarters of uniformly distributed keys under modulo routing. Your sample can differ.</p>
 
     <h2>The Consistent Hash Ring Solution</h2>
     <p>Consistent hashing (introduced by Karger et al.) solves this by mapping both <strong>servers</strong> and <strong>keys</strong> onto a shared continuous circular integer space (such as a 32-bit integer range [0, 2³²)):</p>
     <ul>
       <li>Each physical server is assigned one or more points on the ring using its identifier (e.g. <code>hash("server-A")</code>).</li>
       <li>To find which server owns a key, the client hashes the key and traverses clockwise along the ring until it encounters the first server token.</li>
-      <li>When a new server joins, it only takes ownership of keys that lie in the segment immediately preceding its token. Keys on other parts of the circle remain completely untouched, ensuring that on average only <strong>1/N</strong> of the data needs to migrate.</li>
+      <li>Each new token takes the keys after the preceding token up to and including its own position. If existing tokens stay fixed, other keys keep their owners.</li>
     </ul>
 
-    <h2>Why Virtual Nodes (Vnodes) are Essential</h2>
-    <p>If each physical server has only <em>one</em> token on the ring, random chance causes non-uniform spacing, creating huge gaps where one server handles 50%+ of all requests while others sit idle. <strong>Virtual Nodes (vnodes)</strong> assign multiple tokens to each physical server (e.g. <code>server-A#v0</code>, <code>server-A#v1</code>, &hellip; <code>server-A#v14</code>). By interleaving hundreds of tokens around the perimeter, the law of large numbers guarantees that keys are distributed smoothly and evenly across all machines.</p>
+    <h2>How virtual nodes change ownership</h2>
+    <p>One server can own several tokens, such as <code>A#0</code> and <code>A#1</code>. Each token can have a different clockwise neighbor. Adding tokens often evens out ownership, but it cannot divide requests for a single popular key. Compare the <a href="/system-design/06-load-balancing/05-consistent-hashing-explained/">worked 12-slot ring</a> with your result.</p>
 
     <h2>Explore Related Lessons</h2>
-    <p>Read the in-depth system design guide in <a href="/backend/14-system-design-interview-practice/04-designing-a-distributed-cache-and-key-value-store/">Designing a Distributed Cache &amp; Key-Value Store</a>, explore <a href="/tools/page-load-latency/">Page Load Latency Calculator</a>, or test your skills on <a href="/practice/code/smooth-weighted-round-robin/">Nginx Smooth Weighted Round-Robin</a> in the Practice Center.</p>
+    <p><a href="/practice/code/consistent-hash-ring/">Implement the ring lookup</a> or <a href="/practice/code/consistent-hash-replication/">choose replicas on distinct servers</a>.</p>
   </section>
 </main>
 

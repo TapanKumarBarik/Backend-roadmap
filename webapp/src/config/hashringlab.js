@@ -36,15 +36,15 @@ export const HASHRINGLAB = {
   presets: [
     {
       id: 'few-vnodes',
-      label: '1 Vnode (Hotspots)',
+      label: '1 token per server',
       desc: 'Single point on the ring per node. Demonstrates severe imbalance and load skew caused by uneven ring partitioning.',
       vnodes: 1,
       nodes: ['node-a', 'node-b', 'node-c']
     },
     {
       id: 'balanced',
-      label: '15 Vnodes (Balanced)',
-      desc: 'Standard production configuration (e.g. Ketama / Dynamo). Virtual nodes interleave across the circle, smoothing key distribution.',
+      label: '15 tokens per server',
+      desc: 'Observe the key counts on four servers with 15 tokens each.',
       vnodes: 15,
       nodes: ['node-a', 'node-b', 'node-c', 'node-d']
     },
@@ -63,8 +63,8 @@ export const HASHRINGLAB = {
   },
 
   ui: {
-    title: 'Consistent Hashing & Partitioning Lab',
-    lead: 'How do distributed caches and databases like Redis Cluster, DynamoDB, and Cassandra distribute keys across servers without re-shuffling the entire cluster when nodes join or leave?',
+    title: 'Consistent hashing simulator',
+    lead: 'Compare how many sample keys move when you change servers or virtual nodes.',
     nodesLabel: 'Active Physical Nodes',
     vnodesSliderLabel: 'Virtual nodes per physical node',
     addNodeBtn: 'Add Node',
@@ -86,16 +86,16 @@ export const HASHRINGLAB = {
       node: 'Node',
       tokens: 'Tokens',
       keys: 'Assigned keys',
-      share: 'Traffic share'
+      share: 'Key share'
     }
   },
 
   advice: {
     hotspotWarning: (maxPct, avgPct) =>
-      `Severe load skew: The most loaded node handles ${maxPct}% of all traffic (expected ~${avgPct}%). Increase virtual nodes per server to disperse tokens evenly around the ring.`,
+      `One server owns ${maxPct}% of the sample keys. An equal split would be about ${avgPct}%. Try more tokens and compare the counts.`,
     balancedSuccess: (stdDev) =>
-      `Even distribution: Standard deviation is low (σ = ${stdDev}). Virtual nodes have successfully broken the ring into finely interleaved ranges.`,
-    migrationEfficiency: (moved, total, naivePct) =>
-      `Minimal disruption: When a node changed, only ${moved} of ${total} keys (${Math.round((moved / total) * 100)}%) were remapped. With naive modulo hashing (hash(key) % N), ~${naivePct}% of all keys would have been invalidated!`
+      `The standard deviation is ${stdDev} keys. Equal key counts can still produce uneven traffic if one key is popular.`,
+    migrationEfficiency: ({ moved, total, movedPct, moduloMoved, naivePct }) =>
+      `Hash ring moved ${moved} of ${total} keys (${movedPct}%). Modulo routing moved ${moduloMoved} of the same ${total} keys (${naivePct}%).`
   }
 };

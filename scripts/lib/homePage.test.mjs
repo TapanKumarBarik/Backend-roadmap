@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { homePage } from './homePage.mjs';
-import { HERO, INSIDE, LIBRARY, OPEN_SOURCE, PICK, VIDEO } from '../../webapp/src/config/landing.js';
+import { HERO, FIRST_STEPS, INSIDE, LIBRARY, OPEN_SOURCE, PICK, VIDEO } from '../../webapp/src/config/landing.js';
 
 const config = {
   site: { name: 'Backend Roadmap', license: 'MIT' },
@@ -29,8 +29,8 @@ const headings = (html, tag) => [...html.matchAll(new RegExp(`<${tag}>(.*?)</${t
 
 test('the home page has one h1 and a headed section for everything the landing page offers', () => {
   const { body } = homePage(input);
-  assert.deepEqual(headings(body, 'h1'), [`Backend Roadmap: ${HERO.headline}`]);
-  assert.deepEqual(headings(body, 'h2'), ['Interactive Labs', PICK.heading, LIBRARY.heading, INSIDE.heading, VIDEO.heading, OPEN_SOURCE.heading]);
+  assert.deepEqual(headings(body, 'h1'), [HERO.headline]);
+  assert.deepEqual(headings(body, 'h2'), [FIRST_STEPS.heading, 'Interactive Labs', PICK.heading, LIBRARY.heading, INSIDE.heading, VIDEO.heading, OPEN_SOURCE.heading]);
   assert.match(body, new RegExp(HERO.lead.slice(0, 30)));
 });
 
@@ -57,6 +57,13 @@ test('the description carries the real count and fits a search result', () => {
 
 test('a curriculum with no numbers in the stats is left out, and no videos means no video section', () => {
   const { body } = homePage({ ...input, videos: [], stats: { ...stats, curricula: { backend: stats.curricula.backend }, paths: [] } });
-  assert.deepEqual(headings(body, 'h2'), ['Interactive Labs', LIBRARY.heading, INSIDE.heading, OPEN_SOURCE.heading]);
+  assert.deepEqual(headings(body, 'h2'), [FIRST_STEPS.heading, 'Interactive Labs', LIBRARY.heading, INSIDE.heading, OPEN_SOURCE.heading]);
   assert.deepEqual(headings(body, 'h3'), ['Backend Engineering']);
+});
+
+test('the visible roadmap and topic guides have crawlable links before JavaScript starts', () => {
+  const { body } = homePage({ ...input, stats: { ...stats, topics: [{ id: 'ai-backend', title: 'AI & APIs' }] } });
+  assert.equal(FIRST_STEPS.items.length, 5);
+  for (const { href, title } of FIRST_STEPS.items) assert.ok(body.includes(`<a href="${href}">${title}</a>`));
+  assert.ok(body.includes('<a href="/topics/ai-backend/">AI &amp; APIs</a>'));
 });

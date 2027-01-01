@@ -114,8 +114,9 @@
     {
       "id": "ai-backend",
       "title": "AI Backend Engineering",
+      "heading": "AI Backend Engineer Roadmap: LLM APIs, RAG and Caching",
       "topic": "GenAI Engineering",
-      "goal": "Engineer robust AI-native backends: token economics, model serving, OpenAI/Gemini APIs, vector embeddings, and semantic caching.",
+      "goal": "Learn to connect LLM APIs, stream replies and search vectors. Build a support chatbot that cites the current refund policy and knows when to stop.",
       "audience": "Backend developers integrating large language models and vector search into production software.",
       "difficulty": "intermediate",
       "prerequisites": [
@@ -136,12 +137,18 @@
         "genai/08-embeddings-and-vector-databases"
       ],
       "milestone": {
-        "title": "Production RAG & Semantic Cache Gateway",
-        "description": "Build an API gateway that intercepts LLM queries, performs vector cosine similarity search in a semantic cache, and falls back to streaming model responses.",
+        "title": "Build a refund assistant with retrieval and caching",
+        "description": "A shop cuts its return window from 30 days to 14. Ask about a new order before and after the change. Can the same question get a fresh answer without clearing every shop’s cache?",
         "deliverables": [
-          "Vector embedding generator with batching",
-          "Semantic cache query engine in Redis/PgVector with <15ms response",
-          "Token streaming handler with graceful provider fallback"
+          "Retrieve the policy for this shop and order date. Cite the source or ask for help if it is missing.",
+          "Scope cached answers by shop, permissions and policy version. Test the same question for two shops.",
+          "Stream the reply. Compare time to first token on a cache miss and a hit."
+        ],
+        "resources": [
+          { "title": "Trace one RAG request", "href": "/topics/ai-backend/" },
+          { "title": "Watch RAG from scratch", "href": "/videos/uQzAnb1wbBU/" },
+          { "title": "Measure retrieval quality", "href": "/system-design/20-ai-and-genai-system-design/13-retrieval-evaluation-for-rag/" },
+          { "title": "Test semantic caching", "href": "/system-design/20-ai-and-genai-system-design/21-semantic-caching-for-llms/" }
         ]
       },
       "flagship": true,

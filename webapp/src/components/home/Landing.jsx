@@ -10,7 +10,7 @@ import { YOUTUBE, DEVELOPER_EMAIL_LINK } from '../../config/index.js';
 import { SITE_LINKS } from '../../config/siteLinks.js';
 import { TRUST } from '../../config/trust.js';
 import { PATH_ROUTE, pathUrl, pageUrl } from '../../lib/appPages.js';
-import { FALLBACK_START_FILE, HERO, PICK, LIBRARY, TOPICS_LINE, VIDEO, ACCOUNT, OPEN_SOURCE } from '../../config/landing.js';
+import { FALLBACK_START_FILE, HERO, FIRST_STEPS, PICK, LIBRARY, TOPICS_LINE, VIDEO, ACCOUNT, OPEN_SOURCE } from '../../config/landing.js';
 import { TOPIC_ROUTE } from '../../lib/appPages.js';
 import '../../styles/areas.css';
 import '../../styles/landing.css';
@@ -79,6 +79,18 @@ export default function Landing({ stats, videoData, nodeByFile, user, onLogin, o
         </button>
         <p className="lp-facts">{HERO.facts(modules, videoTotals.count)}</p>
         </div>
+        <nav className="lp-sequence" aria-labelledby="lp-steps">
+          <h2 id="lp-steps">{FIRST_STEPS.heading}</h2>
+          <ol>
+            {FIRST_STEPS.items.map(({ href, title, detail }, i) => (
+              <li key={href}><a href={href}>
+                <span className="lp-step-number" aria-hidden="true">{String(i + 1).padStart(2, '0')}</span>
+                <span><strong>{title}</strong><small>{detail}</small></span>
+                <ArrowRightIcon />
+              </a></li>
+            ))}
+          </ol>
+        </nav>
       </section>
 
       <div className="lp-quick-learning">{paths.length > 0 && (

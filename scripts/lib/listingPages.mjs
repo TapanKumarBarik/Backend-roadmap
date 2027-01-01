@@ -65,17 +65,23 @@ export function listingPages({ paths, videos, playlists, titles, urlOf, site, si
     for (const p of paths) {
       const url = pageUrl(PATH_ROUTE, p.id);
       const crumbs = [...indexCrumbs, { title: p.title, url }];
+      const heading = LISTING_COPY.pathHeading(p);
+      const project = p.milestone;
       const description = LISTING_COPY.pathDescription(p, formatDuration(p.minutes));
       const next = p.next && paths.find((q) => q.id === p.next);
       pages.push({
         url,
-        title: p.title,
-        fullTitle: full(p.title),
+        title: heading,
+        fullTitle: full(heading),
         description,
         body: `<nav aria-label="Breadcrumb">${crumbs.slice(0, -1).map((c) => link(c.url, c.title)).join(' › ')}</nav>`
-          + `<header><h1>${esc(p.title)}</h1><p>${esc(p.goal)}</p><p>${esc(p.audience)} <small>${esc(DIFFICULTY[p.difficulty])} · ${esc(p.topic)} · ${p.files.length} modules · about ${formatDuration(p.minutes)} of reading</small></p></header>`
+          + `<header><h1>${esc(heading)}</h1><p>${esc(p.goal)}</p><p>${esc(p.audience)} <small>${esc(DIFFICULTY[p.difficulty])} · ${esc(p.topic)} · ${p.files.length} modules · about ${formatDuration(p.minutes)} of reading</small></p></header>`
           + `<section><h2>${esc(LISTING_COPY.beforeYouStart)}</h2><ul>${p.prerequisites.map((t) => `<li>${esc(t)}</li>`).join('')}</ul></section>`
           + `<section><h2>${esc(LISTING_COPY.whatYouCover)}</h2><ul>${p.skills.map((t) => `<li>${esc(t)}</li>`).join('')}</ul></section>`
+          + (project ? `<section><h2>${esc(project.title)}</h2><p>${esc(project.description)}</p>`
+            + (project.resources?.length ? `<ul>${project.resources.map((r) => `<li>${link(r.href, r.title)}</li>`).join('')}</ul>` : '')
+            + (project.deliverables?.length ? `<ul>${project.deliverables.map((d) => `<li>${esc(d)}</li>`).join('')}</ul>` : '')
+            + '</section>' : '')
           + `<section><h2>${esc(LISTING_COPY.curriculum)}</h2><ol>${p.steps.map((s) => `<li><h3>${esc(s.title)}</h3><ul>${s.files.filter((f) => urlOf(f)).map((f) => `<li>${link(urlOf(f), titleOf(f))}</li>`).join('')}</ul></li>`).join('')}</ol></section>`
           + `<p>${next ? `${link(pageUrl(PATH_ROUTE, next.id), next.title)} · ` : ''}${link(indexUrl, LISTING_COPY.allPaths)}</p>`,
         ld: {
@@ -83,7 +89,7 @@ export function listingPages({ paths, videos, playlists, titles, urlOf, site, si
           '@graph': [
             {
               '@type': 'Course',
-              name: p.title,
+              name: heading,
               description,
               url: site + url,
               inLanguage: 'en',
