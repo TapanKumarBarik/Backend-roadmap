@@ -5,7 +5,7 @@
 
 > [!sixty]
 > 1. **A small program is data plus small functions that each do one job.** Here the data is a **list of dictionaries**, one per expense (`date`, `category`, `description`, `cents`), and the functions add to it, total it, print it and save it.
-> 2. **Money is stored as whole cents in an `int`.** `12.50` is saved as `1250`; arithmetic is exact, and you turn it back into `12.50` only to show it (`f"{cents / 100:,.2f}"`).
+> 2. **Money is stored as whole cents in an `int`.** `12.50` is saved as `1250`; arithmetic is exact, and you format dollars and cents only when showing it (`f"{cents // 100:,}.{cents % 100:02d}"`).
 > 3. **Validate at the edge and raise `ValueError` with a clear message.** `parse_amount` and `parse_date` only check and convert. The loop that receives the input is the one place that catches the error, and a bad entry never reaches the list.
 > 4. **The questions are the patterns you know:** `sum(e["cents"] for e in expenses)`, `totals.get(key, 0) + cents` for groups, `max(..., key=...)`, and `sorted(..., key=...)` for the report, with f-string widths for the columns.
 > 5. **Save as JSON in a `with` block, treat "no file yet" as "no data yet", and use `main()` under `if __name__ == "__main__":`.** When the same list is the first argument of every function, that is the hint to turn them into a class.
@@ -84,7 +84,7 @@ expenses = [
 
 
 def money(cents):
-    return f"{cents / 100:,.2f}"
+    return f"{cents // 100:,}.{cents % 100:02d}"
 
 
 for expense in expenses:
@@ -109,7 +109,7 @@ First, parse the text:
 
 ```mermaid
 flowchart TD
-    Text["Raw text ('12.50')"] --> Parse{"Valid float?"}
+    Text["Raw text ('12.50')"] --> Parse{"Valid decimal text?"}
     Parse -- "No" --> Err1["Raise ValueError('not a number')"]
     Parse -- "Yes" --> Next["Proceed to range check"]
 ```
@@ -118,28 +118,34 @@ Then check the range and convert to whole cents:
 
 ```mermaid
 flowchart TD
-    Next["Parsed float"] --> Range{"0 < amt < 1M?"}
+    Next["Parsed Decimal"] --> Range{"0 < amount < 1M?"}
     Range -- "No" --> Err2["Raise ValueError('out of range')"]
-    Range -- "Yes" --> Cents["round(amt * 100) -> 1250 cents"]
+    Range -- "Yes" --> Whole{"Whole cents?"}
+    Whole -- "No" --> Err3["Raise ValueError('fraction of a cent')"]
+    Whole -- "Yes" --> Cents["int(amount * 100) -> 1250 cents"]
 ```
 
 ```python
 from datetime import date
+from decimal import Decimal, InvalidOperation
 
 
 def money(cents):
-    return f"{cents / 100:,.2f}"
+    return f"{cents // 100:,}.{cents % 100:02d}"
 
 
 def parse_amount(text):
-    """'12.50' becomes 1250 cents. Anything else raises ValueError."""
+    """'12.50' becomes 1250 cents; reject fractions of a cent."""
     try:
-        amount = float(text)
-    except ValueError:
+        amount = Decimal(text)
+    except InvalidOperation:
         raise ValueError(f"not a number: {text!r}")
-    if not 0 < amount < 1_000_000:
+    if not amount.is_finite() or not 0 < amount < 1_000_000:
         raise ValueError("amount must be between 0 and 1,000,000")
-    return round(amount * 100)
+    cents = amount * 100
+    if cents != cents.to_integral_value():
+        raise ValueError("amount must have at most two decimal places")
+    return int(cents)
 
 
 def parse_date(text):
@@ -199,7 +205,7 @@ Notice how the pieces cooperate:
 - The `for` loop is the only place that **catches** the error, because that is where the decision "what do we do about bad input?" belongs. A failed entry never reaches the list, because `add_expense` raised before the `append`.
 - `*entry` spreads the five values of a tuple into the five parameters (Module 05).
 
-`round(amount * 100)` turns `8.99` into `899`. Rounding matters here, because floats are approximations (Module 00) and cutting with `int` can lose a cent:
+`Decimal(text)` reads the typed price without going through a `float`. The code multiplies that exact decimal by 100, checks that the result is a whole number of cents, then converts it to `int`. It rejects a fraction of a cent instead of silently choosing a rounding rule. The float approach from Module 00 shows why that matters:
 
 ```python
 print(4.35 * 100)
@@ -213,7 +219,7 @@ print(round(4.35 * 100))
 435
 ```
 
-`4.35 * 100` is a hair under 435, so `int` throws the fraction away and gives 434, one cent short. `round` gives the 435 you meant.
+`4.35 * 100` is a hair under 435, so `int` throws the fraction away and gives 434, one cent short. `round` gives 435 for this example, but the expense parser above does not rely on a float or an unspecified rounding policy.
 
 ## Step 3: totals, groups and the report
 
@@ -221,7 +227,7 @@ Now the useful part: answering questions about the expenses.
 
 ```python
 def money(cents):
-    return f"{cents / 100:,.2f}"
+    return f"{cents // 100:,}.{cents % 100:02d}"
 
 
 def total(expenses):
@@ -343,22 +349,26 @@ Press Run, and then press it **again**. The second time it says `loaded 4 saved 
 ```python
 import json
 from datetime import date
+from decimal import Decimal, InvalidOperation
 
 
 # ---- showing money -------------------------------------------------------
 def money(cents):
-    return f"{cents / 100:,.2f}"
+    return f"{cents // 100:,}.{cents % 100:02d}"
 
 
 # ---- turning text into clean values --------------------------------------
 def parse_amount(text):
     try:
-        amount = float(text)
-    except ValueError:
+        amount = Decimal(text)
+    except InvalidOperation:
         raise ValueError(f"not a number: {text!r}")
-    if not 0 < amount < 1_000_000:
+    if not amount.is_finite() or not 0 < amount < 1_000_000:
         raise ValueError("amount must be between 0 and 1,000,000")
-    return round(amount * 100)
+    cents = amount * 100
+    if cents != cents.to_integral_value():
+        raise ValueError("amount must have at most two decimal places")
+    return int(cents)
 
 
 def parse_date(text):
@@ -662,8 +672,8 @@ Write the code yourself, press **Run tests**, and fix it until every test passes
    - B) `min(totals, key=totals.get)`
    - C) `totals.max()`
    - D) `max(totals, key=totals.get)`
-5. What does `f"{name:<10}{cents / 100:>8,.2f}"` do?
-   - A) Pads the name to 10 characters, left-aligned, and shows the amount in 8 characters, right-aligned, with 2 decimals
+5. What does `f"{name:<10}{money(cents):>8}"` do when `money(cents)` returns a dollars-and-cents string?
+   - A) Pads the name to 10 characters, left-aligned, and shows the formatted amount in 8 characters, right-aligned
    - B) Raises an error
    - C) Rounds the name
    - D) Prints the amount in cents
@@ -793,7 +803,7 @@ rejected: description is required
 <details>
 <summary><strong>1. Why store money as an integer number of cents? [BASIC]</strong></summary>
 
-Floats cannot represent most decimal fractions exactly, so totals drift (`0.1 + 0.2`). Integers are exact, and you only convert to a display string (`f"{cents / 100:.2f}"`) at the very end. `decimal.Decimal` is the alternative when you need arbitrary precision or rounding rules.
+Floats cannot represent most decimal fractions exactly, so totals can drift (`0.1 + 0.2`). Integers are exact: add amounts in cents and format them for display with `f"{cents // 100:,}.{cents % 100:02d}"`. Parse price text with `Decimal` before converting it to cents, as this project does.
 
 </details>
 
@@ -829,7 +839,7 @@ Validate and parse input at the boundary, use `Decimal` or cents, handle a missi
 
 ```text
 Shape        small functions, each doing ONE job, on plain data (list of dicts) -> later a class
-Money        integer cents (or Decimal); format only for display: f"{cents / 100:.2f}"
+Money        parse text with Decimal; store integer cents; format: f"{cents // 100:,}.{cents % 100:02d}"
 Input        validate at the edge: strip, convert, range-check, raise ValueError with a clear message
 Functions    take data in, RETURN data out; avoid hidden globals; no I/O inside logic
 Persistence  json.dumps(indent=2) -> temp file -> os.replace(tmp, real)   (atomic save)

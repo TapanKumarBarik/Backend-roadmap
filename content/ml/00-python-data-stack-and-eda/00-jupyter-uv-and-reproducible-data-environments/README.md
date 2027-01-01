@@ -1,13 +1,13 @@
 # Module 00: Jupyter, uv, Virtual Environments, and Reproducible Setups
 
 > **Prerequisites:** Basic Python, a terminal and [uv](https://docs.astral.sh/uv/getting-started/installation/). Start here for the [Track 00 overview](../README.md).\
-> **Estimated Time to Complete:** 75–90 minutes with the lab\
+> **Estimated Time to Complete:** 75–90 minutes with the on-page exercises\
 > **Target Audience:** Anyone who needs to hand a notebook to a teammate and trust what comes back
 
 > [!TIP]
 > **Two reports agree on the total. One includes a refunded order.** In this lesson you will reproduce both reports in a clean Python environment, find the first point where they disagree and write a check that rejects the wrong one.
 
-[Download the notebook replay lab (.zip)](/downloads/ml/notebook-replay.zip) · Includes a Jupyter notebook, a five-row CSV, a locked Python project and an automated checker. The data is synthetic. You can work through the reasoning on this page before installing anything.
+The notebook replay archive described below is not published with this site. The five-row synthetic dataset, reasoning and key code excerpts are on this page. Commands that name files such as `orders.ipynb` and `verify.py` apply only if you already have a local copy of the lab project.
 
 ---
 
@@ -43,9 +43,9 @@ There are three separate questions to answer when reviewing a notebook.
 
 You will use these questions again when debugging a changed train/test split, a model score that moved after an upgrade or a dashboard that drifted overnight.
 
-### Run the baseline before changing anything
+### The baseline, if you have the lab project
 
-Extract the [lab archive](/downloads/ml/notebook-replay.zip) into a new folder outside other Python projects. Read `START-HERE.md`, `orders.ipynb` and `verify.py` first. A notebook can execute arbitrary code. Open a terminal in the extracted `notebook-replay` folder, where `pyproject.toml` lives. The first install needs network access.
+If you have a local copy, read `START-HERE.md`, `orders.ipynb` and `verify.py` first; a notebook can execute arbitrary code. Open a terminal in the `notebook-replay` folder, where `pyproject.toml` lives. The first install needs network access. Otherwise, use the dataset and code excerpts below to work through the result and the verification logic without running these commands.
 
 ```bash
 uv --version
@@ -62,7 +62,7 @@ Observed: {"order_ids": ["A01", "A03", "A05"], "paid_cents": 2150}
 PASS: order IDs and paid cents match
 ```
 
-To explore the notebook interactively, run this in the same folder. The optional `lab` dependency group supplies the JupyterLab interface. Keep the terminal open while you work and use a second terminal in the same folder for the checks.
+With a local copy of the project, you can explore the notebook interactively. The optional `lab` dependency group supplies the JupyterLab interface. Keep the terminal open while you work and use a second terminal in the same folder for the checks.
 
 ```bash
 uv run --locked --group lab jupyter lab orders.ipynb

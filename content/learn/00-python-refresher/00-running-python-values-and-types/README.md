@@ -38,7 +38,13 @@ What is `cents`? Make your guess before you open the answer.
 <details>
 <summary>Answer</summary>
 
-**434.** Not 435. `4.35 * 100` is not exactly 435: it is `434.99999999999994`, and `int` **cuts the fraction off**, it does not round. A till that does this loses a cent on some prices and not on others, which is the worst kind of bug to find. By the end of this lesson you will know why, and three ways to do it right.
+**434 cents.** Follow the conversion one step at a time:
+
+1. The price is written as `4.35`, but a Python `float` stores a nearby binary value, slightly below 4.35.
+2. Multiplying that stored value by 100 gives `434.99999999999994` cents. That is extremely close to 435, but still **less** than 435.
+3. `int(...)` drops the fractional part of a positive number. It turns `434.99999999999994` into **434**, rather than rounding it to 435.
+
+The notebook still costs $4.35. The cent went missing when the program converted an approximate `float` to an integer. For money, keep **435 whole cents** from the start, or read `"4.35"` as a `Decimal`. The examples below show both approaches.
 
 </details>
 
@@ -294,6 +300,7 @@ On paper, yes. In a computer, **no**: 0.1 and 0.2 are each stored as the nearest
 
 ```python
 price = 4.35
+print(f"{price:.17f}")
 print(price * 100)
 print(int(price * 100))
 print(0.1 + 0.2)
@@ -301,28 +308,33 @@ print(0.1 + 0.2 == 0.3)
 ```
 
 ```text
+4.34999999999999964
 434.99999999999994
 434
 0.30000000000000004
 False
 ```
 
-This is not a Python bug. Every language that uses standard floats does the same. The 434 from the puzzle is `int` cutting off `434.99999999999994`.
+The first line prints `price` to 17 places so you can see that the stored value is slightly below 4.35. That small approximation becomes visible after multiplication. `int` then discards the fraction, so a result just under 435 becomes 434. Other languages that use binary floating-point numbers face the same issue.
 
-### Step 2: round before you cut
+### Step 2: round the approximate result
 
 ```python
 price = 4.35
 print(round(price * 100))
 print(round(0.1 + 0.2, 2))
+print(1.005 * 100)
+print(round(1.005 * 100))
 ```
 
 ```text
 435
 0.3
+100.49999999999999
+100
 ```
 
-It works for prices with two digits, and it hides the error rather than removing it. Fine for display. Not a way to keep money.
+`round(price * 100)` gives the intended 435 **in this example**. The last two lines show the limit: $1.005 is exactly halfway between 100 and 101 cents in decimal arithmetic, but the float calculation lands just below 100.5 and `round` returns 100. For a half-cent, a money program must specify whether to round up, to even, or another way. Start with exact cents or decimal values instead of using `round(float_price * 100)` as a general money rule.
 
 ### Step 3: whole cents, or `Decimal`
 
@@ -346,7 +358,7 @@ True
 True
 ```
 
-Three habits keep you safe: **never compare floats with `==`** (use `math.isclose`, or round first), **never use floats for money**, and build a `Decimal` from text.
+The multiplication of `cents` stays in whole cents; `/ 100` in the `print` line is only for showing a dollar figure. Keep later money calculations in cents or `Decimal`, too. Use `math.isclose` when comparing approximate measurements, with a tolerance appropriate to the task. It does not make floats suitable for money. Build a `Decimal` from text so it does not inherit a float's approximation.
 
 ### Converting between types
 
@@ -472,8 +484,8 @@ print(price_in_cents / 100)
 | a whole number from a division | `//` | rounds **down**: `-7 // 2` is `-4` |
 | the remainder, or "every nth", or a clock | `%` | `a % b` takes the sign of `b` |
 | a decimal result | `/` | always a `float`, even for `8 / 2` |
-| money | whole cents in an `int`, or `Decimal("4.35")` | a `float` loses cents |
-| comparing floats | `math.isclose(a, b)` | never `==` |
+| money | whole cents in an `int`, or `Decimal("4.35")` | converting a `float` with `int` can drop a cent |
+| comparing approximate floats | `math.isclose(a, b)` | choose a tolerance that fits the problem |
 | text with values in it | an f-string: `f"{x:.2f}"` | `"Total: " + 5` is a `TypeError` |
 | "no value" | `None`, tested with `is None` | `0` and `""` are false but are not `None` |
 

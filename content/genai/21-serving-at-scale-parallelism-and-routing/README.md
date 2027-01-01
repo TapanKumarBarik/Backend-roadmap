@@ -2,7 +2,7 @@
 
 What changes when one GPU is not enough: splitting a model across GPUs, separating prefill from decode, caching across machines, routing requests, scheduling for latency targets and working out cost per token.
 
-Track 21 of [GenAI Engineering](../README.md). Every lesson below has its page; the notes, diagrams, code you can run and practice questions are being written one lesson at a time, and each lesson is marked *Soon* until then.
+Track 21 of [GenAI Engineering](../README.md). Every lesson below has its page. A *Written* lesson has notes, a runnable example and practice questions; the remaining lessons are marked *Soon*.
 
 ## Lessons
 
@@ -16,5 +16,5 @@ Track 21 of [GenAI Engineering](../README.md). Every lesson below has its page; 
 | 05 | [KV Cache Tiers and Prefix Sharing Across Replicas](05-kv-cache-tiers-and-prefix-sharing-across-replicas/README.md) | *Soon* |
 | 06 | [Routing and LLM Gateways](06-routing-and-llm-gateways/README.md) | *Soon* |
 | 07 | [Scheduling for Latency Targets](07-scheduling-for-latency-targets/README.md) | *Soon* |
-| 08 | [Cost per Token and Capacity Planning](08-cost-per-token-and-capacity-planning/README.md) | *Soon* |
+| 08 | [Cost per Token and Capacity Planning](08-cost-per-token-and-capacity-planning/README.md) | *Written* |
 | 09 | [Capstone: Size and Design a Serving Fleet](09-capstone-size-and-design-a-serving-fleet/README.md) | *Soon* |
