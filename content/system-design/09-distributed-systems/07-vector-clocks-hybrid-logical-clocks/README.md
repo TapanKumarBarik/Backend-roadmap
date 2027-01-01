@@ -3,6 +3,10 @@
 <!-- hero: hld -->
 **Track 09: Distributed Systems · Lesson 7 of 22** · Prerequisites: [Lesson 05: Clock Skew](../05-clock-skew/README.md) · [Lesson 06: Lamport Clocks](../06-lamport-clocks-happens-before-explained-simply/README.md) · 22–26 min read
 
+**Compare two writes.** A records `[1, 0]` while B records `[0, 1]`. Neither vector is at least as large as the other in both positions. These writes are concurrent. If B receives A’s message, it takes the component-wise maximum and increments its own counter to get `[1, 2]`. Both earlier events now precede the receive event.
+
+[Try these events in the vector clock simulator](/tools/vector-clocks/) · [Practise comparing two clocks](/practice/code/vector-clock-compare/)
+
 > [!sixty]
 > 1. **Vector clocks capture causality in both directions.** Unlike Lamport clocks, $a \to b \iff V(a) < V(b)$, so if neither vector dominates the other, the two versions are genuinely concurrent.
 > 2. **Detecting a conflict is not resolving it.** When siblings `{X:2}` and `{X:1, Y:1}` are surfaced, your application (or a CRDT) still needs a merge rule—and naive set union can resurrect deleted items.

@@ -5,7 +5,7 @@
 
 export const TOPIC_LEVELS = ['beginner', 'intermediate', 'advanced'];
 export const NEEDS = ['required', 'helpful'];
-const KEYS = new Set(['id', 'title', 'short', 'summary', 'why', 'level', 'prerequisites', 'stages', 'practice', 'tools', 'scene', 'deeper', 'next']);
+const KEYS = new Set(['id', 'title', 'short', 'summary', 'why', 'level', 'prerequisites', 'stages', 'practice', 'tools', 'scene', 'deeper', 'next', 'questions']);
 const PRACTICE_KINDS = ['quizzes', 'exercises', 'interview', 'code'];
 const ID = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 const text = (v, min, max) => typeof v === 'string' && v.trim().length >= min && v.length <= max && !/\n/.test(v);
@@ -67,6 +67,12 @@ export function topicsProblems(list, where) {
       });
     }
 
+    if (topic.questions !== undefined) {
+      if (!Array.isArray(topic.questions) || !topic.questions.length) fail('"questions" must be a nonempty list');
+      else topic.questions.forEach((item, i) => {
+        if (!text(item?.question, 10, 160) || !text(item?.answer, 20, 600)) fail(`question ${i + 1} needs a prompt and an answer`);
+      });
+    }
     if (topic.practice !== undefined) {
       if (!topic.practice || typeof topic.practice !== 'object' || Array.isArray(topic.practice)) fail('"practice" must be an object');
       else {

@@ -146,6 +146,7 @@ export function listingPages({ paths, videos, playlists, titles, urlOf, site, si
         description: t.summary,
         body: `<nav aria-label="Breadcrumb">${crumbs.slice(0, -1).map((c) => link(c.url, c.title)).join(' › ')}</nav>`
           + `<header><h1>${esc(t.title)}</h1><p>${esc(t.summary)}</p><p>${esc(t.why)}</p><p><small>${esc(DIFFICULTY[t.level])} · ${esc(TOPIC_COPY.lessons(lessons(t)))} · ${esc(TOPIC_COPY.reading(formatDuration(t.minutes)))}</small></p></header>`
+          + (t.questions ? `<section><h2>${esc(TOPIC_COPY.interviewHeading)}</h2>${t.questions.map(({ question, answer }) => `<details><summary>${esc(question)}</summary><p>${esc(answer)}</p></details>`).join('')}</section>` : '')
           + `<section><h2>${esc(TOPIC_COPY.before)}</h2>${pre ? `<ul>${pre}</ul>` : `<p>${esc(TOPIC_COPY.beforeNone)}</p>`}</section>`
           + `<section><h2>${esc(TOPIC_COPY.route)}</h2><ol>${t.stages.map((s) => `<li><h3>${esc(s.title)}</h3><ol>${s.lessons.filter((f) => urlOf(f)).map((f) => `<li>${link(urlOf(f), titleOf(f))}</li>`).join('')}</ol></li>`).join('')}</ol></section>`
           + (groups ? `<section><h2>${esc(TOPIC_COPY.practise)}</h2>${groups}</section>` : '')

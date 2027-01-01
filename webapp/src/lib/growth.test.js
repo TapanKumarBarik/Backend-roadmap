@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { retryWindows } from './retryWindows.js';
+import { retryBudget, retryWindows } from './retryWindows.js';
 import { publicProblem, publicQuiz } from './publicPractice.js';
 import { videoCampaign } from './youtubeTraffic.js';
 
@@ -21,4 +21,14 @@ test('only tagged YouTube links with a video ID get attribution', () => {
   assert.equal(videoCampaign('?video=x&utm_source=youtube&utm_content=_GoCY33Svl0'), '_GoCY33Svl0');
   assert.equal(videoCampaign('?utm_source=youtube&utm_content=email@example.com'), null);
   assert.equal(videoCampaign('?utm_content=_GoCY33Svl0'), null);
+});
+
+test('a deadline includes the first call and every retry at the maximum delay', () => {
+  const windows = retryWindows(100, 250, 3);
+  assert.deepEqual(retryBudget(windows, 1000, 100), {
+    waiting: 550, expectedWait: 275, requests: 400, worst: 950, remaining: 50
+  });
+  assert.equal(retryBudget(windows, 950, 100).remaining, 0);
+  assert.equal(retryBudget(windows, 900, 100).remaining, -50);
+  assert.equal(retryBudget([], 200, 100).remaining, 100);
 });

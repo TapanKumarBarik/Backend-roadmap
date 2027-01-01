@@ -3,7 +3,11 @@
 <!-- hero: hld -->
 **Track 03: API Design · Lesson 18 of 23** · Prerequisites: [Lesson 11: API Error Handling](../11-api-error-handling/README.md), [Lesson 17: API Gateway Explained](../17-api-gateway-explained/README.md), and [API Design Overview](../README.md) · Estimated Reading Time: 30–35 minutes · Target Audience: Backend engineers wiring HTTP/gRPC clients, SREs fighting thundering-herd retries, and interview candidates who must explain why “just retry” can take down a dependency.
 
-**Exponential backoff** increases the wait after each failed attempt. **Full jitter** picks a new random delay between zero and that attempt’s limit. This spreads out clients that all failed at once.
+**Exponential backoff with jitter** spreads retries over time. If 1,000 clients fail together, a fixed 100 ms delay sends all of them back together. With full jitter, each client draws its own wait between 0 and 100 ms. The next window doubles until it reaches a cap.
+
+**Full jitter formula** · For retry number `n` starting at 1, draw a delay uniformly from zero to `min(cap, base × 2^(n − 1))`. The original request is attempt 1. Its first retry is attempt 2.
+
+[Try the interactive retry calculator](/topics/exponential-backoff/) · [Download the five-page PDF](/notes/system-design/SD-C-018.pdf)
 
 ## Calculate three retries by hand
 
@@ -15,6 +19,27 @@ Use a 100 ms base, a 250 ms cap and retry numbers starting at 1. The upper limit
 | 2 | 200 ms | 0.75 | 150 ms | 190 ms |
 | 3 | 250 ms | 0.60 | 150 ms | 340 ms |
 
+The upper limits sum to **550 ms**. Uniform sampling halves each window’s average, so the expected total wait is **275 ms** if all retries run. The table’s **340 ms** is one possible outcome.
+
+### Python example with repeatable inputs
+
+Use a fixed list of draws to test the calculation. A real client should draw a fresh value independently on every retry.
+
+```python
+def full_jitter_ms(retry, base, cap, draw):
+    limit = min(cap, base * 2 ** (retry - 1))
+    return round(limit * draw)
+
+draws = [0.40, 0.75, 0.60]
+waits = [full_jitter_ms(n, 100, 250, u)
+         for n, u in enumerate(draws, start=1)]
+print(waits, sum(waits))
+```
+
+```text
+[40, 150, 150] 340
+```
+
 Suppose only 180 ms remain before retry 3 and the call needs 80 ms. Waiting 150 ms would leave 30 ms. **Stop here.** The table shows possible waits, and the caller’s deadline decides which ones fit. If the server gives a minimum wait, respect it or stop.
 
 > [!sixty]
@@ -25,7 +50,7 @@ Suppose only 180 ms remain before retry 3 and the call needs 80 ms. Waiting 150 
 > 5. **Pair retries with circuit breakers.** Retries absorb brief blips; circuit breakers stop hammering a dependency that is already down.
 
 > [!TIP]
-> **Free PDF Notes:** [Download SD-C-018.pdf](/notes/system-design/SD-C-018.pdf)
+> [Compare full, equal and decorrelated jitter in the AWS simulation](https://aws.amazon.com/blogs/architecture/exponential-backoff-and-jitter/).
 
 ## Roadmap
 

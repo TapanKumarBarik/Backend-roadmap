@@ -1,12 +1,28 @@
-# 9.3 · Centrality and Community Detection: PageRank, Components, Louvain and Leiden
+# 9.3 · The Leiden Algorithm, Louvain and PageRank in Neo4j
 
 <!-- hero: hld -->
 **Track 09: Neo4j in Depth · Lesson 3 of 8** · Prerequisites: [Lesson 9.2](../02-graph-data-science-projections-and-algorithm-modes/README.md) · Estimated Reading Time: 35 minutes · Level: Intermediate–Advanced
 
+The **Leiden algorithm** finds communities in a graph. In a citation network, it answers “Which papers form research groups?” PageRank answers a different question, “Which papers have influential citations?”
+
+## How Leiden works on six nodes
+
+Draw two triangles, A–B–C–A and D–E–F–D. Join them with one edge, C–D. Each triangle has three internal edges. Only one edge crosses between the groups.
+
+| Phase | What happens in this graph |
+| --- | --- |
+| Local moving | Each node starts in its own group. A node can join a neighbouring group when the move improves the objective. |
+| Refinement | Within each proposed group, Leiden checks which smaller groups can be joined while preserving connectivity. This is the step Louvain lacks. |
+| Aggregation | Collapse the refined groups into nodes and retain the weights between them. Repeat the search on the smaller graph. |
+
+**Check the proposed split.** With seven edges, each triangle accounts for half the total degree. At resolution 1 the modularity of this split is `2 × (3/7 − 0.5²) ≈ 0.357`. A single group scores zero. This compares two candidate partitions. It does not guarantee that a particular run will find the best one.
+
+Try adding several links between the triangles. Recompute the score and inspect which nodes change groups. For the implementation parameters, see the [Neo4j Leiden reference](https://neo4j.com/docs/graph-data-science/current/algorithms/leiden/).
+
 > [!sixty]
 > 1. **Choose the right centrality metric.** Degree counts raw links, **PageRank** weights links by the citer's importance, and **Betweenness** finds bridges across groups (sample on large graphs).
-> 2. **Run Weakly Connected Components (WCC) first.** If `componentCount` is near your node count, you have an ingestion or projection bug—not a data-science problem.
-> 3. **Prefer Leiden over Louvain on `UNDIRECTED` projections.** Leiden refines Louvain to guarantee well-connected communities; judge quality with **modularity** (>0.3) and spot-checks.
+> 2. **Run Weakly Connected Components (WCC) first.** If most nodes are isolated, check whether the dataset is sparse or whether the projection dropped relationships.
+> 3. **Prefer Leiden over Louvain on `UNDIRECTED` projections.** Leiden refines Louvain to guarantee well-connected communities; compare modularity on the same projection and inspect representative groups.
 > 4. **Numeric `communityId`s are ephemeral labels, not stable identities.** Set `randomSeed` for repeatability and name communities by their top `:Topic` nodes or Jaccard overlap across runs.
 > 5. **Write results back for plain Cypher serving.** Persist `pagerank` and `communityId` via `write` mode (after checking `stats` and `didConverge`) so live APIs never invoke GDS.
 
@@ -87,7 +103,7 @@ WCC labels every node with a `componentId`. Nodes with the same id can reach eac
 | **Leiden** | Louvain plus a refinement step | Guarantees well-connected communities, usually preferred |
 | **Label Propagation** | Nodes adopt the most common neighbour label | Very fast, less stable |
 
-**Modularity** (from $-0.5$ to $1$) compares the fraction of edges inside communities with what a random graph would give. Roughly, above $0.3$ shows real structure, but **always check communities by reading some of them**.
+**Modularity** (from $-0.5$ to $1$) compares the fraction of edges inside communities with what a random graph would give. There is no universal pass mark. Compare partitions on the same graph and inspect their members.
 
 ```mermaid
 flowchart TD
@@ -135,7 +151,7 @@ try:
     # 3. Communities with Leiden, written back
     leiden = gds.leiden.write(G_und, writeProperty="communityId", randomSeed=42)
     print("communities:", leiden["communityCount"], "modularity:", round(leiden["modularity"], 3))
-    assert leiden["modularity"] > 0.3, "No clear community structure: check the projection"
+    # Compare this score with other runs on the same projection and resolution.
 finally:
     G_dir.drop()
     G_und.drop()
@@ -250,13 +266,13 @@ For each community compute its three most frequent `:Topic` nodes (a Cypher aggr
 
 ### Lab 2: Deterministic Leiden Communities + Topic Naming
 > [!exercise]
-> **Goal:** Run `gds.leiden.write` on an `UNDIRECTED` projection with `randomSeed: 42`, verify `modularity > 0.3`, and label each numeric `communityId` by its top `:Topic` via plain Cypher.
+> **Goal:** Run `gds.leiden.write` on an `UNDIRECTED` projection with `randomSeed: 42`, record the modularity, and label each numeric `communityId` by its top `:Topic` via plain Cypher.
 >
 > **Concrete Input:**
 > - Projection `cit_undir` (`CITES` with `orientation: 'UNDIRECTED'`).
 >
 > **Expected Output:**
-> - `communityCount >= 2`, `modularity > 0.3`, and a Cypher summary mapping `communityId -> top_topic` (e.g., `17 -> "Graph Neural Networks"`).
+> - Community count, modularity, and a Cypher summary mapping `communityId -> top_topic` (e.g., `17 -> "Graph Neural Networks"`).
 >
 > <details>
 > <summary>Show Solution & Why It Works</summary>
@@ -307,7 +323,7 @@ At 10x scale ($N = 10\text{M}$ nodes, $E = 150\text{M}$ edges):
 ```mermaid
 flowchart LR
     WCC["1. WCC Sanity Check<br/>(componentCount OK?)"] --> PR["2. PageRank (NATURAL)<br/>(didConverge == true)"]
-    WCC --> LEI["3. Leiden (UNDIRECTED)<br/>(modularity > 0.3)"]
+    WCC --> LEI["3. Leiden (UNDIRECTED)<br/>(inspect groups)"]
     PR --> WR["4. Write Props<br/>(Serve Plain Cypher)"]
     LEI --> WR
 ```
@@ -324,7 +340,7 @@ flowchart LR
 1. **Why should you run Weakly Connected Components (WCC) before PageRank or Leiden?**
    <details><summary>Model Answer</summary>WCC immediately reveals ingestion or projection bugs—if `componentCount` is nearly equal to your node count, your edges didn't load properly and downstream centrality or community scores are meaningless.</details>
 2. **Why is Leiden preferred over Louvain, and what modularity score signals real structure?**
-   <details><summary>Model Answer</summary>Louvain can occasionally produce internally disconnected communities; Leiden adds a refinement phase guaranteeing well-connected clusters. Modularity >0.3 generally indicates meaningful community structure above random noise.</details>
+   <details><summary>Model Answer</summary>Louvain can occasionally produce internally disconnected communities; Leiden adds a refinement phase guaranteeing well-connected clusters. Compare the score with a baseline on the same graph and inspect the resulting groups.</details>
 3. **Why shouldn't downstream APIs hardcode `w.communityId = 17`?**
    <details><summary>Model Answer</summary>Numeric `communityId`s are arbitrary cluster labels assigned per run and can shift as the graph grows; instead, name communities by their top `:Topic` or match across runs using Jaccard overlap.</details>
 
@@ -377,7 +393,7 @@ flowchart LR
 <details><summary>What a strong answer covers</summary>
 
 - Project the citation graph (`NATURAL` for PageRank, `UNDIRECTED` for WCC and Leiden).
-- Run WCC as a sanity check, then PageRank (checking `didConverge`) and Leiden (`randomSeed`, checking modularity > 0.3).
+- Run WCC as a sanity check, then PageRank (checking `didConverge`) and Leiden (`randomSeed`, comparing modularity).
 - Write `pagerank` and `communityId` back to `:Work` nodes (writing to a new property and swapping after `stats` checks) on a secondary instance so live requests use fast indexed Cypher.
 
 </details>
@@ -410,12 +426,12 @@ flowchart LR
 > - **PageRank:** Weighted influence (`NATURAL` orientation; check `didConverge`).
 > - **Betweenness:** Shortest-path bridges (`UNDIRECTED`, expensive—sample on large graphs).
 > - **WCC:** Connectivity sanity check (`UNDIRECTED`; run first).
-> - **Leiden / Louvain:** Community detection (`UNDIRECTED`; check `modularity > 0.3` and set `randomSeed`).
+> - **Leiden / Louvain:** Community detection (`UNDIRECTED`; check `modularity` and set `randomSeed`).
 >
 > ### 2. Production Checklist
 > - [ ] WCC run first to verify graph connectivity
 > - [ ] `PageRank` verified with `didConverge == True`
-> - [ ] `Leiden` run on `UNDIRECTED` projection with `randomSeed` and `modularity > 0.3`
+> - [ ] `Leiden` run on `UNDIRECTED` projection with `randomSeed` and `modularity`
 > - [ ] Communities named by top `:Topic`s or member overlap rather than raw `communityId`
 
 ---

@@ -1,9 +1,30 @@
-# 0.2 · How to Install Neo4j Desktop or Connect to Aura Free
+# 0.2 · How to Install Neo4j on Windows, macOS or Linux
 
 <!-- hero: hld -->
-**Track 00: Environment Setup · Lesson 2 of 7** · Prerequisites: [Lesson 0.1: Course Roadmap, Learning Tracks, and Guided Project Overview](../01-course-roadmap-and-guided-project/README.md)
+**Track 00 · Environment Setup · Lesson 2 of 7**
 
-**For a local database**, install [Neo4j Desktop](https://neo4j.com/docs/desktop/current/operations/instance-management/), create a local instance, set a password and start it. **For a hosted database**, create an Aura Free instance and save the connection details it provides. Choose one route for this lesson.
+To install Neo4j locally, download **Neo4j Desktop**, create a database instance and start it. Open **Query** and run `RETURN 1 AS ready`. If you see **1**, you can run Cypher. You can do this first check without Python, plugins or a dataset.
+
+## Install Neo4j Desktop
+
+Choose **Neo4j Desktop** in the [official download center](https://neo4j.com/deployment-center/). Pick the installer for your operating system.
+
+| System | Install and open Desktop |
+| --- | --- |
+| Windows | Run the downloaded installer, complete the setup wizard and open Neo4j Desktop from Start. |
+| macOS | Open the downloaded `.dmg`, drag Neo4j Desktop into Applications and launch it there. |
+| Linux | Make the downloaded AppImage executable in its file properties, then open it. If it will not start, check the [Linux requirements](https://neo4j.com/docs/desktop/current/installation/). |
+
+## Create and start your first database
+
+1. In a new Desktop installation, choose **Get started**. In an existing project, choose **Create** and select a local instance.
+2. Name it `first-graph`. Keep the suggested database version unless your project needs a specific one. Save the database username and password.
+3. Select **Create**. If the instance says **New**, select **Start** and wait until it is running.
+4. Open **Query** for that instance. Select the user database, usually `neo4j`. The `system` database is for administration.
+
+An **instance** is the server process. A **database** is where your graph lives. Installing Desktop gives you the management app. Starting the instance gives your query a server to talk to. See [Neo4j’s illustrated instance setup](https://neo4j.com/docs/desktop/current/operations/instance-management/) if your screen looks different.
+
+**Already using Docker or Aura?** Keep that instance and use its connection details. The Python walkthrough below includes both alternatives.
 
 ## Verify your first query
 
@@ -86,7 +107,7 @@ After this lesson, you will be able to:
 | :--- | :--- | :--- | :--- | :--- |
 | **Docker (`neo4j:5-community`)** | 1 command (fastest) | Full APOC + GDS plugins | Free | Developers with Docker installed |
 | **Neo4j Desktop** | Installer GUI | One-click APOC & GDS | Free | Visual learners & local exploration |
-| **Neo4j Aura Free** | Browser signup (zero install) | APOC Core only (no GDS) | Free (1 instance, 200k nodes) | Learners who cannot run Docker/Desktop locally |
+| **Neo4j Aura Free** | Browser signup (zero install) | APOC Core only (no GDS) | Free tier | Learners who cannot run Docker/Desktop locally |
 
 ---
 
@@ -112,21 +133,26 @@ flowchart TD
 
 ## Hands-On Walkthrough: Connect Python to Neo4j
 
-**Pinned Versions:** `Python 3.12+`, `neo4j` Python driver `6.x`, `Neo4j 5.x` (Docker or Aura Free)
+**Python example** · Python 3.12 or newer, the Neo4j 6.x driver and a running instance.
 
 ### Step 1: Start Neo4j
-**Option A — Docker (Recommended if installed):**
+**Desktop** · If your query returned 1, use that instance. Copy its Bolt URI and skip to Step 2.
+
+**Docker** · For a separate local instance, use a free pair of host ports. This Bash example prompts for a fresh password and binds the two ports to your machine. Skip it if Desktop already uses these ports.
 ```bash
+read -rsp 'Choose a new Neo4j password: ' KG_PASSWORD
+echo
 docker run -d \
   --name kg-neo4j \
-  -p 7474:7474 -p 7687:7687 \
-  -e NEO4J_AUTH=neo4j/kgcoursepassword \
+  -p 127.0.0.1:7474:7474 -p 127.0.0.1:7687:7687 \
+  -e "NEO4J_AUTH=neo4j/${KG_PASSWORD:?Enter a password}" \
   -e NEO4J_PLUGINS='["apoc","graph-data-science"]' \
   neo4j:5-community
+unset KG_PASSWORD
 ```
-Wait ~20 seconds, then open `http://localhost:7474` in your browser to confirm Neo4j Browser loads.
+Open `http://localhost:7474` after startup and sign in as `neo4j`. Use `docker logs kg-neo4j` if the server does not start. The password is available to anyone with permission to inspect the container. Use this setup for local practice only.
 
-**Option B — Neo4j Aura Free:** Create a free instance at `https://neo4j.com/cloud/aura-free/`, download the generated `.txt` credentials file, and note your `neo4j+s://...` URI and password.
+**Aura Free** · Create a free instance at `https://neo4j.com/cloud/aura-free/`, download the generated `.txt` credentials file, and note your `neo4j+s://...` URI and password.
 
 ### Step 2: Install the Official `neo4j` 6.x Driver
 Activate `.venv` inside `kg-course/` and install `neo4j` and `python-dotenv`:
@@ -136,12 +162,12 @@ pip install "neo4j>=6.0,<7.0" python-dotenv
 ```
 
 ### Step 3: Store Credentials Safely in `.env`
-Create `.env` in `kg-course/` (and add `.env` to `.gitignore` so secrets are never committed):
+Add `.env` to `.gitignore`. In `kg-course/.env`, replace the example values with your instance URI, database username and password. Keep the full encrypted URI for Aura.
 
 ```env
 NEO4J_URI=bolt://localhost:7687
 NEO4J_USER=neo4j
-NEO4J_PASSWORD=kgcoursepassword
+NEO4J_PASSWORD=replace_with_your_database_password
 ```
 
 ### Step 4: Verify Connectivity & Run an Idempotent `MERGE`

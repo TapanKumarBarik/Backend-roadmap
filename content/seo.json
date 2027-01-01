@@ -287,12 +287,12 @@
     "description": "Implement a Model Context Protocol server for a library. Test tools, prompts and resources with a Python client, then practise safe retries in the lab."
   },
   "knowledge-graphs/00-environment-setup/02-install-and-configure-neo4j/README.md": {
-    "title": "How to Install Neo4j Desktop and Run Your First Query",
-    "description": "Start Neo4j locally or use Aura Free. Verify the connection with RETURN 1, connect Python over Bolt and troubleshoot common setup errors."
+    "title": "How to Install Neo4j on Windows, macOS or Linux",
+    "description": "Download Neo4j Desktop, start your first database and run a Cypher query. Fix connection errors or follow the Docker and Aura alternatives."
   },
   "system-design/03-api-design/18-retries-exponential-backoff-jitter/README.md": {
-    "title": "Exponential Backoff with Jitter: Formula and Example",
-    "description": "Calculate full jitter for three retries, handle Retry-After and prevent a retry storm with timeouts, idempotency keys and a shared deadline."
+    "title": "Exponential Backoff with Jitter: Formula and Python Code",
+    "description": "Calculate three retry delays in Python, compare full jitter with fixed waits and check your deadline. Includes a retry calculator and a five-page PDF."
   },
   "backend/11-advanced-api-paradigms/01-grpc-fundamentals/README.md": {
     "title": "gRPC Fundamentals: Protobuf, RPC Types and Deadlines",
@@ -301,5 +301,9 @@
   "system-design/06-load-balancing/03-round-robin-vs-weighted-round-robin/README.md": {
     "title": "Weighted Round Robin vs Smooth Weighted Round Robin",
     "description": "Follow the request order for servers with different weights. Compare bursts, fairness and what happens when one backend slows down."
+  },
+  "knowledge-graphs/09-neo4j-in-depth/03-centrality-and-community-detection/README.md": {
+    "title": "Leiden Algorithm Explained with a Six-Node Neo4j Example",
+    "description": "Follow the three phases of Leiden, calculate modularity for two triangles and compare Louvain, PageRank and community detection in Neo4j GDS."
   }
 }

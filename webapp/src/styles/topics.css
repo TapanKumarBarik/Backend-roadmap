@@ -81,4 +81,8 @@
 .tp-retry li { display: grid; grid-template-columns: auto 1fr 6em; gap: 10px; align-items: center; margin-block: 6px; }
 .tp-retry li span { background: var(--border); }
 .tp-retry li i { display: block; height: 9px; background: var(--accent); }
-.tp-retry p:last-child { margin-bottom: 0; }
+.tp-retry-result { border-inline-start: 3px solid var(--accent); padding: 8px 12px; background: var(--bg-sunken); }
+.tp-retry-result strong { display: block; font-size: 16px; }
+.tp-questions details { border-bottom: 1px solid var(--border); max-width: 72ch; }
+.tp-questions summary { cursor: pointer; font-weight: 600; padding: 14px 0; }
+.tp-questions .tp-why { color: var(--fg); }

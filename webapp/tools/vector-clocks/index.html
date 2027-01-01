@@ -3,22 +3,22 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Vector Clocks &amp; Distributed Causality Lab</title>
-<meta name="description" content="Free vector clocks simulator: Lamport clocks, happens-before ordering, concurrent write conflicts and how multi-version values are merged.">
+<title>Vector Clock Simulator: Compare Two Concurrent Writes</title>
+<meta name="description" content="Add events on two replicas, send a message and compare the clocks. See when one write follows another and when both versions must be kept.">
 <link rel="canonical" href="%SITE_URL%/tools/vector-clocks/">
 <link rel="icon" type="image/svg+xml" href="/favicon.svg">
 <meta name="theme-color" content="#111111">
 <meta property="og:site_name" content="%SITE_NAME%">
 <meta property="og:type" content="website">
 <meta property="og:url" content="%SITE_URL%/tools/vector-clocks/">
-<meta property="og:title" content="Vector Clocks &amp; Distributed Causality Lab">
+<meta property="og:title" content="Vector Clock Simulator: Compare Two Concurrent Writes">
 <meta property="og:description" content="Simulate vector clocks, happens-before relations, concurrent divergence, and Dynamo-style conflict resolution in your browser.">
 <meta property="og:image" content="%SITE_SOCIAL_IMAGE%">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:image" content="%SITE_SOCIAL_IMAGE%">
-<script type="application/ld+json">{"@context":"https://schema.org","@type":"WebApplication","name":"Vector Clocks & Distributed Causality Lab","url":"%SITE_URL%/tools/vector-clocks/","applicationCategory":"EducationalApplication","operatingSystem":"Any","offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},"isAccessibleForFree":true}</script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"WebApplication","name":"Vector Clock Simulator: Compare Two Concurrent Writes","url":"%SITE_URL%/tools/vector-clocks/","applicationCategory":"EducationalApplication","operatingSystem":"Any","offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},"isAccessibleForFree":true}</script>
 </head>
 <body class="tool">
 <header class="tool-top tool-top--wide">
@@ -27,15 +27,15 @@
     <a class="tool-back" href="/">&larr; Back to the site</a>
     <a href="/tools/">Interactive Labs</a>
     <a href="/system-design/01-core-fundamentals/15-consistency-models/">Consistency Models</a>
-    <a href="/backend/10-distributed-systems-patterns/">Distributed Patterns</a>
+    <a href="/system-design/09-distributed-systems/07-vector-clocks-hybrid-logical-clocks/">Vector clock lesson</a>
     <a href="/practice/">Practice</a>
     <a href="/videos/">Videos</a>
   </nav>
 </header>
 
 <main class="tool-main tool-main--lab">
-  <h1>Vector clocks and causality</h1>
-  <p class="tool-lead">Two replicas update the same record. Add events and send messages to find out which writes are concurrent.</p>
+  <h1>Vector clock simulator</h1>
+  <p class="tool-lead">Add one event on each replica before sending a message. Compare the counters, then send a message and watch how the receiver’s clock changes.</p>
 
   <section aria-labelledby="vc-lab-h" class="tool-card" id="vc-lab">
     <h2 id="vc-lab-h">Space-Time Diagram &amp; Message Passing</h2>

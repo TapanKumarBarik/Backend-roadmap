@@ -92,3 +92,12 @@ test('the topics to learn first come in the order to learn them: required before
   assert.deepEqual(prerequisiteOrder(list, 'docker'), ['linux', 'networking']);
   assert.deepEqual(prerequisiteOrder(list, 'kubernetes'), ['linux', 'networking', 'docker']);
 });
+
+test('a topic can offer interview prompts only with a written answer', () => {
+  const question = 'When would you retry a call?';
+  const answer = 'If the error is transient and the operation is safe to repeat.';
+  assert.deepEqual(topicsProblems([topic('retries', { questions: [{ question, answer }] })], where), []);
+  for (const questions of [[], [null], [{ question }], [{ question, answer: '' }]]) {
+    assert.ok(topicsProblems([topic('retries', { questions })], where).length > 0);
+  }
+});

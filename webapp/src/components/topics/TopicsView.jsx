@@ -133,6 +133,7 @@ export default function TopicsView({ id, nodeByFile, statusMap, onOpenTopic, onB
       <h2>{topic.title}</h2>
       <p className="pr-lead">{topic.summary}</p>
       <p className="tp-why">{topic.why}</p>
+      {topic.id === 'exponential-backoff' && <RetryCalculator />}
       <p className="path-meta"><span>{C.lessons(files.length)}</span><span>{C.reading(formatDuration(minutesOf(topic)))}</span>{practiceItems(topic) > 0 && <span>{C.practiceCount(practiceItems(topic))}</span>}</p>
 
       <div className="pr-actions">
@@ -146,7 +147,14 @@ export default function TopicsView({ id, nodeByFile, statusMap, onOpenTopic, onB
         <div className="tp-progress"><ProgressBar done={progress.done} wip={progress.wip} total={progress.total} /><span className="pr-note">{C.progress(progress.done, progress.total)}</span></div>
       )}
 
-      {topic.id === 'exponential-backoff' && <RetryCalculator />}
+      {topic.questions && (
+        <section className="tp-sec tp-questions" aria-labelledby="tp-interview">
+          <h3 id="tp-interview">{C.interviewHeading}</h3>
+          {topic.questions.map(({ question, answer }) => (
+            <details key={question}><summary>{question}</summary><p className="tp-why">{answer}</p></details>
+          ))}
+        </section>
+      )}
 
       <section className="tp-sec" aria-labelledby="tp-before">
         <h3 id="tp-before">{C.before}</h3>

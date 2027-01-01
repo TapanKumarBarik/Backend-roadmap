@@ -265,10 +265,10 @@
     },
     {
       "id": "exponential-backoff",
-      "title": "Exponential backoff with jitter",
+      "title": "Exponential Backoff Calculator with Full Jitter",
       "short": "Retries and jitter",
-      "summary": "Calculate retry delays with full jitter, avoid double charges with idempotency keys and test a retry budget against a slow dependency.",
-      "why": "A checkout times out after the payment was accepted. Can you send it again? Keep the same payment key. With a 100 ms base and 250 ms cap, the first three retry windows end at 100, 200 and 250 ms. A random draw of 0.6 in the last window gives 150 ms. Stop if the delay and the next attempt would overrun the deadline.",
+      "summary": "Adjust the base delay, cap and retry count. Compare average and maximum waits with full jitter, then test whether the calls fit your deadline.",
+      "why": "Try a 100 ms base, 250 ms cap and three retries. The maximum waits add up to 550 ms. With four calls of 100 ms each, a 1,000 ms deadline leaves 50 ms. Lower it to 900 ms and watch what changes.",
       "level": "intermediate",
       "prerequisites": [
         {
@@ -317,10 +317,10 @@
     },
     {
       "id": "grpc-interview",
-      "title": "gRPC interview questions and worked examples",
+      "title": "6 gRPC Interview Questions with Answers",
       "short": "gRPC interviews",
-      "summary": "Prepare for gRPC interviews with schema changes, deadlines, load balancing, health checks and benchmarks. Test your answers on a real service.",
-      "why": "What happens when an old client sends a field that the new server removed? Reserve the old field number so it cannot acquire a different meaning later. Then explain why a healthy server can still miss a deadline. Trace time spent in the queue separately from time spent executing the call.",
+      "summary": "Practise six gRPC interview questions on deadlines, retries, Protobuf, health checks, streaming and latency. Check each answer and try the quizzes.",
+      "why": "Imagine you run a checkout service that calls inventory and payments. Answer each question aloud before expanding it. Use the lessons below to investigate the part of your answer you found hardest to explain.",
       "level": "intermediate",
       "prerequisites": [
         {
@@ -363,14 +363,40 @@
       "next": [
         "exponential-backoff",
         "load-balancing"
+      ],
+      "questions": [
+        {
+          "question": "What happens when a gRPC call exceeds its deadline?",
+          "answer": "The client can receive DEADLINE_EXCEEDED even if the server already committed the operation. If a payment times out, look up its status using the original payment key before deciding whether to retry."
+        },
+        {
+          "question": "How much time should a downstream call get?",
+          "answer": "Suppose checkout has 300 ms. Inventory used 180 ms and checkout needs 30 ms to finish. Give payments at most 90 ms, including any retries. Propagate the remaining budget and cancel unnecessary work."
+        },
+        {
+          "question": "Is it safe to retry every UNAVAILABLE response?",
+          "answer": "A retry policy can permit that status, but the operation must also tolerate repetition. Bound the attempts and use backoff with jitter. For writes, use a stable request key and store the outcome so duplicate calls cannot charge twice."
+        },
+        {
+          "question": "Can a deleted Protobuf field number be reused?",
+          "answer": "Reserve its number and name. Old messages can still arrive with the previous field number. Reusing it for a different value can cause a new reader to misinterpret stored or delayed data."
+        },
+        {
+          "question": "A TCP connection succeeds. Why might the instance be unavailable?",
+          "answer": "A listening process may still be loading its data. Check the gRPC health status for the requested service and route calls only when it reports SERVING. A port probe alone cannot tell you that."
+        },
+        {
+          "question": "How would you benchmark a streaming call?",
+          "answer": "Record time to the first message, the gaps between messages and end-to-end completion separately. Keep payloads and concurrency comparable. A stream can start quickly and then stall, which a single average can hide."
+        }
       ]
     },
     {
       "id": "load-balancing",
-      "title": "Load balancing algorithms and health checks",
+      "title": "Load Balancing and HAProxy Interview Questions",
       "short": "Load balancing",
-      "summary": "Compare layer 4 and layer 7 routing, implement smooth weighted round robin and decide when a reverse proxy should stop sending traffic to a server.",
-      "why": "Give servers A and B weights of 3 and 1. Across eight requests, expect six assignments to A and two to B while both are healthy. Now make A take ten times longer. Count open requests on each server and decide whether the same ratio still makes sense.",
+      "summary": "Compare round robin with least connections. Work through four HAProxy interview questions on routing, health checks, weights and slow servers.",
+      "why": "Give servers A and B weights of 3 and 1. Across eight equal requests, expect six assignments to A and two to B while both are healthy. Now let A take ten times longer. What would you measure before changing the algorithm?",
       "level": "intermediate",
       "prerequisites": [
         {
@@ -415,6 +441,24 @@
       "next": [
         "grpc-interview",
         "caching"
+      ],
+      "questions": [
+        {
+          "question": "What changes between TCP and HTTP mode in HAProxy?",
+          "answer": "TCP mode forwards a byte stream. HTTP mode parses requests and can use a host header or path to choose a backend. For encrypted traffic, HAProxy needs access to decrypted HTTP before it can route by URL path."
+        },
+        {
+          "question": "When would you prefer leastconn to roundrobin?",
+          "answer": "Consider long sessions that vary in duration. Equal arrivals can leave one server holding many more open connections. Least connections accounts for that imbalance. Measure latency too, because an open connection is only a proxy for work."
+        },
+        {
+          "question": "Why can a server pass a TCP health check and still return errors?",
+          "answer": "Its port may accept connections while the application is still starting. An HTTP readiness check can request a dedicated endpoint and require an expected result. Choose a check that reflects whether the instance should receive traffic."
+        },
+        {
+          "question": "What do fall 3 and rise 2 mean on a server check?",
+          "answer": "Three consecutive failed checks mark a healthy server down. Two consecutive successes bring a down server back. A higher threshold reduces flapping but also delays a real transition. The interval and timeouts affect how long that takes."
+        }
       ]
     },
     {

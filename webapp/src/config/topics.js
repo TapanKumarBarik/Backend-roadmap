@@ -16,8 +16,9 @@ export const TOPIC_COPY = {
   hubHeading: 'Learn a topic',
   hubLead: 'Pick the thing you want to learn. Each guide says what to know first, then walks through the lessons in order, with practice and tools to match.',
   hubDescription: (n) => `${n} topic guides: what to know first, the lessons in order and the practice to match. Python, Docker, Kubernetes, Grafana, caching and more.`,
-  pageTitle: (title) => title.length > 23 ? `Learn ${title}` : `${title}: what to know first and how to learn it`,
+  pageTitle: (title) => title.length > 23 ? title : `${title}: what to know first and how to learn it`,
 
+  interviewHeading: 'Interview practice',
   back: '← All topics',
   eyebrow: 'Topic guide',
   guides: (n) => `${n} guides`,
