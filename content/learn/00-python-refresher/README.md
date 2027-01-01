@@ -75,7 +75,7 @@ flowchart TD
 <details>
 <summary><strong>1. I know another language. What will trip me up first? [BASIC]</strong></summary>
 
-Three things: **indentation is syntax** (there are no braces), **names are labels attached to objects** (assignment never copies), and **types belong to values, not variables**. Modules 04, 06 and 00 cover them in that order of importance.
+Three things: **indentation marks code blocks**, `b = a` makes both names refer to the same object until one is reassigned, and a name can refer to a number now and text later. Modules 04, 06 and 00 explain these with examples.
 
 </details>
 

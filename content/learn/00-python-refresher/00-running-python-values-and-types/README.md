@@ -5,14 +5,14 @@
 
 > [!sixty]
 > 1. **A Python program is a list of instructions run from top to bottom.** Each one either **gives a name to a value** (`age = 30`) or **does something with values** (`print(age + 1)`). The `=` means "let this name be that value", not "equals".
-> 2. **Values have types, names do not.** The five you meet every day are `int`, `float`, `str`, `bool` and `None`. `type(x)` tells you which one a value is, and `x = 5` followed by `x = "five"` is allowed.
+> 2. **A name can refer to different values.** In `x = 5`, `x` refers to a whole number. After `x = "five"`, it refers to text. `type(x)` shows the type of the value `x` refers to now.
 > 3. **`/` always gives a float, `//` rounds down, `%` is what is left over.** They fit together: `a == (a // b) * b + a % b`. 4000 seconds is `4000 // 3600 = 1` hour and `4000 % 3600 = 400` seconds more.
-> 4. **Floats are approximations.** `0.1 + 0.2` is `0.30000000000000004`, and `4.35 * 100` is `434.99999999999994`, so `int(4.35 * 100)` is **434**, not 435. Never compare floats with `==`, and keep money as whole cents.
+> 4. **Some decimal numbers are approximate in Python.** A `float` may store a value slightly above or below the decimal you wrote. Check approximate results with `math.isclose`; use whole cents or `Decimal` for money.
 > 5. **Put values into text with an f-string** (`f"{price:.2f}"`), and know what counts as false: `0`, `""`, `[]`, `None`. Test for `None` with `is None`, never with `== None`.
 
 ## Roadmap
 
-This is the first of nine short lessons that bring Python back into your head before you start on classes and larger programs. It is **not** a first programming course: it is the exact set of things that phone screens and code reviews keep returning to, taught the way the rest of this site teaches. Each topic is shown **by hand** first (you work it out on paper), then **the wrong or slow way** with what it costs, then **one change at a time** until you have the version you would write at work. Every example runs on the page: press **Run**, change a number, press **Run** again.
+This first lesson reviews how to run a short Python program and work with numbers, text, `True`, `False` and `None`. You will see how a name refers to a value, then try division, rounding and a few surprising results. Work through each example before pressing **Run**, then change a value and run it again.
 
 After this lesson you will be able to:
 
@@ -22,7 +22,7 @@ After this lesson you will be able to:
 - explain `0.1 + 0.2`, and store money without losing a cent
 - put values into text with an f-string, and say which values are false
 
-> [!key] A Python program gives **names** to **values** and then does things with them. Every value has a **type** that says what it is and what you can do with it: whole numbers (`int`), numbers with a fraction (`float`, an approximation), text (`str`), yes or no (`bool`) and "nothing here" (`None`). Divide with `/` (a float), `//` (rounded down) and `%` (the remainder), never compare floats with `==`, and keep money in whole cents.
+> [!key] `x = 5` lets you use the name `x` for the integer value `5`. `x = "five"` makes the same name refer to a string instead. The value determines what operations work: you can add numbers, but `"five" + 5` raises an error. Later sections explain division, decimal approximations and values that count as false.
 
 ## A puzzle: the missing cent
 
@@ -159,7 +159,7 @@ print(type(None))
 | `bool` | boolean | `True`, `False` | Yes or no answers |
 | `NoneType` | none | `None` | "There is no value here" |
 
-Python works out the type from the value, so you never declare it. A name is not tied to one type: `x = 5` and then `x = "five"` is allowed (though changing the type of a name makes code harder to read).
+Python determines the type of a value when the program runs. A name refers to a value; it does not have a fixed runtime type. For example, after `x = 5`, `type(x)` is `int`. After `x = "five"`, `type(x)` is `str`. Reusing one name for unrelated kinds of values is allowed, but can make a program harder to follow.
 
 ### By hand
 
@@ -430,7 +430,7 @@ True True True True
 2 True
 ```
 
-`True + True` is `2` because `bool` is a kind of `int`. Only *empty* text is false: `"0"` is text with something in it.
+`True + True` is `2` because Python's `bool` is a subclass of `int`; `True` acts like `1` in this arithmetic example. In ordinary code, use `True` and `False` for yes-or-no questions. Only *empty* text is false: `"0"` contains a character, so it counts as true.
 
 ### None
 
@@ -726,8 +726,8 @@ Write the code yourself, press **Run tests**, and fix it until every test passes
 
 ## Mini interview Q&A
 
-> [!interview] "Is Python statically or dynamically typed? Strongly or weakly?"
-> **Dynamically and strongly typed.** Types belong to values, not names (`x = 5` then `x = "five"` is allowed), but Python will not silently mix incompatible types: `"1" + 1` raises `TypeError`. Type hints are optional and are checked by tools such as mypy, not by Python itself.
+> [!interview] "Can a Python name refer to different types of value? What happens if you add text and a number?"
+> **Dynamically typed:** Python checks types as the program runs, so `x = 5` can be followed by `x = "five"`. It still rejects incompatible operations such as `"1" + 1` with a `TypeError`. Type hints can help tools check code before it runs, but Python does not enforce most hints at runtime.
 
 > [!interview] "Why is `0.1 + 0.2 != 0.3`, and what do you do about it?"
 > Floats are binary approximations; 0.1 and 0.2 have no exact binary form. Compare with `math.isclose`, round before comparing, or use `Decimal` or integer cents for money.
