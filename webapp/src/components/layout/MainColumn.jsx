@@ -1,11 +1,13 @@
-import { useEffect, useRef } from 'react';
-import ArticleView from '../article/ArticleView.jsx';
+import { lazy, Suspense, useEffect, useRef } from 'react';
 import EmptyState from '../home/EmptyState.jsx';
 import Landing from '../home/Landing.jsx';
 import LoadError from '../common/LoadError.jsx';
 import ReadingProgress from '../common/ReadingProgress.jsx';
 import { Skeleton } from '../ui/Skeleton.jsx';
 import { LOAD_WHAT } from '../../config/messages.js';
+import ScreenBoundary from '../common/ScreenBoundary.jsx';
+
+const ArticleView = lazy(() => import('../article/ArticleView.jsx'));
 
 export default function MainColumn({
   currentFile, node, statusMap, timeMap, flatFiles, nodeByFile, dirIndex, fileSet, allTags,
@@ -30,38 +32,42 @@ export default function MainColumn({
         {currentFile && <ReadingProgress text={currentFile} />}
         {currentFile
           ? (
-            <ArticleView
-              path={currentFile}
-              node={node}
-              statusMap={statusMap}
-              neighbours={neighbours}
-              pathPlace={pathPlace}
-              pathOffer={pathOffer}
-              onPickPath={onPickPath}
-              practice={practice}
-              onFinishPath={onFinishPath}
-              nodeByFile={nodeByFile}
-              dirIndex={dirIndex}
-              fileSet={fileSet}
-              allTags={allTags}
-              treeData={treeData}
-              onOpenFile={onOpenFile}
-              onSetStatus={onSetStatus}
-              onOpenPalette={onOpenPalette}
-              headingTarget={headingTarget}
-              onToast={onToast}
-              onTocChange={onTocChange}
-              onActiveHeadingChange={onActiveHeadingChange}
-              mainRef={mainRef}
-              user={user}
-              onLogin={onLogin}
-              isBookmarked={isBookmarked}
-              onToggleBookmark={onToggleBookmark}
-              showNotesInArticle={showNotesInArticle}
-              videos={videoData?.byFile[currentFile]}
-              playlists={videoData?.playlists}
-              allVideos={videoData?.videos}
-            />
+            <ScreenBoundary>
+              <Suspense fallback={<div id="empty" role="status" aria-label="Loading lesson"><Skeleton lines={5} /></div>}>
+                <ArticleView
+                  path={currentFile}
+                  node={node}
+                  statusMap={statusMap}
+                  neighbours={neighbours}
+                  pathPlace={pathPlace}
+                  pathOffer={pathOffer}
+                  onPickPath={onPickPath}
+                  practice={practice}
+                  onFinishPath={onFinishPath}
+                  nodeByFile={nodeByFile}
+                  dirIndex={dirIndex}
+                  fileSet={fileSet}
+                  allTags={allTags}
+                  treeData={treeData}
+                  onOpenFile={onOpenFile}
+                  onSetStatus={onSetStatus}
+                  onOpenPalette={onOpenPalette}
+                  headingTarget={headingTarget}
+                  onToast={onToast}
+                  onTocChange={onTocChange}
+                  onActiveHeadingChange={onActiveHeadingChange}
+                  mainRef={mainRef}
+                  user={user}
+                  onLogin={onLogin}
+                  isBookmarked={isBookmarked}
+                  onToggleBookmark={onToggleBookmark}
+                  showNotesInArticle={showNotesInArticle}
+                  videos={videoData?.byFile[currentFile]}
+                  playlists={videoData?.playlists}
+                  allVideos={videoData?.videos}
+                />
+              </Suspense>
+            </ScreenBoundary>
           )
           : showLanding
             ? (
