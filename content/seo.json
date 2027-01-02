@@ -357,5 +357,9 @@
   "genai/30-ai-video-workshops/10-flow-matching-and-rectified-flow/README.md": {
     "title": "Flow Matching and Rectified Flow From Scratch | Backend Roadmap",
     "description": "Calculate flow matching velocity targets, train a Gaussian toy model and compare Euler solvers in an animated lesson with a PDF and interactive lab."
+  },
+  "genai/30-ai-video-workshops/11-vision-transformers-from-scratch/README.md": {
+    "title": "Vision Transformers From Scratch | Backend Roadmap",
+    "description": "Trace image patches, positional embeddings, multi-head attention and classification in a Vision Transformer with a video, NumPy code, PDF and interactive lab."
   }
 }

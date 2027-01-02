@@ -1,6 +1,6 @@
 # AI Video Workshops
 
-Eleven local video lessons with revision PDFs, interactive labs and runnable examples. The first six cover vision and multimodal systems. The next three cover reinforcement and preference learning. The final two lessons connect transformers with diffusion and flow matching.
+Twelve local video lessons with revision PDFs, interactive labs and runnable examples. The first six cover vision and multimodal systems. The next three cover reinforcement and preference learning. The final three lessons connect transformers with diffusion, flow matching and vision.
 
 ## Lessons
 
@@ -15,3 +15,4 @@ Eleven local video lessons with revision PDFs, interactive labs and runnable exa
 9. [RLHF and DPO Explained](08-rlhf-and-dpo/README.md)
 10. [Diffusion Transformers Explained](09-diffusion-transformers/README.md)
 11. [Flow Matching and Rectified Flow From Scratch](10-flow-matching-and-rectified-flow/README.md)
+12. [Vision Transformers From Scratch](11-vision-transformers-from-scratch/README.md)

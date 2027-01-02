@@ -119,5 +119,16 @@
     "lab": "/downloads/ai-video-workshops/11/interactive-lab.html",
     "code": "/downloads/ai-video-workshops/11/mechanism.py",
     "source": "https://arxiv.org/abs/2210.02747"
+  },
+  {
+    "path": "genai/30-ai-video-workshops/11-vision-transformers-from-scratch/README.md",
+    "title": "Vision Transformers From Scratch",
+    "video": "/downloads/ai-video-workshops/12/lesson.mp4",
+    "poster": "/downloads/ai-video-workshops/12/thumbnail.jpg",
+    "captions": "/downloads/ai-video-workshops/12/captions.vtt",
+    "pdf": "/notes/ai-video-workshops/12.pdf",
+    "lab": "/downloads/ai-video-workshops/12/interactive-lab.html",
+    "code": "/downloads/ai-video-workshops/12/mechanism.py",
+    "source": "https://arxiv.org/abs/2010.11929"
   }
 ]

@@ -1,0 +1,465 @@
+WEBVTT
+
+1
+00:00:00.350 --> 00:00:04.476
+Imagine a warehouse camera looking for a damaged parcel.
+
+2
+00:00:04.476 --> 00:00:08.159
+A language transformer reads a sequence of tokens.
+
+3
+00:00:08.159 --> 00:00:10.738
+A camera gives us a grid of pixels.
+
+4
+00:00:10.738 --> 00:00:14.200
+How can the same attention mechanism read both?
+
+5
+00:00:14.200 --> 00:00:23.703
+A Vision Transformer divides the image into patches. turns each patch into a vector. and lets those vectors exchange information.
+
+6
+00:00:23.703 --> 00:00:27.166
+We will trace every shape through a tiny model.
+
+7
+00:00:28.183 --> 00:00:32.211
+Our example starts with a four by four grayscale image.
+
+8
+00:00:32.211 --> 00:00:35.287
+We divide it into four two by two patches.
+
+9
+00:00:35.287 --> 00:00:38.217
+Each patch becomes a four number vector.
+
+10
+00:00:38.217 --> 00:00:42.538
+A learned projection maps that vector into the model width.
+
+11
+00:00:42.538 --> 00:00:50.008
+We add a class token and position information. run transformer blocks. and read a classification head.
+
+12
+00:00:50.008 --> 00:00:53.890
+The tiny implementation is available with the lesson.
+
+13
+00:00:54.933 --> 00:00:59.360
+Take a four by four image and choose a patch width of two.
+
+14
+00:00:59.360 --> 00:01:06.305
+The number of patches is height divided by patch width. times width divided by patch width.
+
+15
+00:01:06.305 --> 00:01:08.900
+That gives two times two. or four.
+
+16
+00:01:08.900 --> 00:01:13.097
+We will use non overlapping patches in row major order.
+
+17
+00:01:13.097 --> 00:01:18.592
+A larger image follows the same rule when both dimensions divide evenly.
+
+18
+00:01:19.600 --> 00:01:21.701
+Look at the top left patch.
+
+19
+00:01:21.701 --> 00:01:24.968
+Its rows contain one. two. then five. six.
+
+20
+00:01:24.968 --> 00:01:29.325
+Flattening in row major order gives one. two. five. six.
+
+21
+00:01:29.325 --> 00:01:33.526
+The top right patch becomes three. four. seven. eight.
+
+22
+00:01:33.526 --> 00:01:41.073
+For color images each pixel has three channels. so a two by two RGB patch contains twelve values.
+
+23
+00:01:41.073 --> 00:01:44.496
+The order must match the projection weights.
+
+24
+00:01:45.517 --> 00:01:50.784
+A linear projection maps a flattened patch into a vector of dimension D.
+
+25
+00:01:50.784 --> 00:02:01.466
+If the patch contains four numbers and D is eight. the projection matrix has four rows and eight columns. with an optional eight dimensional bias.
+
+26
+00:02:01.466 --> 00:02:04.758
+The same projection is applied to each patch.
+
+27
+00:02:04.758 --> 00:02:08.855
+It learns useful combinations of pixels during training.
+
+28
+00:02:09.933 --> 00:02:21.978
+For a two hundred twenty four by two hundred twenty four RGB image with patch width sixteen. there are fourteen patches per side and one hundred ninety six patches total.
+
+29
+00:02:21.978 --> 00:02:25.804
+Each patch contains seven hundred sixty eight numbers.
+
+30
+00:02:25.804 --> 00:02:32.818
+In a base model with width seven hundred sixty eight. the projection maps each patch to that width.
+
+31
+00:02:32.818 --> 00:02:35.085
+A class token adds one position.
+
+32
+00:02:36.100 --> 00:02:39.133
+Attention compares token representations.
+
+33
+00:02:39.133 --> 00:02:47.861
+Without positional information. swapping two patch tokens simply permutes their outputs in a standard attention layer.
+
+34
+00:02:47.861 --> 00:02:53.779
+The class token cannot reliably tell whether a wheel was above or below a frame.
+
+35
+00:02:53.779 --> 00:02:59.253
+Learned position embeddings give each sequence position a distinct vector.
+
+36
+00:02:59.253 --> 00:03:03.321
+We add them to the projected tokens before the encoder.
+
+37
+00:03:04.350 --> 00:03:09.179
+A class token is a learned vector prepended to the patch sequence.
+
+38
+00:03:09.179 --> 00:03:12.691
+It does not correspond to a region of the image.
+
+39
+00:03:12.691 --> 00:03:19.057
+As attention mixes information. its representation can aggregate evidence from patches.
+
+40
+00:03:19.057 --> 00:03:24.105
+After the last encoder block. a classification head reads that state.
+
+41
+00:03:24.105 --> 00:03:31.422
+Some vision transformer variants pool patch states instead. so check the architecture you are using.
+
+42
+00:03:32.433 --> 00:03:36.680
+Each token is projected into a query. a key and a value.
+
+43
+00:03:36.680 --> 00:03:40.245
+A query asks what information this token needs.
+
+44
+00:03:40.245 --> 00:03:43.733
+Keys help score the relevance of other tokens.
+
+45
+00:03:43.733 --> 00:03:48.662
+Values contain the information that can be mixed into the result.
+
+46
+00:03:48.662 --> 00:03:56.625
+Scores are scaled by the square root of the key dimension. then a softmax converts each row into weights.
+
+47
+00:03:57.683 --> 00:04:04.064
+Suppose a class query assigns scores zero. zero. zero and zero to four patch keys.
+
+48
+00:04:04.064 --> 00:04:07.488
+Softmax gives each patch weight one quarter.
+
+49
+00:04:07.488 --> 00:04:11.300
+The output is the average of their value vectors.
+
+50
+00:04:11.300 --> 00:04:14.568
+If the scores change. the mixture changes.
+
+51
+00:04:14.568 --> 00:04:18.225
+These weights describe one attention operation.
+
+52
+00:04:18.225 --> 00:04:24.606
+They do not by themselves establish a causal explanation for the final prediction.
+
+53
+00:04:25.683 --> 00:04:30.175
+A multi head layer splits the model width across several heads.
+
+54
+00:04:30.175 --> 00:04:34.238
+Each head has its own projected queries. keys and values.
+
+55
+00:04:34.238 --> 00:04:38.730
+With width eight and two heads. each head uses four dimensions.
+
+56
+00:04:38.730 --> 00:04:43.649
+We concatenate the head outputs and project them back to width eight.
+
+57
+00:04:43.649 --> 00:04:50.921
+Different heads can learn different relationships. though a specific interpretation is not guaranteed.
+
+58
+00:04:51.933 --> 00:05:04.576
+A typical pre normalization block first normalizes each token. applies multi head self attention. and adds the original token state through a residual connection.
+
+59
+00:05:04.576 --> 00:05:12.301
+It then normalizes again. applies a position wise multilayer perceptron. and adds another residual.
+
+60
+00:05:12.301 --> 00:05:15.813
+The perceptron mixes features within a token.
+
+61
+00:05:15.813 --> 00:05:19.091
+Attention mixes information across tokens.
+
+62
+00:05:20.100 --> 00:05:26.347
+The sequence length and model width remain unchanged through a standard encoder block.
+
+63
+00:05:26.347 --> 00:05:31.141
+Our four patches plus one class token give a five by eight matrix.
+
+64
+00:05:31.141 --> 00:05:34.482
+Attention returns five vectors of width eight.
+
+65
+00:05:34.482 --> 00:05:40.366
+The feed forward network may expand each vector internally. then project it back.
+
+66
+00:05:40.366 --> 00:05:43.489
+Residual additions require matching shapes.
+
+67
+00:05:43.489 --> 00:05:46.831
+Stack blocks to build a deeper representation.
+
+68
+00:05:47.850 --> 00:05:53.026
+At the end. take the class token state and apply the classification head.
+
+69
+00:05:53.026 --> 00:06:00.258
+For three classes and width eight. a linear head has an eight by three weight matrix and three biases.
+
+70
+00:06:00.258 --> 00:06:02.031
+It produces three logits.
+
+71
+00:06:02.031 --> 00:06:05.505
+Softmax can turn those logits into probabilities.
+
+72
+00:06:05.505 --> 00:06:12.383
+The weights must be trained before these numbers have a meaningful relationship to parcel damage.
+
+73
+00:06:13.433 --> 00:06:20.343
+For supervised classification. compare the logits with the correct label using cross entropy.
+
+74
+00:06:20.343 --> 00:06:27.326
+Backpropagation updates the head. transformer blocks. patch projection and learned embeddings.
+
+75
+00:06:27.326 --> 00:06:30.892
+Data augmentation can help the model generalize.
+
+76
+00:06:30.892 --> 00:06:35.127
+Keep a held out validation set and check class imbalance.
+
+77
+00:06:35.127 --> 00:06:40.996
+A model that memorizes a small training set can still fail on new camera views.
+
+78
+00:06:42.017 --> 00:06:46.034
+Full attention forms a score for each query and key pair.
+
+79
+00:06:46.034 --> 00:06:55.196
+With one hundred ninety seven tokens including the class token. there are thirty eight thousand eight hundred nine pairs per head.
+
+80
+00:06:55.196 --> 00:07:00.694
+If patch width halves from sixteen to eight. the number of patches quadruples.
+
+81
+00:07:00.694 --> 00:07:03.654
+The pair count grows roughly sixteen fold.
+
+82
+00:07:03.654 --> 00:07:06.614
+Other layers and memory costs also matter.
+
+83
+00:07:07.683 --> 00:07:13.304
+Small patches preserve finer spatial detail and increase sequence length.
+
+84
+00:07:13.304 --> 00:07:18.078
+Large patches reduce attention cost but can hide tiny defects.
+
+85
+00:07:18.078 --> 00:07:23.775
+For a parcel camera. test both choices on small scratches and large tears.
+
+86
+00:07:23.775 --> 00:07:28.395
+Compare accuracy. latency and memory at the same resolution.
+
+87
+00:07:28.395 --> 00:07:36.249
+Changing the patch size also changes the projection shape and may require adapting pretrained weights.
+
+88
+00:07:37.267 --> 00:07:46.459
+The original vision transformer study emphasized pretraining on large image datasets and transferring to downstream tasks.
+
+89
+00:07:46.459 --> 00:07:54.294
+For a new classifier. load a compatible checkpoint. replace the head. and fine tune on labeled examples.
+
+90
+00:07:54.294 --> 00:07:59.342
+Resolution changes may require interpolating positional embeddings.
+
+91
+00:07:59.342 --> 00:08:05.747
+Check the preprocessing. normalization and patch ordering expected by the checkpoint.
+
+92
+00:08:06.767 --> 00:08:12.544
+A convolution uses local filters with shared weights across spatial positions.
+
+93
+00:08:12.544 --> 00:08:19.283
+A standard vision transformer uses patch projection and global attention within each block.
+
+94
+00:08:19.283 --> 00:08:23.653
+Both use learned representations. and hybrid designs exist.
+
+95
+00:08:23.653 --> 00:08:27.653
+The best choice depends on data. compute and the task.
+
+96
+00:08:27.653 --> 00:08:32.985
+Evaluate a practical baseline before assuming one architecture will win.
+
+97
+00:08:34.017 --> 00:08:43.125
+A production service must decode images safely. resize and normalize them consistently. and batch compatible shapes.
+
+98
+00:08:43.125 --> 00:08:46.895
+Record the checkpoint and preprocessing version.
+
+99
+00:08:46.895 --> 00:08:53.491
+Measure end to end latency. including decoding and transfers. along with model time.
+
+100
+00:08:53.491 --> 00:08:57.024
+Test unusual aspect ratios and corrupt files.
+
+101
+00:08:57.024 --> 00:09:01.814
+Keep a validation set that represents real camera conditions.
+
+102
+00:09:02.850 --> 00:09:07.999
+A classification head produces one set of scores for the entire image.
+
+103
+00:09:07.999 --> 00:09:12.412
+Detection and segmentation need spatial predictions as well.
+
+104
+00:09:12.412 --> 00:09:18.296
+They can use patch features with task specific heads or different architectures.
+
+105
+00:09:18.296 --> 00:09:26.093
+When a tiny defect matters. check whether the patch resolution and downstream head preserve enough detail.
+
+106
+00:09:26.093 --> 00:09:29.623
+Evaluate localization as well as class accuracy.
+
+107
+00:09:30.683 --> 00:09:34.560
+In the lab. change the image dimensions and patch width.
+
+108
+00:09:34.560 --> 00:09:38.506
+Predict the number of patches before checking the result.
+
+109
+00:09:38.506 --> 00:09:42.521
+Then inspect the attention pair count and projection size.
+
+110
+00:09:42.521 --> 00:09:47.782
+Try doubling the image width and height while keeping the patch width fixed.
+
+111
+00:09:47.782 --> 00:09:54.705
+Finally. run the Python example to print the tiny model's intermediate shapes and attention weights.
+
+112
+00:09:55.767 --> 00:09:58.144
+We started with a grid of pixels.
+
+113
+00:09:58.144 --> 00:10:05.924
+Patches became vectors. projections set the model width. and position embeddings preserved spatial identity.
+
+114
+00:10:05.924 --> 00:10:12.623
+Attention mixed information across tokens. while residual blocks refined each representation.
+
+115
+00:10:12.623 --> 00:10:15.360
+The class token fed a prediction head.
+
+116
+00:10:15.360 --> 00:10:23.500
+Next we can connect these ideas to the architecture of latent image generation systems and their inference costs.

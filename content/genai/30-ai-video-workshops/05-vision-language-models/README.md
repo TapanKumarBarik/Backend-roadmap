@@ -1,6 +1,6 @@
 # Multimodal Vision Language Models
 
-**Video workshop · 06 of 11** · Narration by Michael, a synthetic voice.
+**Video workshop · 06 of 12** · Narration by Michael, a synthetic voice.
 
 > [!sixty]
 > 1. A user asks which quarter leads in a chart. Read the bar labels and values, then compare the answer against the image region.
@@ -136,3 +136,4 @@ Save the Python example and run `python mechanism.py` with Python 3. The example
 9. [RLHF and DPO Explained](../08-rlhf-and-dpo/README.md)
 10. [Diffusion Transformers Explained](../09-diffusion-transformers/README.md)
 11. [Flow Matching and Rectified Flow From Scratch](../10-flow-matching-and-rectified-flow/README.md)
+12. [Vision Transformers From Scratch](../11-vision-transformers-from-scratch/README.md)

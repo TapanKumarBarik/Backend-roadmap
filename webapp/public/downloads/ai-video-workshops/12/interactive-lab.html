@@ -1,0 +1,20 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Vision Transformer Laboratory</title><link rel="stylesheet" href="lab.css"><script src="lab.js" defer></script></head>
+<body><main><header><p class="eyebrow">BackendRoadmap · Interactive lab</p><h1>Vision Transformers</h1>
+<p>Change the image and patch size, then inspect the sequence and attention cost.</p></header>
+<section><h2>1. Patch the image</h2><div class="controls">
+<label>Image side<select id="side"><option>224</option><option>384</option><option>512</option></select></label>
+<label>Patch width<select id="patch"><option>8</option><option selected>16</option><option>32</option></select></label>
+<label>Channels<select id="channels"><option>1</option><option selected>3</option></select></label>
+<label>Model width<select id="width"><option>256</option><option selected>768</option><option>1024</option></select></label>
+</div><svg id="grid" viewBox="0 0 520 300" role="img" aria-label="Image patch grid"></svg>
+<p class="result" id="shapes" aria-live="polite"></p><p class="result" id="cost"></p></section>
+<section><h2>2. Mix values with attention</h2><p>Four patch keys have scores [1, 0, 0, −1] multiplied by the strength below. Softmax converts them to weights.</p>
+<label>Score strength <output id="strength-val"></output><input id="strength" type="range" min="0" max="4" step=".1" value="1"></label>
+<svg id="attention" viewBox="0 0 520 230" role="img" aria-label="Attention weights"></svg>
+<p class="result" id="weights" aria-live="polite"></p>
+<details><summary>What happens when strength is zero?</summary><p>All scores are zero. The four weights are each 0.25. The output averages the four value vectors.</p></details>
+</section><section><h2>Try these challenges</h2>
+<details><summary>Halve the patch width at 224 pixels</summary><p>Going from 16 to 8 gives 196 to 784 patches. Including CLS, the attention pairs rise from 38,809 to 616,225 per head.</p></details>
+<details><summary>Why does the projection change?</summary><p>The projection input has P²C values. A different patch size changes that dimension, so a checkpoint's projection may need adaptation.</p></details>
+</section></main></body></html>

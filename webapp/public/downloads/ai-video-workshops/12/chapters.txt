@@ -1,0 +1,23 @@
+0:00 A picture as a sequence
+0:27 The whole pipeline
+0:54 Cut the image into patches
+1:19 Flatten without losing the order
+1:45 Project into model width
+2:09 Count the shapes
+2:35 Why position is needed
+3:04 The class token
+3:32 Queries keys and values
+3:57 Read an attention row
+4:25 Multiple attention heads
+4:51 Inside the encoder block
+5:19 Follow the residual shapes
+5:47 Read the classification head
+6:13 Train on labeled images
+6:41 The attention cost
+7:07 Choose a patch size
+7:36 Fine tuning a pretrained model
+8:06 Compare with convolution
+8:33 Serve images consistently
+9:02 Beyond classification
+9:30 Experiment with the lab
+9:55 From pixels to predictions

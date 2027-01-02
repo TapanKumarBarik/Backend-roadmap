@@ -1,6 +1,6 @@
 # Image Segmentation and U-Net
 
-**Video workshop · 04 of 11** · Narration by Michael, a synthetic voice.
+**Video workshop · 04 of 12** · Narration by Michael, a synthetic voice.
 
 > [!sixty]
 > 1. A small foreground region occupies 1% of a scan. Compare a background-only mask with a mask that finds the region.
@@ -136,3 +136,4 @@ Save the Python example and run `python mechanism.py` with Python 3. The example
 9. [RLHF and DPO Explained](../08-rlhf-and-dpo/README.md)
 10. [Diffusion Transformers Explained](../09-diffusion-transformers/README.md)
 11. [Flow Matching and Rectified Flow From Scratch](../10-flow-matching-and-rectified-flow/README.md)
+12. [Vision Transformers From Scratch](../11-vision-transformers-from-scratch/README.md)

@@ -1,6 +1,6 @@
 # Flow Matching and Rectified Flow From Scratch
 
-**Video workshop · 11 of 11** · Narration by Michael, a synthetic voice.
+**Video workshop · 11 of 12** · Narration by Michael, a synthetic voice.
 
 > [!sixty]
 > 1. Construct a path from noise to data using x(t) = (1 − t)z + ty.
@@ -154,3 +154,4 @@ Install NumPy and run `python mechanism.py`. The script fits a small velocity re
 9. [RLHF and DPO Explained](../08-rlhf-and-dpo/README.md)
 10. [Diffusion Transformers Explained](../09-diffusion-transformers/README.md)
 11. [Flow Matching and Rectified Flow From Scratch](../10-flow-matching-and-rectified-flow/README.md)
+12. [Vision Transformers From Scratch](../11-vision-transformers-from-scratch/README.md)

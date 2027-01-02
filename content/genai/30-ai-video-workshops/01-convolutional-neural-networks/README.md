@@ -1,6 +1,6 @@
 # Convolutional Neural Networks From Scratch
 
-**Video workshop · 02 of 11** · Narration by Michael, a synthetic voice.
+**Video workshop · 02 of 12** · Narration by Michael, a synthetic voice.
 
 > [!sixty]
 > 1. A factory camera detects cracks. Slide a 3 by 3 filter over a 32 by 32 image and track the feature map.
@@ -136,3 +136,4 @@ Save the Python example and run `python mechanism.py` with Python 3. The example
 9. [RLHF and DPO Explained](../08-rlhf-and-dpo/README.md)
 10. [Diffusion Transformers Explained](../09-diffusion-transformers/README.md)
 11. [Flow Matching and Rectified Flow From Scratch](../10-flow-matching-and-rectified-flow/README.md)
+12. [Vision Transformers From Scratch](../11-vision-transformers-from-scratch/README.md)
