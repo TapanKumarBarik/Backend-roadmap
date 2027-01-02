@@ -1,0 +1,309 @@
+WEBVTT
+
+1
+00:00:00.500 --> 00:00:05.241
+A user uploads a chart and asks which quarter had the most sales.
+
+2
+00:00:05.241 --> 00:00:11.003
+A vision language model can combine image features with text tokens to generate
+
+3
+00:00:11.003 --> 00:00:16.619
+an answer. The image must be encoded into a representation the language model
+
+4
+00:00:16.619 --> 00:00:22.089
+can use. The result depends on both visual evidence and language reasoning.
+
+5
+00:00:22.740 --> 00:00:29.046
+Suppose a vision encoder produces four hundred visual tokens and a prompt contains
+
+6
+00:00:29.046 --> 00:00:35.736
+one hundred text tokens. A joint sequence has five hundred positions before generation.
+
+7
+00:00:35.736 --> 00:00:42.272
+The exact cache and attention cost depends on architecture. Count actual tokens after
+
+8
+00:00:42.272 --> 00:00:46.271
+preprocessing rather than estimating from file size.
+
+9
+00:00:47.660 --> 00:00:53.446
+A vision encoder divides the image into patches or processes crops. It returns
+
+10
+00:00:53.446 --> 00:01:00.420
+feature vectors. Some systems project these vectors into the language model's embedding space.
+
+11
+00:01:00.420 --> 00:01:06.577
+Higher resolution can preserve small text but increases the number of visual tokens
+
+12
+00:01:06.577 --> 00:01:08.951
+and the cost of processing them.
+
+13
+00:01:09.620 --> 00:01:15.976
+A chart contains values twelve, eighteen and fifteen. To answer which quarter leads,
+
+14
+00:01:15.976 --> 00:01:21.424
+compare all three. Eighteen is largest. If the model reads the labels in
+
+15
+00:01:21.424 --> 00:01:26.947
+the wrong order, its arithmetic can be correct while the answer is wrong.
+
+16
+00:01:26.947 --> 00:01:29.823
+Preserve the chart region as evidence.
+
+17
+00:01:31.180 --> 00:01:37.878
+A multimodal projector maps visual features to the language model's width. The system
+
+18
+00:01:37.878 --> 00:01:45.206
+inserts visual representations into the prompt sequence or uses cross attention. Text queries
+
+19
+00:01:45.206 --> 00:01:52.061
+can then use image information. Architecture details vary across models, so inspect the
+
+20
+00:01:52.061 --> 00:01:54.583
+actual checkpoint configuration.
+
+21
+00:01:55.220 --> 00:02:00.270
+A visual feature matrix with one hundred ninety six rows and width seven
+
+22
+00:02:00.270 --> 00:02:05.249
+hundred sixty eight can be mapped into a language width of one thousand
+
+23
+00:02:05.249 --> 00:02:11.001
+twenty four. A dense projection has seven hundred eighty six thousand four hundred
+
+24
+00:02:11.001 --> 00:02:16.191
+thirty two weights before bias. Actual projectors may use multiple layers.
+
+25
+00:02:17.580 --> 00:02:23.491
+Suppose a chart shows sales of twelve, eighteen and fifteen units. The second
+
+26
+00:02:23.491 --> 00:02:29.095
+bar is tallest. If the model reads eighteen as eighty, the comparison may
+
+27
+00:02:29.095 --> 00:02:34.930
+still select the same bar while reporting the wrong value. Evaluate both the
+
+28
+00:02:34.930 --> 00:02:38.231
+selected category and the extracted number.
+
+29
+00:02:38.900 --> 00:02:43.529
+A receipt has a small total at the bottom. First ask the model
+
+30
+00:02:43.529 --> 00:02:49.801
+to identify the relevant region. Crop that region with surrounding context and rerun
+
+31
+00:02:49.801 --> 00:02:55.849
+the question. Compare the exact text and amount against a reference. Cropping may
+
+32
+00:02:55.849 --> 00:02:58.463
+remove the currency symbol or date.
+
+33
+00:02:59.820 --> 00:03:06.902
+Training may combine image text alignment with instruction tuning on visual question answering.
+
+34
+00:03:06.902 --> 00:03:12.791
+The language model learns to respond to requests grounded in visual input. Data
+
+35
+00:03:12.791 --> 00:03:18.829
+quality matters. A fluent answer can still contain an unsupported claim about the
+
+36
+00:03:18.829 --> 00:03:19.276
+image.
+
+37
+00:03:19.940 --> 00:03:25.158
+Ask whether a label is readable before asking for its value. An answer
+
+38
+00:03:25.158 --> 00:03:30.302
+of unreadable is useful when the pixels lack detail. A model may fill
+
+39
+00:03:30.302 --> 00:03:37.459
+missing text from a familiar template. Check unsupported claims on deliberately blurred examples
+
+40
+00:03:37.459 --> 00:03:39.844
+and measure the abstention rate.
+
+41
+00:03:41.220 --> 00:03:46.991
+For documents, a crop can make small text easier to read. Optical character
+
+42
+00:03:46.991 --> 00:03:54.224
+recognition can provide an independent text signal. Preserve page and bounding box references.
+
+43
+00:03:54.224 --> 00:03:59.764
+Ask the model to cite the visible evidence and abstain when the relevant
+
+44
+00:03:59.764 --> 00:04:01.380
+region is unreadable.
+
+45
+00:04:02.020 --> 00:04:07.775
+An alignment stage can train visual features to work with a language model.
+
+46
+00:04:07.775 --> 00:04:14.758
+Instruction tuning then uses questions and expected responses. Hold out documents by source
+
+47
+00:04:14.758 --> 00:04:21.972
+to avoid near duplicate leakage. Evaluate both visual grounding and ordinary language behavior
+
+48
+00:04:21.972 --> 00:04:22.969
+after tuning.
+
+49
+00:04:24.340 --> 00:04:30.470
+A larger image can produce hundreds or thousands of visual tokens. Those tokens
+
+50
+00:04:30.470 --> 00:04:36.756
+consume context and can increase attention and cache memory. Compare a full image
+
+51
+00:04:36.756 --> 00:04:42.964
+with targeted crops on the same questions. Record answer accuracy, time to first
+
+52
+00:04:42.964 --> 00:04:44.671
+token and peak memory.
+
+53
+00:04:45.340 --> 00:04:53.389
+Record image decoding, visual encoding, prompt processing and generation time separately. Large images
+
+54
+00:04:53.389 --> 00:05:01.438
+can dominate prefill. Enforce dimension limits before decoding. Avoid retaining private uploads beyond
+
+55
+00:05:01.438 --> 00:05:06.567
+the declared policy and restrict access to any cached embeddings.
+
+56
+00:05:07.940 --> 00:05:14.150
+Build a test set with charts, receipts and ambiguous images. Score exact values
+
+57
+00:05:14.150 --> 00:05:21.697
+and unsupported claims separately. Restrict access to uploaded images and define retention. When
+
+58
+00:05:21.697 --> 00:05:27.593
+evidence is weak, route the question to review. A confident sentence is not
+
+59
+00:05:27.593 --> 00:05:30.895
+proof that the visual reading was correct.
+
+60
+00:05:31.540 --> 00:05:38.533
+Construct a test record containing an image path, question, expected answer and evidence
+
+61
+00:05:38.533 --> 00:05:47.512
+region. Compare normalized numeric answers and inspect mismatches. Include unanswerable questions. Report results
+
+62
+00:05:47.512 --> 00:05:52.916
+by task type so strong captioning cannot hide weak document reading.
+
+63
+00:05:54.300 --> 00:05:59.561
+A matrix of one hundred ninety six visual tokens by seven hundred sixty
+
+64
+00:05:59.561 --> 00:06:05.192
+eight features can be projected into a language width of one thousand twenty
+
+65
+00:06:05.192 --> 00:06:10.526
+four. The output has one hundred ninety six rows and one thousand twenty
+
+66
+00:06:10.526 --> 00:06:14.972
+four columns. Projection alone does not guarantee alignment.
+
+67
+00:06:15.620 --> 00:06:20.647
+Ask which bar is highest in a chart with values twelve, eighteen and
+
+68
+00:06:20.647 --> 00:06:26.265
+fifteen. The second is highest at eighteen. Change only the label under that
+
+69
+00:06:26.265 --> 00:06:31.587
+bar. A grounded system should update the answer to reflect the new label
+
+70
+00:06:31.587 --> 00:06:33.583
+while preserving the value.
+
+71
+00:06:34.940 --> 00:06:39.768
+A crop beginning at x one hundred and y two hundred uses local
+
+72
+00:06:39.768 --> 00:06:45.142
+coordinates. A point at ten comma twenty maps back to one hundred ten
+
+73
+00:06:45.142 --> 00:06:51.372
+comma two hundred twenty when no scaling is applied. Preserve this transform for
+
+74
+00:06:51.372 --> 00:06:52.540
+evidence links.
+
+75
+00:06:53.180 --> 00:07:00.379
+Create separate evaluation groups for charts, text documents and natural images. Measure exact
+
+76
+00:07:00.379 --> 00:07:07.424
+numeric accuracy for charts and evidence support for answers. Include unreadable examples. A
+
+77
+00:07:07.424 --> 00:07:14.087
+model that abstains appropriately can be more useful than one that guesses confidently.

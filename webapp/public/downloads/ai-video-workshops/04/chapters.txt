@@ -1,0 +1,10 @@
+0:00 Pixels · Classes · Mask
+0:45 Logits · Softmax · Label
+1:26 Encode · Bottleneck · Decode
+2:10 16 × 16 · 8 × 8 · 4 × 4
+2:53 Overlap · Dice · Loss
+3:34 Class imbalance · Weight · Evaluate
+4:16 Augment · Align · Check
+5:01 Serve · Tile · Stitch
+5:43 Target · Prediction · Intersection
+6:28 Skip · Decode · Boundary

@@ -30,6 +30,7 @@ import LoadError from '../common/LoadError.jsx';
 import { LOAD_WHAT } from '../../config/messages.js';
 import PathStrip from './PathStrip.jsx';
 import LectureVideos from './LectureVideos.jsx';
+import LocalVideoWorkshop from './LocalVideoWorkshop.jsx';
 import SignpostSummary from './SignpostSummary.jsx';
 import { DataStackArt, updateModuleRows } from './DataTrack.jsx';
 import { DATA_TRACK, dataLessonLabel } from '../../config/dataTrack.js';
@@ -382,6 +383,7 @@ export default function ArticleView({
       </header>
 
       {/* Keyed by the module so a video that is playing is gone when the reader moves on. */}
+      <LocalVideoWorkshop key={path} path={path} />
       {lectureVideos.length > 0 && <LectureVideos key={path} videos={lectureVideos} playlists={playlists || []} allVideos={allVideos} onOpenFile={onOpenFile} />}
       {LessonWorkshop && <Suspense fallback={<p role="status">Loading exercises…</p>}>
         <LessonWorkshop key={path} />

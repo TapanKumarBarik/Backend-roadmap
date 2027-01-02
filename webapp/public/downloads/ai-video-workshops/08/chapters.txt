@@ -1,0 +1,10 @@
+0:00 Policy · Sample · Return
+0:43 Log probability · Advantage · Gradient
+1:29 Old policy · New policy · Ratio
+2:13 Ratio · Clip · Objective
+3:03 Rollout · Advantage · Epoch
+3:50 Policy loss · Value loss · Entropy
+4:37 Reward · Debug · Evaluate
+5:23 Constraints · Deployment · Recap
+6:10 Old log p · New log p · Ratio
+6:52 Negative · Clip · Minimum

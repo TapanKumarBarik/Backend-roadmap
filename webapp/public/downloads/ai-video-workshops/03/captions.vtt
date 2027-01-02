@@ -1,0 +1,309 @@
+WEBVTT
+
+1
+00:00:00.500 --> 00:00:06.675
+A warehouse camera must count boxes on a conveyor. Classification gives one label
+
+2
+00:00:06.675 --> 00:00:12.163
+for the image. Object detection predicts a class and a location for each
+
+3
+00:00:12.163 --> 00:00:17.347
+object. A bounding box can be represented by its top left and bottom
+
+4
+00:00:17.347 --> 00:00:18.719
+right coordinates.
+
+5
+00:00:19.380 --> 00:00:23.762
+Let box A span zero to ten on both axes. Box B spans
+
+6
+00:00:23.762 --> 00:00:30.757
+four to fourteen horizontally and zero to ten vertically. Their intersection is six
+
+7
+00:00:30.757 --> 00:00:36.403
+by ten, or sixty. Their union is one hundred plus one hundred minus
+
+8
+00:00:36.403 --> 00:00:41.375
+sixty, or one hundred forty. IoU is about point four three.
+
+9
+00:00:42.740 --> 00:00:49.246
+Intersection over union measures overlap between a predicted box and a reference box.
+
+10
+00:00:49.246 --> 00:00:54.757
+If both boxes have area one hundred and their intersection is sixty, the
+
+11
+00:00:54.757 --> 00:01:00.115
+union is one hundred forty. IoU is sixty divided by one hundred forty,
+
+12
+00:01:00.115 --> 00:01:01.876
+about point four three.
+
+13
+00:01:02.540 --> 00:01:07.422
+A box centered at ten comma eight with width six and height four
+
+14
+00:01:07.422 --> 00:01:13.677
+has corners seven comma six and thirteen comma ten. If coordinates are normalized,
+
+15
+00:01:13.677 --> 00:01:20.161
+multiply by the appropriate image dimensions. Check whether a model uses center width
+
+16
+00:01:20.161 --> 00:01:25.196
+height or corner coordinates before applying overlap calculations.
+
+17
+00:01:26.580 --> 00:01:32.669
+A detector may produce several candidate boxes for one object. A score threshold
+
+18
+00:01:32.669 --> 00:01:39.520
+removes weak candidates. Raising it can reduce false positives while missing real objects.
+
+19
+00:01:39.520 --> 00:01:44.163
+The right threshold depends on the cost of a missed box and a
+
+20
+00:01:44.163 --> 00:01:45.076
+false alarm.
+
+21
+00:01:45.740 --> 00:01:51.463
+Suppose three same class boxes have scores point nine, point eight and point
+
+22
+00:01:51.463 --> 00:01:56.961
+six. The second overlaps the first at IoU point eight. With a suppression
+
+23
+00:01:56.961 --> 00:02:02.759
+threshold point five, keep the first and remove the second. Compare the third
+
+24
+00:02:02.759 --> 00:02:07.052
+with the retained box before deciding whether to keep it.
+
+25
+00:02:08.420 --> 00:02:14.806
+A detection head predicts class scores and box coordinates from image features. Some
+
+26
+00:02:14.806 --> 00:02:22.409
+detectors use anchors as reference boxes. Others predict distances or coordinates without predefined
+
+27
+00:02:22.409 --> 00:02:29.860
+anchors. Decode predictions back into the original image coordinate system before comparing boxes.
+
+28
+00:02:30.500 --> 00:02:36.085
+An anchor is a reference rectangle. A head can predict offsets relative to
+
+29
+00:02:36.085 --> 00:02:41.746
+its center and log scale changes for width and height. Decode offsets using
+
+30
+00:02:41.746 --> 00:02:47.482
+the training convention. A small error in scale or coordinate order can move
+
+31
+00:02:47.482 --> 00:02:49.444
+a box far from its target.
+
+32
+00:02:50.820 --> 00:02:58.715
+Nonmaximum suppression sorts candidates by score, keeps the best and removes sufficiently overlapping
+
+33
+00:02:58.715 --> 00:03:04.890
+candidates of the same class. Repeat until none remain. Two nearby real objects
+
+34
+00:03:04.890 --> 00:03:10.831
+can overlap heavily, so an aggressive threshold can remove a true detection.
+
+35
+00:03:11.500 --> 00:03:17.443
+A set detector may output ten candidate queries for three objects. Construct a
+
+36
+00:03:17.443 --> 00:03:23.310
+cost between each prediction and target using class and box terms. A matching
+
+37
+00:03:23.310 --> 00:03:30.014
+algorithm selects one prediction per target. Unmatched queries learn the no object class
+
+38
+00:03:30.014 --> 00:03:31.767
+under the model's loss.
+
+39
+00:03:33.140 --> 00:03:39.004
+DETR uses a set of learned object queries and matches predictions to targets
+
+40
+00:03:39.004 --> 00:03:45.562
+with a bipartite assignment. The training objective includes class and box terms. Set
+
+41
+00:03:45.562 --> 00:03:53.124
+prediction reduces the need for conventional nonmaximum suppression. Query count limits the number
+
+42
+00:03:53.124 --> 00:03:54.281
+of predictions.
+
+43
+00:03:54.940 --> 00:04:01.117
+If eight detections are true positives and two are false positives, precision is
+
+44
+00:04:01.117 --> 00:04:07.371
+eighty percent. If twelve objects exist, recall is eight over twelve, about sixty
+
+45
+00:04:07.371 --> 00:04:14.011
+seven percent. A different score threshold changes both counts. Plot the curve instead
+
+46
+00:04:14.011 --> 00:04:16.636
+of selecting one convenient point.
+
+47
+00:04:18.020 --> 00:04:25.236
+Precision is true positives divided by all predicted positives. Recall is true positives
+
+48
+00:04:25.236 --> 00:04:32.862
+divided by all labeled positives. Average precision summarizes a precision recall curve under
+
+49
+00:04:32.862 --> 00:04:39.913
+a matching rule. State the IoU threshold and class averaging convention when comparing
+
+50
+00:04:39.913 --> 00:04:40.569
+results.
+
+51
+00:04:41.220 --> 00:04:46.460
+A four hundred by two hundred image resized into a two hundred square
+
+52
+00:04:46.460 --> 00:04:52.384
+becomes two hundred by one hundred. Center padding adds fifty pixels above and
+
+53
+00:04:52.384 --> 00:04:57.700
+below. A predicted point at one hundred comma seventy five maps to two
+
+54
+00:04:57.700 --> 00:05:00.889
+hundred comma fifty in the original image.
+
+55
+00:05:02.260 --> 00:05:09.582
+Letterboxing preserves aspect ratio by adding padding. To restore boxes, subtract padding and
+
+56
+00:05:09.582 --> 00:05:15.723
+divide by the resize scale. Clip coordinates to image bounds. Test the inverse
+
+57
+00:05:15.723 --> 00:05:21.942
+transform with a known box. In production track small object recall and latency
+
+58
+00:05:21.942 --> 00:05:24.383
+under realistic camera traffic.
+
+59
+00:05:25.020 --> 00:05:31.624
+Write unit tests for identical boxes, disjoint boxes and one box inside another.
+
+60
+00:05:31.624 --> 00:05:37.732
+Their IoUs should be one, zero and the area ratio. Evaluate crowded scenes
+
+61
+00:05:37.732 --> 00:05:45.244
+separately. Matching and threshold conventions must be consistent across model comparisons.
+
+62
+00:05:46.620 --> 00:05:53.041
+For corner coordinates, intersection width is the maximum of zero and the smaller
+
+63
+00:05:53.041 --> 00:05:59.066
+right edge minus the larger left edge. Compute height the same way. Multiply
+
+64
+00:05:59.066 --> 00:06:05.170
+to get intersection area. Reject invalid boxes and guard against a zero union
+
+65
+00:06:05.170 --> 00:06:06.439
+before division.
+
+66
+00:06:07.100 --> 00:06:12.639
+Two boxes with scores point nine and point eight overlap at point seven.
+
+67
+00:06:12.639 --> 00:06:18.563
+A suppression threshold of point five removes the lower score. A threshold of
+
+68
+00:06:18.563 --> 00:06:24.564
+point eight retains both. Whether that is correct depends on whether the boxes
+
+69
+00:06:24.564 --> 00:06:26.641
+describe one object or two.
+
+70
+00:06:28.020 --> 00:06:33.940
+At a fixed IoU threshold, match predictions to ground truth according to the
+
+71
+00:06:33.940 --> 00:06:41.184
+evaluation protocol. Duplicate predictions usually count as false positives after a target is
+
+72
+00:06:41.184 --> 00:06:47.338
+matched. Sweep the score threshold to form a precision recall curve. Report the
+
+73
+00:06:47.338 --> 00:06:49.908
+dataset and averaging convention.
+
+74
+00:06:50.540 --> 00:06:55.615
+Create a test image with a known rectangle. Resize and pad it, then
+
+75
+00:06:55.615 --> 00:07:02.810
+transform the rectangle forward and backward. The restored corners should match within rounding
+
+76
+00:07:02.810 --> 00:07:08.718
+tolerance. Include boxes touching each image edge and a narrow object to catch
+
+77
+00:07:08.718 --> 00:07:10.081
+coordinate errors.

@@ -1,0 +1,305 @@
+WEBVTT
+
+1
+00:00:00.500 --> 00:00:05.052
+A designer wants to cut a bicycle out of a photograph. A point
+
+2
+00:00:05.052 --> 00:00:10.852
+on the bicycle can tell a promptable segmentation model what to select. Segment
+
+3
+00:00:10.852 --> 00:00:17.312
+Anything produces masks conditioned on prompts. We will trace the image features, prompt
+
+4
+00:00:17.312 --> 00:00:19.295
+encoding and mask decoding.
+
+5
+00:00:19.940 --> 00:00:24.531
+A click at the center of a wheel can indicate either the wheel
+
+6
+00:00:24.531 --> 00:00:30.306
+or the bicycle. A promptable model can return multiple candidate masks. Give a
+
+7
+00:00:30.306 --> 00:00:35.785
+positive point on the frame to clarify the whole bicycle. A negative point
+
+8
+00:00:35.785 --> 00:00:38.969
+on a nearby object can exclude that region.
+
+9
+00:00:40.340 --> 00:00:46.530
+The original SAM architecture uses an image encoder to produce a spatial embedding.
+
+10
+00:00:46.530 --> 00:00:51.825
+That embedding can be reused for several prompts on the same image. The
+
+11
+00:00:51.825 --> 00:00:58.836
+expensive image encoding can happen once. Each additional prompt still requires decoding work.
+
+12
+00:00:59.500 --> 00:01:04.898
+Suppose an image is four hundred by two hundred pixels and the longest
+
+13
+00:01:04.898 --> 00:01:09.757
+side is resized to one thousand. The scale is two point five. A
+
+14
+00:01:09.757 --> 00:01:15.617
+point at one hundred comma fifty becomes two hundred fifty comma one hundred
+
+15
+00:01:15.617 --> 00:01:22.327
+twenty five before any padding offset. Invert the transformation when displaying masks.
+
+16
+00:01:23.700 --> 00:01:29.939
+A positive point indicates a location inside the desired object. A negative point
+
+17
+00:01:29.939 --> 00:01:36.717
+indicates a location outside it. The prompt encoder combines position information with a
+
+18
+00:01:36.717 --> 00:01:43.418
+learned prompt type embedding. A box prompt supplies corner locations that help specify
+
+19
+00:01:43.418 --> 00:01:44.265
+the region.
+
+20
+00:01:44.900 --> 00:01:50.186
+An image embedding can be reused for multiple prompts on the same image.
+
+21
+00:01:50.186 --> 00:01:56.427
+The prompt encoder represents points and boxes. The decoder combines those with image
+
+22
+00:01:56.427 --> 00:02:03.181
+features. When caching, include the checkpoint and preprocessing configuration in the key. A
+
+23
+00:02:03.181 --> 00:02:06.852
+change in image size can invalidate the embedding.
+
+24
+00:02:08.220 --> 00:02:14.869
+The mask decoder combines prompt tokens with image features through attention. It produces
+
+25
+00:02:14.869 --> 00:02:22.700
+mask predictions and quality estimates. Several candidate masks can represent different interpretations of
+
+26
+00:02:22.700 --> 00:02:28.240
+an ambiguous point. The selected mask is resized back to the original image
+
+27
+00:02:28.240 --> 00:02:29.127
+coordinates.
+
+28
+00:02:29.780 --> 00:02:36.209
+If three candidate masks receive quality estimates point eight, point nine and point
+
+29
+00:02:36.209 --> 00:02:42.409
+seven, the second is the highest scoring candidate. The intended object may still
+
+30
+00:02:42.409 --> 00:02:48.532
+be the first. Inspect the masks or refine the prompt. Evaluate intent separately
+
+31
+00:02:48.532 --> 00:02:51.135
+from the model's quality estimate.
+
+32
+00:02:52.500 --> 00:02:57.142
+A point on a bicycle wheel might mean the wheel or the entire
+
+33
+00:02:57.142 --> 00:03:03.155
+bicycle. Compare candidate masks visually. Add a positive point on the frame or
+
+34
+00:03:03.155 --> 00:03:09.472
+a negative point on the background. Prompt refinement can change the result without
+
+35
+00:03:09.472 --> 00:03:11.679
+retraining the image encoder.
+
+36
+00:03:12.340 --> 00:03:19.079
+Save the original point and the next refinement. Compare masks using intersection over
+
+37
+00:03:19.079 --> 00:03:24.877
+union on a fixed reference. A mask with area forty and intersection thirty
+
+38
+00:03:24.877 --> 00:03:30.989
+with a reference of sixty has IoU thirty over seventy. Track interaction count
+
+39
+00:03:30.989 --> 00:03:32.948
+as well as final overlap.
+
+40
+00:03:34.300 --> 00:03:40.135
+The original SAM preprocessing resizes the image and pads it to the encoder
+
+41
+00:03:40.135 --> 00:03:46.825
+input size. Transform prompt coordinates using the same scale. Decode masks and remove
+
+42
+00:03:46.825 --> 00:03:52.971
+padding before resizing to the original size. Test corners and center points to
+
+43
+00:03:52.971 --> 00:03:54.993
+catch coordinate mistakes.
+
+44
+00:03:55.660 --> 00:04:01.587
+In a client, store points in original image coordinates. Transform them once at
+
+45
+00:04:01.587 --> 00:04:06.538
+the model boundary. Write a test for the top left and bottom right
+
+46
+00:04:06.538 --> 00:04:12.689
+corners. Round only where the model interface requires it. Avoid stretching a mask
+
+47
+00:04:12.689 --> 00:04:13.815
+across padding.
+
+48
+00:04:15.180 --> 00:04:22.156
+A predicted mask quality score estimates mask quality under the model's training objective.
+
+49
+00:04:22.156 --> 00:04:27.829
+It does not certify that the mask represents the object the user intended.
+
+50
+00:04:27.829 --> 00:04:36.108
+Evaluate actual overlap against labeled examples. Include thin structures, occlusion and unfamiliar objects.
+
+51
+00:04:36.740 --> 00:04:42.949
+If encoding takes two hundred milliseconds and each prompt takes twenty, five prompts
+
+52
+00:04:42.949 --> 00:04:50.182
+cost three hundred milliseconds with reuse. Reencoding every time costs eleven hundred milliseconds
+
+53
+00:04:50.182 --> 00:04:56.026
+under the same assumptions. Measure actual device timings and bound the cache by
+
+54
+00:04:56.026 --> 00:04:56.537
+memory.
+
+55
+00:04:57.900 --> 00:05:03.703
+A service can cache image embeddings using a key that includes image identity
+
+56
+00:05:03.703 --> 00:05:09.733
+and model version. Control access to cached private images. Bound cache size and
+
+57
+00:05:09.733 --> 00:05:16.591
+expiration. Track time for image encoding separately from prompt decoding, and preserve the
+
+58
+00:05:16.591 --> 00:05:19.681
+user's selection when they refine a mask.
+
+59
+00:05:20.340 --> 00:05:27.749
+Thin structures, transparent surfaces and overlapping objects can confuse a mask decoder. Test
+
+60
+00:05:27.749 --> 00:05:34.607
+these cases separately. Preserve human edits and access controls. The workflow is image
+
+61
+00:05:34.607 --> 00:05:39.967
+encoding, prompt encoding, mask decoding and coordinate restoration.
+
+62
+00:05:41.340 --> 00:05:47.092
+Store a prompt as an original image coordinate and a positive or negative
+
+63
+00:05:47.092 --> 00:05:52.529
+label. Apply the same resize scale as the image. If padding is added,
+
+64
+00:05:52.529 --> 00:05:58.203
+account for its offset. Map the output mask back by removing padding and
+
+65
+00:05:58.203 --> 00:05:59.857
+reversing the resize.
+
+66
+00:06:00.500 --> 00:06:06.347
+The image encoder runs on the image once. The prompt encoder represents points
+
+67
+00:06:06.347 --> 00:06:12.943
+and boxes. The decoder combines these representations to produce mask logits and quality
+
+68
+00:06:12.943 --> 00:06:19.165
+estimates. Reusing image features can reduce repeated work when a user adds another
+
+69
+00:06:19.165 --> 00:06:19.615
+point.
+
+70
+00:06:20.980 --> 00:06:27.192
+Suppose a selected mask overlaps thirty pixels of a sixty pixel reference and
+
+71
+00:06:27.192 --> 00:06:32.678
+has area forty. The union is seventy. IoU is about point four three.
+
+72
+00:06:32.678 --> 00:06:38.809
+A predicted quality score is an estimate and can disagree with this measured
+
+73
+00:06:38.809 --> 00:06:39.455
+overlap.
+
+74
+00:06:40.100 --> 00:06:46.873
+Keep the original image identifier, model version and transform with cached features. Limit
+
+75
+00:06:46.873 --> 00:06:52.380
+cache lifetime and access. Record user corrections so they are not lost on
+
+76
+00:06:52.380 --> 00:06:59.748
+reconnect. Test the first prompt and subsequent refinements separately for latency and correctness.

@@ -1,0 +1,309 @@
+WEBVTT
+
+1
+00:00:00.500 --> 00:00:05.907
+A language model writes two answers to a support question. One cites the
+
+2
+00:00:05.907 --> 00:00:11.464
+correct refund policy and the other invents a date. A reviewer prefers the
+
+3
+00:00:11.464 --> 00:00:18.072
+first. Preference learning uses such comparisons to shape model behavior. The quality of
+
+4
+00:00:18.072 --> 00:00:21.151
+the comparisons is central to the result.
+
+5
+00:00:21.820 --> 00:00:27.796
+Suppose a policy assigns log probability minus two to a chosen answer and
+
+6
+00:00:27.796 --> 00:00:34.017
+minus four to a rejected answer. The reference assigns minus three and minus
+
+7
+00:00:34.017 --> 00:00:39.584
+four. The chosen log ratio is one, the rejected ratio is zero. Their
+
+8
+00:00:39.584 --> 00:00:42.940
+difference is one before scaling by beta.
+
+9
+00:00:44.300 --> 00:00:49.438
+A reward model can learn to score a preferred answer above a rejected
+
+10
+00:00:49.438 --> 00:00:55.023
+one. A common objective uses the log sigmoid of their score difference. The
+
+11
+00:00:55.023 --> 00:01:01.650
+absolute score has limited meaning. Evaluate whether the model generalizes to new prompts
+
+12
+00:01:01.650 --> 00:01:03.735
+and whether reviewers agree.
+
+13
+00:01:04.380 --> 00:01:09.286
+With beta point one and a log ratio difference of one, the DPO
+
+14
+00:01:09.286 --> 00:01:14.510
+loss is minus log sigmoid of point one, about point six four four.
+
+15
+00:01:14.510 --> 00:01:20.999
+If the difference increases, the loss decreases. The reference terms are fixed for
+
+16
+00:01:20.999 --> 00:01:23.452
+a given pair during the update.
+
+17
+00:01:24.820 --> 00:01:31.343
+In reinforcement learning from human feedback, a policy can be optimized against a
+
+18
+00:01:31.343 --> 00:01:38.104
+learned reward. A KL penalty discourages excessive drift from a reference policy. The
+
+19
+00:01:38.104 --> 00:01:44.785
+penalty coefficient controls a tradeoff. A reward model can be exploited, so monitor
+
+20
+00:01:44.785 --> 00:01:47.092
+independent quality measures.
+
+21
+00:01:47.740 --> 00:01:54.308
+An answer may contain several tokens. Sum their conditional log probabilities after the
+
+22
+00:01:54.308 --> 00:02:01.103
+prompt. Do not include padding or accidentally score the prompt differently between chosen
+
+23
+00:02:01.103 --> 00:02:06.464
+and rejected examples. Test the mask with a short pair and inspect each
+
+24
+00:02:06.464 --> 00:02:08.049
+token's contribution.
+
+25
+00:02:09.420 --> 00:02:17.128
+Direct preference optimization trains on preference pairs using policy and reference log probabilities.
+
+26
+00:02:17.128 --> 00:02:23.490
+It increases the relative preference for the chosen answer compared with the rejected
+
+27
+00:02:23.490 --> 00:02:30.225
+answer. The reference model supplies a baseline. The standard objective avoids an explicit
+
+28
+00:02:30.225 --> 00:02:32.695
+online reward model rollout loop.
+
+29
+00:02:33.340 --> 00:02:38.521
+If two reviewers disagree on a pair, the label is uncertain. Review the
+
+30
+00:02:38.521 --> 00:02:44.868
+rubric and examples before treating one answer as definitively better. A preference for
+
+31
+00:02:44.868 --> 00:02:50.852
+longer answers can become a learned shortcut. Include pairs where a shorter answer
+
+32
+00:02:50.852 --> 00:02:52.092
+is more accurate.
+
+33
+00:02:53.460 --> 00:03:00.340
+For each answer, sum token log probabilities over the response. Subtract the reference
+
+34
+00:03:00.340 --> 00:03:07.780
+log probability from the policy log probability. Compare the chosen and rejected differences.
+
+35
+00:03:07.780 --> 00:03:13.620
+The DPO loss applies a scaled log sigmoid to that comparison. Mask prompt
+
+36
+00:03:13.620 --> 00:03:15.220
+tokens consistently.
+
+37
+00:03:15.860 --> 00:03:22.444
+A reference policy provides a baseline for measuring changes in behavior. In reward
+
+38
+00:03:22.444 --> 00:03:29.662
+optimization a KL penalty can discourage large deviations. The penalty strength affects the
+
+39
+00:03:29.662 --> 00:03:36.722
+reward tradeoff. Evaluate capability regressions and safety behavior on held out tasks as
+
+40
+00:03:36.722 --> 00:03:38.943
+well as preference win rate.
+
+41
+00:03:40.300 --> 00:03:47.007
+Preference labels may favor verbosity, politeness or a particular style. Audit pairs for
+
+42
+00:03:47.007 --> 00:03:54.780
+conflicting instructions and duplicates. Include difficult cases where a concise accurate answer beats
+
+43
+00:03:54.780 --> 00:04:00.496
+a longer one. Split by prompt groups to reduce leakage between training and
+
+44
+00:04:00.496 --> 00:04:01.335
+evaluation.
+
+45
+00:04:01.980 --> 00:04:08.092
+Two paraphrases of the same prompt can leak between training and validation. Group
+
+46
+00:04:08.092 --> 00:04:16.067
+related prompts before splitting. Audit duplicate answers and source overlap. Otherwise preference accuracy
+
+47
+00:04:16.067 --> 00:04:19.943
+may overstate performance on genuinely new requests.
+
+48
+00:04:21.300 --> 00:04:28.460
+Track held out preference accuracy and task performance. Test factuality, refusal behavior and
+
+49
+00:04:28.460 --> 00:04:36.458
+regressions on important capabilities. Offline preference accuracy does not guarantee better responses in
+
+50
+00:04:36.458 --> 00:04:42.780
+a live setting. Compare against the reference model with blinded human review where
+
+51
+00:04:42.780 --> 00:04:43.465
+feasible.
+
+52
+00:04:44.100 --> 00:04:50.944
+For a small DPO implementation, compute policy log probabilities for both responses and
+
+53
+00:04:50.944 --> 00:04:58.023
+reference log probabilities without gradients. Form the difference of log ratios and apply
+
+54
+00:04:58.023 --> 00:05:04.395
+the log sigmoid loss. Backpropagate through the policy only. Verify the sign with
+
+55
+00:05:04.395 --> 00:05:05.732
+a synthetic pair.
+
+56
+00:05:07.100 --> 00:05:14.858
+RLHF can optimize an interactive reward but introduces rollout and reward modeling complexity.
+
+57
+00:05:14.858 --> 00:05:21.296
+DPO can use a fixed preference dataset with a simpler training objective. Both
+
+58
+00:05:21.296 --> 00:05:28.807
+depend on data and assumptions. Choose based on available feedback, compute and independent
+
+59
+00:05:28.807 --> 00:05:30.375
+evaluation results.
+
+60
+00:05:31.020 --> 00:05:35.884
+A model can win an offline preference test and still fail a task
+
+61
+00:05:35.884 --> 00:05:43.637
+in deployment. Use blinded comparisons with clear criteria and representative prompts. Monitor factual
+
+62
+00:05:43.637 --> 00:05:50.021
+errors and latency. Roll out changes gradually and retain a known working checkpoint
+
+63
+00:05:50.021 --> 00:05:51.009
+for rollback.
+
+64
+00:05:52.380 --> 00:05:59.171
+Suppose chosen policy log probability is minus two and reference log probability minus
+
+65
+00:05:59.171 --> 00:06:05.172
+three. Their difference is one. For the rejected answer both are minus four,
+
+66
+00:06:05.172 --> 00:06:11.093
+so the difference is zero. The chosen relative advantage in this example is
+
+67
+00:06:11.093 --> 00:06:11.409
+one.
+
+68
+00:06:12.060 --> 00:06:18.051
+Multiply the log ratio difference by beta. At beta point one, the argument
+
+69
+00:06:18.051 --> 00:06:23.557
+is point one. The negative log sigmoid is about point six four four.
+
+70
+00:06:23.557 --> 00:06:29.305
+A larger chosen relative score reduces this loss. Check the sign with a
+
+71
+00:06:29.305 --> 00:06:31.815
+synthetic pair before training.
+
+72
+00:06:33.180 --> 00:06:38.879
+For a response with two token log probabilities minus point two and minus
+
+73
+00:06:38.879 --> 00:06:45.203
+point five, the response log probability is minus point seven. Exclude prompt and
+
+74
+00:06:45.203 --> 00:06:51.527
+padding tokens. Apply the same masking convention to policy and reference scores.
+
+75
+00:06:52.180 --> 00:06:58.650
+If a reviewer consistently prefers longer answers, the model may learn verbosity as
+
+76
+00:06:58.650 --> 00:07:06.211
+a shortcut. Include accurate concise examples and audit reviewer agreement. Group related prompts
+
+77
+00:07:06.211 --> 00:07:12.681
+across splits. Evaluate task success and factuality alongside preference win rates.

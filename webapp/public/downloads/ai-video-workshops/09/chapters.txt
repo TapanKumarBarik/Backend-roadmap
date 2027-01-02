@@ -1,0 +1,10 @@
+0:00 Prompt · Answers · Preference
+0:43 Pairs · Reward model · Score
+1:24 Policy · Reward · KL
+2:08 Reference · Chosen · Rejected
+2:52 Log ratios · Difference · Loss
+3:39 Data · Bias · Review
+4:20 Train · Evaluate · Red team
+5:06 Choice · Tradeoff · Recap
+5:51 Chosen · Reference · Ratio
+6:32 Tokens · Mask · Sum

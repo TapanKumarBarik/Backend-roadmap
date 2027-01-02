@@ -1,0 +1,301 @@
+WEBVTT
+
+1
+00:00:00.500 --> 00:00:07.380
+A latent diffusion model works on a compressed image representation. A diffusion transformer
+
+2
+00:00:07.380 --> 00:00:12.540
+can split the noisy latent into patches and project them to tokens. A
+
+3
+00:00:12.540 --> 00:00:18.822
+transformer mixes those tokens to predict a denoising target. The output is reshaped
+
+4
+00:00:18.822 --> 00:00:20.767
+back into the latent grid.
+
+5
+00:00:21.420 --> 00:00:26.695
+A latent grid of sixty four by sixty four with four channels contains
+
+6
+00:00:26.695 --> 00:00:32.811
+sixteen thousand three hundred eighty four values. Patches of two by two produce
+
+7
+00:00:32.811 --> 00:00:38.010
+a thirty two by thirty two grid, or one thousand twenty four tokens.
+
+8
+00:00:38.010 --> 00:00:41.985
+Each raw patch has sixteen values before projection.
+
+9
+00:00:43.340 --> 00:00:49.191
+The denoiser needs the current timestep or noise level. A time embedding is
+
+10
+00:00:49.191 --> 00:00:56.759
+transformed and supplied to the transformer blocks. Some designs use adaptive layer normalization
+
+11
+00:00:56.759 --> 00:01:03.468
+to modulate features. The modulation depends on the conditioning and can change across
+
+12
+00:01:03.468 --> 00:01:04.716
+denoising steps.
+
+13
+00:01:05.380 --> 00:01:12.074
+A timestep embedding can produce scale and shift vectors for adaptive normalization. The
+
+14
+00:01:12.074 --> 00:01:19.985
+block normalizes token features, then applies a conditioning dependent transformation. Some designs also
+
+15
+00:01:19.985 --> 00:01:26.223
+gate residual branches. The exact equations depend on the checkpoint architecture.
+
+16
+00:01:27.580 --> 00:01:33.799
+A block mixes token information with attention and transforms features with a feed
+
+17
+00:01:33.799 --> 00:01:41.458
+forward network. Residual connections preserve the input path. Unlike causal language modeling, image
+
+18
+00:01:41.458 --> 00:01:47.828
+denoising can often attend across the entire latent grid. Check the actual attention
+
+19
+00:01:47.828 --> 00:01:49.724
+mask in the architecture.
+
+20
+00:01:50.380 --> 00:01:56.057
+For one thousand twenty four tokens, full attention has about one million forty
+
+21
+00:01:56.057 --> 00:02:01.949
+eight thousand five hundred seventy six score pairs per head. Doubling patch width
+
+22
+00:02:01.949 --> 00:02:06.691
+to four reduces tokens to two hundred fifty six and pairs to sixty
+
+23
+00:02:06.691 --> 00:02:11.649
+five thousand five hundred thirty six. Other costs scale differently.
+
+24
+00:02:13.020 --> 00:02:19.041
+A class conditioned model can embed a class label. Text conditioned systems may
+
+25
+00:02:19.041 --> 00:02:25.061
+use cross attention to text features or combine modalities in a joint sequence.
+
+26
+00:02:25.061 --> 00:02:31.692
+The conditioning path affects both cost and flexibility. The original DiT study focused
+
+27
+00:02:31.692 --> 00:02:34.588
+on class conditioned image generation.
+
+28
+00:02:35.220 --> 00:02:41.767
+The transformer head predicts values for each latent patch. Rearrange the patch outputs
+
+29
+00:02:41.767 --> 00:02:48.163
+into the original latent grid. A scheduler interprets the prediction according to its
+
+30
+00:02:48.163 --> 00:02:55.236
+configured target. Check whether the model predicts noise, velocity or another quantity before
+
+31
+00:02:55.236 --> 00:02:55.913
+updating.
+
+32
+00:02:57.300 --> 00:03:04.240
+At each sampling step, the transformer predicts noise or another parameterization expected by
+
+33
+00:03:04.240 --> 00:03:10.658
+the scheduler. The scheduler updates the latent. Repeat with fixed model weights, then
+
+34
+00:03:10.658 --> 00:03:17.076
+decode the latent to pixels. A prediction type mismatch can produce corrupted outputs.
+
+35
+00:03:17.740 --> 00:03:26.389
+Classifier free guidance can evaluate conditional and unconditional predictions. Combining them requires additional
+
+36
+00:03:26.389 --> 00:03:33.158
+work compared with one prediction. Batching the two branches may improve utilization while
+
+37
+00:03:33.158 --> 00:03:41.356
+increasing memory. Distilled systems can use different guidance mechanisms. Measure actual model evaluations.
+
+38
+00:03:42.740 --> 00:03:48.761
+Halving latent patch width creates four times as many image tokens. Full attention
+
+39
+00:03:48.761 --> 00:03:55.810
+score pairs can grow about sixteenfold. Other block operations scale differently. Measure actual
+
+40
+00:03:55.810 --> 00:04:02.712
+memory and latency. Efficient attention kernels can reduce memory traffic while preserving the
+
+41
+00:04:02.712 --> 00:04:04.180
+attention operation.
+
+42
+00:04:04.820 --> 00:04:11.536
+With thirty denoising steps and a single evaluation per step, the transformer runs
+
+43
+00:04:11.536 --> 00:04:18.579
+thirty times. Text encoding and final latent decoding add separate costs. Some solvers
+
+44
+00:04:18.579 --> 00:04:24.722
+require more evaluations. Profile end to end latency and peak memory at the
+
+45
+00:04:24.722 --> 00:04:26.196
+target resolution.
+
+46
+00:04:27.580 --> 00:04:34.412
+Train with randomly sampled timesteps and known noise targets. Save the noise schedule,
+
+47
+00:04:34.412 --> 00:04:42.422
+latent scaling and conditioning configuration. Compare samples using fixed seeds and prompts. Evaluate
+
+48
+00:04:42.422 --> 00:04:49.019
+image quality and diversity alongside compute. A lower denoising loss alone does not
+
+49
+00:04:49.019 --> 00:04:51.217
+establish better generation.
+
+50
+00:04:51.860 --> 00:04:57.954
+Sample a clean latent and a noise level, construct the corresponding noisy latent,
+
+51
+00:04:57.954 --> 00:05:05.386
+then predict the training target. Check latent scaling and timestep conventions. Test reconstruction
+
+52
+00:05:05.386 --> 00:05:11.852
+algebra on a known example. Save the scheduler and preprocessing configuration with the
+
+53
+00:05:11.852 --> 00:05:12.447
+weights.
+
+54
+00:05:13.820 --> 00:05:20.322
+A generation service should bound resolution, step count and queue depth. Track model
+
+55
+00:05:20.322 --> 00:05:27.666
+evaluations, GPU time and decoder latency. Reuse text embeddings when appropriate. The diffusion
+
+56
+00:05:27.666 --> 00:05:35.392
+transformer combines patch tokens with repeated denoising updates. Its scheduler and conditioning are
+
+57
+00:05:35.392 --> 00:05:37.457
+part of the model contract.
+
+58
+00:05:38.100 --> 00:05:44.530
+Compare a diffusion transformer and a U-Net under matched prompts, seeds and quality
+
+59
+00:05:44.530 --> 00:05:52.108
+criteria where possible. Report hardware and resolution. Bound generation requests and record model
+
+60
+00:05:52.108 --> 00:05:58.537
+versions. Patch size, conditioning and the scheduler jointly shape the serving cost.
+
+61
+00:05:59.900 --> 00:06:04.738
+A latent grid of sixty four by sixty four with patch width two
+
+62
+00:06:04.738 --> 00:06:10.435
+has thirty two patches per side. That is one thousand twenty four tokens.
+
+63
+00:06:10.435 --> 00:06:16.834
+Each patch has four spatial positions and four channels, giving sixteen raw values
+
+64
+00:06:16.834 --> 00:06:17.692
+to project.
+
+65
+00:06:18.340 --> 00:06:23.767
+At one thousand twenty four tokens, a dense attention matrix has one million
+
+66
+00:06:23.767 --> 00:06:29.479
+forty eight thousand five hundred seventy six entries per head. With patch width
+
+67
+00:06:29.479 --> 00:06:34.692
+four, there are two hundred fifty six tokens and sixty five thousand five
+
+68
+00:06:34.692 --> 00:06:39.119
+hundred thirty six entries. That is sixteen times fewer pairs.
+
+69
+00:06:40.500 --> 00:06:46.951
+Adaptive normalization can derive scale and shift vectors from a timestep embedding. A
+
+70
+00:06:46.951 --> 00:06:53.853
+block normalizes token features and applies the conditioning dependent scale and shift. Some
+
+71
+00:06:53.853 --> 00:07:01.129
+variants also gate residual updates. Inspect the checkpoint equations because these choices vary.
+
+72
+00:07:01.780 --> 00:07:07.856
+A patch prediction head outputs values for each latent patch. Rearrange them into
+
+73
+00:07:07.856 --> 00:07:13.857
+the original spatial grid, then apply the scheduler update. Test the reshape and
+
+74
+00:07:13.857 --> 00:07:20.833
+permutation with numbered patches. For generation, compare fixed seeds at several step counts
+
+75
+00:07:20.833 --> 00:07:22.708
+and measure full latency.

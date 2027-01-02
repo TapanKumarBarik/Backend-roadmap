@@ -313,5 +313,45 @@
   "system-design/06-load-balancing/05-consistent-hashing-explained/README.md": {
     "title": "Why Use Virtual Nodes in Consistent Hashing?",
     "description": "Trace 12 keys around a hash ring, remove one server and see which keys move. Compare one token with multiple virtual nodes in the interactive simulator."
+  },
+  "genai/30-ai-video-workshops/00-contrastive-learning-and-clip/README.md": {
+    "title": "Contrastive Learning and CLIP | Backend Roadmap",
+    "description": "Study Contrastive Learning and CLIP with a narrated video, worked examples, an interactive lab, Python code and a downloadable revision PDF."
+  },
+  "genai/30-ai-video-workshops/01-convolutional-neural-networks/README.md": {
+    "title": "Convolutional Neural Networks From Scratch | Backend Roadmap",
+    "description": "Study Convolutional Neural Networks From Scratch with a narrated video, worked examples, an interactive lab, Python code and a downloadable revision PDF."
+  },
+  "genai/30-ai-video-workshops/02-object-detection/README.md": {
+    "title": "Object Detection From Scratch | Backend Roadmap",
+    "description": "Study Object Detection From Scratch with a narrated video, worked examples, an interactive lab, Python code and a downloadable revision PDF."
+  },
+  "genai/30-ai-video-workshops/03-image-segmentation-and-unet/README.md": {
+    "title": "Image Segmentation and U-Net | Backend Roadmap",
+    "description": "Study Image Segmentation and U-Net with a narrated video, worked examples, an interactive lab, Python code and a downloadable revision PDF."
+  },
+  "genai/30-ai-video-workshops/04-segment-anything/README.md": {
+    "title": "Segment Anything and Promptable Masks | Backend Roadmap",
+    "description": "Study Segment Anything and Promptable Masks with a narrated video, worked examples, an interactive lab, Python code and a downloadable revision PDF."
+  },
+  "genai/30-ai-video-workshops/05-vision-language-models/README.md": {
+    "title": "Multimodal Vision Language Models | Backend Roadmap",
+    "description": "Study Multimodal Vision Language Models with a narrated video, worked examples, an interactive lab, Python code and a downloadable revision PDF."
+  },
+  "genai/30-ai-video-workshops/06-reinforcement-learning/README.md": {
+    "title": "Reinforcement Learning From Scratch | Backend Roadmap",
+    "description": "Study Reinforcement Learning From Scratch with a narrated video, worked examples, an interactive lab, Python code and a downloadable revision PDF."
+  },
+  "genai/30-ai-video-workshops/07-policy-gradients-and-ppo/README.md": {
+    "title": "Policy Gradients and PPO | Backend Roadmap",
+    "description": "Study Policy Gradients and PPO with a narrated video, worked examples, an interactive lab, Python code and a downloadable revision PDF."
+  },
+  "genai/30-ai-video-workshops/08-rlhf-and-dpo/README.md": {
+    "title": "RLHF and DPO Explained | Backend Roadmap",
+    "description": "Study RLHF and DPO Explained with a narrated video, worked examples, an interactive lab, Python code and a downloadable revision PDF."
+  },
+  "genai/30-ai-video-workshops/09-diffusion-transformers/README.md": {
+    "title": "Diffusion Transformers Explained | Backend Roadmap",
+    "description": "Study Diffusion Transformers Explained with a narrated video, worked examples, an interactive lab, Python code and a downloadable revision PDF."
   }
 }

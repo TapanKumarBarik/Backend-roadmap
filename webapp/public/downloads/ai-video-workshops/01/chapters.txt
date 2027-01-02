@@ -1,0 +1,10 @@
+0:00 Image · Encoder · Vector
+0:43 Pair · Positive · Negative
+1:26 Vector · Normalize · Compare
+2:08 Scores · Softmax · Loss
+2:51 Image loss · Text loss · Average
+3:32 Pixels · Text · Shared space
+4:15 Prompt · Class vectors · Rank
+4:58 Recall · Latency · Safety
+6:03 Normalize · Matmul · Cross entropy
+6:49 Index · Rerank · Evaluate

@@ -1,0 +1,10 @@
+0:00 Image · Boxes · Labels
+0:42 Coordinates · Area · IoU
+1:26 Scores · Threshold · Candidates
+2:07 Feature maps · Head · Boxes
+2:50 Overlap · Suppress · Keep
+3:32 Queries · Matching · Loss
+4:17 Precision · Recall · AP
+5:01 Resize · Infer · Restore
+5:46 Corners · Clamp · Area
+6:27 Match · Count · Average

@@ -88,6 +88,7 @@ Go in order within a group. The groups build on each other: you cannot reason we
 |---|-------|-----------------|
 | 28 | [AI System Design Case Studies and the Design Document](28-ai-system-design-case-studies/README.md) | Worked designs of complete AI features and a written design document |
 | 29 | [AI Engineer Interview Prep](29-ai-engineer-interview-prep/README.md) | The questions AI-engineer interviews ask, and a mock interview |
+| 30 | [AI Video Workshops](30-ai-video-workshops/README.md) | Ten vision, reinforcement learning and diffusion video lessons with labs and revision guides |
 
 ### Coming next
 

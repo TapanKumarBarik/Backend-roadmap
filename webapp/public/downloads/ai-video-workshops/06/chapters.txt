@@ -1,0 +1,10 @@
+0:00 Image · Tokens · Answer
+0:47 Patch grid · Encoder · Features
+1:30 Project · Insert · Attend
+2:17 Read chart · Compare · Answer
+2:59 Pretrain · Instruction · Align
+3:40 Evidence · Crop · Verify
+4:23 Tokens · Context · Cost
+5:07 Evaluate · Privacy · Review
+5:53 Pixels · Features · Project
+6:34 Crop · Map · Verify

@@ -1,0 +1,112 @@
+[
+  {
+    "path": "genai/30-ai-video-workshops/00-contrastive-learning-and-clip/README.md",
+    "title": "Contrastive Learning and CLIP",
+    "video": "/downloads/ai-video-workshops/01/lesson.mp4",
+    "poster": "/downloads/ai-video-workshops/01/thumbnail.jpg",
+    "captions": "/downloads/ai-video-workshops/01/captions.vtt",
+    "pdf": "/notes/ai-video-workshops/01.pdf",
+    "lab": "/downloads/ai-video-workshops/01/interactive-lab.html",
+    "code": "/downloads/ai-video-workshops/01/mechanism.py",
+    "source": "https://arxiv.org/abs/2103.00020"
+  },
+  {
+    "path": "genai/30-ai-video-workshops/01-convolutional-neural-networks/README.md",
+    "title": "Convolutional Neural Networks From Scratch",
+    "video": "/downloads/ai-video-workshops/02/lesson.mp4",
+    "poster": "/downloads/ai-video-workshops/02/thumbnail.jpg",
+    "captions": "/downloads/ai-video-workshops/02/captions.vtt",
+    "pdf": "/notes/ai-video-workshops/02.pdf",
+    "lab": "/downloads/ai-video-workshops/02/interactive-lab.html",
+    "code": "/downloads/ai-video-workshops/02/mechanism.py",
+    "source": "https://pytorch.org/docs/stable/generated/torch.nn.Conv2d.html"
+  },
+  {
+    "path": "genai/30-ai-video-workshops/02-object-detection/README.md",
+    "title": "Object Detection From Scratch",
+    "video": "/downloads/ai-video-workshops/03/lesson.mp4",
+    "poster": "/downloads/ai-video-workshops/03/thumbnail.jpg",
+    "captions": "/downloads/ai-video-workshops/03/captions.vtt",
+    "pdf": "/notes/ai-video-workshops/03.pdf",
+    "lab": "/downloads/ai-video-workshops/03/interactive-lab.html",
+    "code": "/downloads/ai-video-workshops/03/mechanism.py",
+    "source": "https://arxiv.org/abs/2005.12872"
+  },
+  {
+    "path": "genai/30-ai-video-workshops/03-image-segmentation-and-unet/README.md",
+    "title": "Image Segmentation and U-Net",
+    "video": "/downloads/ai-video-workshops/04/lesson.mp4",
+    "poster": "/downloads/ai-video-workshops/04/thumbnail.jpg",
+    "captions": "/downloads/ai-video-workshops/04/captions.vtt",
+    "pdf": "/notes/ai-video-workshops/04.pdf",
+    "lab": "/downloads/ai-video-workshops/04/interactive-lab.html",
+    "code": "/downloads/ai-video-workshops/04/mechanism.py",
+    "source": "https://arxiv.org/abs/1505.04597"
+  },
+  {
+    "path": "genai/30-ai-video-workshops/04-segment-anything/README.md",
+    "title": "Segment Anything and Promptable Masks",
+    "video": "/downloads/ai-video-workshops/05/lesson.mp4",
+    "poster": "/downloads/ai-video-workshops/05/thumbnail.jpg",
+    "captions": "/downloads/ai-video-workshops/05/captions.vtt",
+    "pdf": "/notes/ai-video-workshops/05.pdf",
+    "lab": "/downloads/ai-video-workshops/05/interactive-lab.html",
+    "code": "/downloads/ai-video-workshops/05/mechanism.py",
+    "source": "https://arxiv.org/abs/2304.02643"
+  },
+  {
+    "path": "genai/30-ai-video-workshops/05-vision-language-models/README.md",
+    "title": "Multimodal Vision Language Models",
+    "video": "/downloads/ai-video-workshops/06/lesson.mp4",
+    "poster": "/downloads/ai-video-workshops/06/thumbnail.jpg",
+    "captions": "/downloads/ai-video-workshops/06/captions.vtt",
+    "pdf": "/notes/ai-video-workshops/06.pdf",
+    "lab": "/downloads/ai-video-workshops/06/interactive-lab.html",
+    "code": "/downloads/ai-video-workshops/06/mechanism.py",
+    "source": "https://arxiv.org/abs/2304.08485"
+  },
+  {
+    "path": "genai/30-ai-video-workshops/06-reinforcement-learning/README.md",
+    "title": "Reinforcement Learning From Scratch",
+    "video": "/downloads/ai-video-workshops/07/lesson.mp4",
+    "poster": "/downloads/ai-video-workshops/07/thumbnail.jpg",
+    "captions": "/downloads/ai-video-workshops/07/captions.vtt",
+    "pdf": "/notes/ai-video-workshops/07.pdf",
+    "lab": "/downloads/ai-video-workshops/07/interactive-lab.html",
+    "code": "/downloads/ai-video-workshops/07/mechanism.py",
+    "source": "https://incompleteideas.net/book/the-book-2nd.html"
+  },
+  {
+    "path": "genai/30-ai-video-workshops/07-policy-gradients-and-ppo/README.md",
+    "title": "Policy Gradients and PPO",
+    "video": "/downloads/ai-video-workshops/08/lesson.mp4",
+    "poster": "/downloads/ai-video-workshops/08/thumbnail.jpg",
+    "captions": "/downloads/ai-video-workshops/08/captions.vtt",
+    "pdf": "/notes/ai-video-workshops/08.pdf",
+    "lab": "/downloads/ai-video-workshops/08/interactive-lab.html",
+    "code": "/downloads/ai-video-workshops/08/mechanism.py",
+    "source": "https://arxiv.org/abs/1707.06347"
+  },
+  {
+    "path": "genai/30-ai-video-workshops/08-rlhf-and-dpo/README.md",
+    "title": "RLHF and DPO Explained",
+    "video": "/downloads/ai-video-workshops/09/lesson.mp4",
+    "poster": "/downloads/ai-video-workshops/09/thumbnail.jpg",
+    "captions": "/downloads/ai-video-workshops/09/captions.vtt",
+    "pdf": "/notes/ai-video-workshops/09.pdf",
+    "lab": "/downloads/ai-video-workshops/09/interactive-lab.html",
+    "code": "/downloads/ai-video-workshops/09/mechanism.py",
+    "source": "https://arxiv.org/abs/2305.18290"
+  },
+  {
+    "path": "genai/30-ai-video-workshops/09-diffusion-transformers/README.md",
+    "title": "Diffusion Transformers Explained",
+    "video": "/downloads/ai-video-workshops/10/lesson.mp4",
+    "poster": "/downloads/ai-video-workshops/10/thumbnail.jpg",
+    "captions": "/downloads/ai-video-workshops/10/captions.vtt",
+    "pdf": "/notes/ai-video-workshops/10.pdf",
+    "lab": "/downloads/ai-video-workshops/10/interactive-lab.html",
+    "code": "/downloads/ai-video-workshops/10/mechanism.py",
+    "source": "https://arxiv.org/abs/2212.09748"
+  }
+]

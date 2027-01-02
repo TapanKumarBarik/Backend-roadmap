@@ -1,0 +1,309 @@
+WEBVTT
+
+1
+00:00:00.500 --> 00:00:06.341
+A robot must reach a charging station. Each move changes its position and
+
+2
+00:00:06.341 --> 00:00:12.823
+may earn a reward. Reinforcement learning studies how an agent chooses actions to
+
+3
+00:00:12.823 --> 00:00:20.425
+maximize expected return over time. The environment supplies transitions and rewards. The agent
+
+4
+00:00:20.425 --> 00:00:23.945
+learns from the consequences of its choices.
+
+5
+00:00:24.580 --> 00:00:29.723
+Consider a grid with a charger at the far right. Moving right can
+
+6
+00:00:29.723 --> 00:00:34.866
+cost one unit of reward but eventually earn ten at the charger. A
+
+7
+00:00:34.866 --> 00:00:42.066
+policy that maximizes immediate reward may stop. A return combines future rewards, allowing
+
+8
+00:00:42.066 --> 00:00:45.231
+delayed success to influence the choice.
+
+9
+00:00:46.620 --> 00:00:52.812
+A state summarizes information needed to choose an action. A policy maps states
+
+10
+00:00:52.812 --> 00:00:59.317
+to actions or action probabilities. After the agent acts, the environment returns a
+
+11
+00:00:59.317 --> 00:01:05.822
+new state and reward. If the observation omits important information, the agent may
+
+12
+00:01:05.822 --> 00:01:08.252
+need history or a belief state.
+
+13
+00:01:08.900 --> 00:01:14.687
+For rewards two, zero and five with discount point nine, the return is
+
+14
+00:01:14.687 --> 00:01:19.896
+two plus zero plus four point zero five. The total is six point
+
+15
+00:01:19.896 --> 00:01:26.593
+zero five. If discount becomes zero, only the first reward matters. With discount
+
+16
+00:01:26.593 --> 00:01:30.809
+one in a finite episode, all rewards count equally.
+
+17
+00:01:32.180 --> 00:01:38.348
+Suppose rewards are two, zero and five. With discount point nine, the return
+
+18
+00:01:38.348 --> 00:01:43.948
+is two plus point nine times zero plus point nine squared times five.
+
+19
+00:01:43.948 --> 00:01:50.603
+That equals six point zero five. Discounting changes the weight of delayed rewards
+
+20
+00:01:50.603 --> 00:01:54.985
+and can help define finite values in continuing tasks.
+
+21
+00:01:55.620 --> 00:02:00.680
+Suppose the current value is three and the target is four point six.
+
+22
+00:02:00.680 --> 00:02:06.335
+With learning rate point five, the update adds point eight. The new estimate
+
+23
+00:02:06.335 --> 00:02:11.990
+is three point eight. Repeated samples change the estimate as the policy and
+
+24
+00:02:11.990 --> 00:02:14.073
+observed transitions change.
+
+25
+00:02:15.460 --> 00:02:21.170
+A value function estimates expected return from a state under a policy. An
+
+26
+00:02:21.170 --> 00:02:26.726
+action value also conditions on the first action. In a tiny grid, moving
+
+27
+00:02:26.726 --> 00:02:32.435
+right may earn no immediate reward but reach the charger sooner. Long term
+
+28
+00:02:32.435 --> 00:02:34.596
+value can favor that action.
+
+29
+00:02:35.260 --> 00:02:41.169
+With epsilon point one and four actions, an epsilon greedy policy chooses a
+
+30
+00:02:41.169 --> 00:02:47.078
+random action ten percent of the time. If random choice includes the greedy
+
+31
+00:02:47.078 --> 00:02:52.987
+action, its total probability is point nine two five when the greedy action
+
+32
+00:02:52.987 --> 00:02:58.108
+is unique. Each other action has probability point zero two five.
+
+33
+00:02:59.460 --> 00:03:05.866
+An epsilon greedy policy sometimes chooses a random action and otherwise chooses the
+
+34
+00:03:05.866 --> 00:03:13.950
+current best estimate. Exploration gathers information about alternatives. Too little exploration can lock
+
+35
+00:03:13.950 --> 00:03:18.754
+in a poor route. Too much can waste attempts after the route is
+
+36
+00:03:18.754 --> 00:03:19.364
+learned.
+
+37
+00:03:20.020 --> 00:03:24.433
+At a true terminal state there is no future value to add. At
+
+38
+00:03:24.433 --> 00:03:30.685
+a time limit, the correct bootstrap depends on whether the underlying task continues.
+
+39
+00:03:30.685 --> 00:03:37.305
+Store termination and truncation separately. Test both cases with a small trajectory whose
+
+40
+00:03:37.305 --> 00:03:39.732
+target you can calculate by hand.
+
+41
+00:03:41.100 --> 00:03:47.914
+A temporal difference update compares the current value estimate with reward plus discounted
+
+42
+00:03:47.914 --> 00:03:52.802
+next value. If the estimate is three, reward is one and next value
+
+43
+00:03:52.802 --> 00:03:57.765
+is four with discount point nine, the target is four point six. The
+
+44
+00:03:57.765 --> 00:03:59.468
+error is one point six.
+
+45
+00:04:00.100 --> 00:04:06.140
+An episode log should include state, action, reward and next state. Save the
+
+46
+00:04:06.140 --> 00:04:12.975
+policy version and random seed. Off policy algorithms can reuse experience under their
+
+47
+00:04:12.975 --> 00:04:20.445
+assumptions. On policy methods need data from the relevant current policy distribution. Mixing
+
+48
+00:04:20.445 --> 00:04:22.671
+stale data can bias updates.
+
+49
+00:04:24.060 --> 00:04:31.002
+Separate training episodes from evaluation. Track return, success rate and steps to goal
+
+50
+00:04:31.002 --> 00:04:37.707
+across several seeds. Reward design can create shortcuts the designer did not intend.
+
+51
+00:04:37.707 --> 00:04:43.623
+Inspect trajectories as well as aggregate scores before deploying a policy.
+
+52
+00:04:44.260 --> 00:04:50.004
+Run the same training procedure with several random seeds. Report the spread of
+
+53
+00:04:50.004 --> 00:04:55.748
+evaluation returns and success rates. Compare with a random policy and a simple
+
+54
+00:04:55.748 --> 00:05:02.946
+hand coded baseline. Plot learning curves against environment steps, since different algorithms can
+
+55
+00:05:02.946 --> 00:05:05.636
+consume different amounts of compute.
+
+56
+00:05:07.020 --> 00:05:13.595
+A physical robot can damage equipment during exploration. Start in a simulator and
+
+57
+00:05:13.595 --> 00:05:20.571
+constrain actions. Test transfer under changed friction and sensor noise. The core loop
+
+58
+00:05:20.571 --> 00:05:27.226
+is observe, act, receive reward and update. Next we'll optimize a stochastic policy
+
+59
+00:05:27.226 --> 00:05:27.948
+directly.
+
+60
+00:05:28.580 --> 00:05:34.081
+A robot rewarded only for reaching a charger might learn to collide with
+
+61
+00:05:34.081 --> 00:05:41.950
+obstacles if collisions are not constrained. Inspect trajectories and define safety constraints. Reward
+
+62
+00:05:41.950 --> 00:05:49.131
+shaping can change the task. Validate behavior under disturbances before permitting real world
+
+63
+00:05:49.131 --> 00:05:49.743
+actions.
+
+64
+00:05:51.100 --> 00:05:57.262
+A state value estimates future discounted return under a policy. For a terminal
+
+65
+00:05:57.262 --> 00:06:03.657
+transition with reward five, the target is five. For a nonterminal transition with
+
+66
+00:06:03.657 --> 00:06:08.649
+next value four and discount point nine, a reward of one gives a
+
+67
+00:06:08.649 --> 00:06:10.599
+target of four point six.
+
+68
+00:06:11.260 --> 00:06:17.627
+A tabular update moves an estimate toward its target. With learning rate point
+
+69
+00:06:17.627 --> 00:06:22.687
+one and error one point six, add point one six. A smaller rate
+
+70
+00:06:22.687 --> 00:06:28.972
+changes estimates slowly. A large rate responds quickly but can be noisy when
+
+71
+00:06:28.972 --> 00:06:30.033
+rewards vary.
+
+72
+00:06:31.420 --> 00:06:36.205
+Log the state and action at each step of a grid episode. Add
+
+73
+00:06:36.205 --> 00:06:43.701
+discounted rewards to calculate return. Compare several episodes under the same policy. Report
+
+74
+00:06:43.701 --> 00:06:50.001
+success rate and return distribution because an average can hide rare failures.
+
+75
+00:06:50.660 --> 00:06:56.232
+A reward for speed can encourage a robot to take risky shortcuts. Define
+
+76
+00:06:56.232 --> 00:07:04.436
+collision constraints and inspect trajectories. Test changed starting positions and obstacles. A simulator
+
+77
+00:07:04.436 --> 00:07:08.537
+can help explore failures before any real deployment.

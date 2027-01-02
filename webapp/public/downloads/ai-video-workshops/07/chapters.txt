@@ -1,0 +1,10 @@
+0:00 Agent · Action · Reward
+0:46 State · Policy · Transition
+1:31 Reward · Discount · Return
+2:14 Value · Action value · Choice
+2:58 Explore · Exploit · Update
+3:40 Bellman · Target · Error
+4:23 Train · Evaluate · Compare
+5:06 Simulator · Safety · Recap
+5:50 State · Reward · Return
+6:30 Policy · Trajectory · Evaluate

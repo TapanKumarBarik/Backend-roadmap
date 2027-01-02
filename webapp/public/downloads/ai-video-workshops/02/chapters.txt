@@ -1,0 +1,10 @@
+0:00 Pixels · Kernel · Feature map
+0:41 3 × 3 · Slide · Repeat
+1:23 Channels · Sum · Bias
+2:05 Padding · Stride · Shape
+2:47  ReLU · Pool · Features
+3:33 Train · Loss · Gradient
+4:18 Receptive field · Depth · Context
+5:00 Test · Deploy · Recap
+5:48 Patch · Multiply · Sum
+6:32 Gradient · Shared weights · Update

@@ -1,0 +1,10 @@
+0:00 Latents · Patches · Tokens
+0:42 Noise level · Embedding · Blocks
+1:27 Attention · MLP · Residual
+2:12 Class · Text · Conditioning
+2:56 Predict · Schedule · Update
+3:42 Patch size · Compute · Quality
+4:27 Train · Evaluate · Compare
+5:13 Serve · Monitor · Recap
+5:59 Grid · Patch · Count
+6:40 Time · Modulation · Residual

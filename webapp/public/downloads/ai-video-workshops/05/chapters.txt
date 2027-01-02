@@ -1,0 +1,10 @@
+0:00 Image · Prompt · Mask
+0:39 Image encoder · Features · Reuse
+1:23 Point · Label · Embedding
+2:07 Tokens · Decoder · Mask
+2:52 Ambiguity · Candidates · Select
+3:33 Resize · Pad · Map back
+4:14 Quality · IoU · Review
+4:57 Cache · Access · Monitor
+5:40 Point · Coordinate · Transform
+6:20 Candidate · IoU · Intent

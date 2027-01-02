@@ -1,0 +1,305 @@
+WEBVTT
+
+1
+00:00:00.500 --> 00:00:06.721
+A medical image can contain several tissue regions. A single image label cannot
+
+2
+00:00:06.721 --> 00:00:13.020
+tell a reviewer where each region lies. Semantic segmentation assigns a class to
+
+3
+00:00:13.020 --> 00:00:19.949
+each pixel. Instance segmentation also separates individual objects of the same class. A
+
+4
+00:00:19.949 --> 00:00:23.177
+mask is the spatial output we will build.
+
+5
+00:00:23.820 --> 00:00:31.026
+A predicted mask contains forty pixels. The reference has sixty. Thirty pixels overlap.
+
+6
+00:00:31.026 --> 00:00:36.409
+Dice is twice thirty divided by one hundred, or point six. IoU is
+
+7
+00:00:36.409 --> 00:00:43.035
+thirty divided by seventy, about point four three. Both describe overlap but use
+
+8
+00:00:43.035 --> 00:00:44.940
+different denominators.
+
+9
+00:00:46.300 --> 00:00:51.889
+For a three class mask, each pixel has three logits. Softmax across the
+
+10
+00:00:51.889 --> 00:00:58.028
+class axis gives normalized scores. The largest score selects a class for that
+
+11
+00:00:58.028 --> 00:01:03.145
+pixel. A batch can have shape batch by classes by height by width
+
+12
+00:01:03.145 --> 00:01:04.561
+before the argmax.
+
+13
+00:01:05.220 --> 00:01:10.638
+For a single pixel, suppose three class logits are one, two and zero.
+
+14
+00:01:10.638 --> 00:01:16.683
+The largest belongs to class one under zero based indexing. Argmax selects it
+
+15
+00:01:16.683 --> 00:01:23.436
+without needing softmax. Use softmax when you need normalized scores for inspection or
+
+16
+00:01:23.436 --> 00:01:26.105
+a loss that expects probabilities.
+
+17
+00:01:27.460 --> 00:01:35.103
+U-Net reduces spatial resolution through an encoder, then upsamples through a decoder. Downsampling
+
+18
+00:01:35.103 --> 00:01:43.441
+collects broader context. Upsampling restores resolution. Skip connections carry high resolution features to
+
+19
+00:01:43.441 --> 00:01:47.919
+the decoder so boundaries can be localized more precisely.
+
+20
+00:01:48.580 --> 00:01:53.871
+An encoder feature of shape thirty two by sixteen by sixteen can be
+
+21
+00:01:53.871 --> 00:01:59.478
+saved for a decoder stage. If the upsampled feature has the same shape,
+
+22
+00:01:59.478 --> 00:02:05.717
+concatenate along channels to get sixty four by sixteen by sixteen. A following
+
+23
+00:02:05.717 --> 00:02:09.508
+convolution reduces the channel count as needed.
+
+24
+00:02:10.860 --> 00:02:16.154
+A feature map can halve its width and height at each downsampling stage.
+
+25
+00:02:16.154 --> 00:02:23.065
+The decoder reverses those changes. When concatenating a skip feature, spatial dimensions must
+
+26
+00:02:23.065 --> 00:02:28.138
+match. If the decoder has thirty two channels and the skip has thirty
+
+27
+00:02:28.138 --> 00:02:30.785
+two, concatenation gives sixty four.
+
+28
+00:02:31.420 --> 00:02:37.749
+If one hundred of ten thousand pixels are foreground, a background only prediction
+
+29
+00:02:37.749 --> 00:02:44.310
+has ninety nine percent pixel accuracy. Its foreground Dice is zero. Track foreground
+
+30
+00:02:44.310 --> 00:02:50.717
+metrics and inspect missed regions. A weighted loss can emphasize rare classes, but
+
+31
+00:02:50.717 --> 00:02:52.647
+tune it on held out data.
+
+32
+00:02:54.020 --> 00:03:00.318
+Dice measures overlap between a predicted region and a reference. For binary masks
+
+33
+00:03:00.318 --> 00:03:05.310
+it is twice the intersection divided by the sum of the two areas.
+
+34
+00:03:05.310 --> 00:03:10.609
+If the intersection is thirty and the areas are forty and sixty, Dice
+
+35
+00:03:10.609 --> 00:03:14.372
+is point six. Define how empty masks are handled.
+
+36
+00:03:15.020 --> 00:03:20.487
+A horizontal flip sends an x coordinate to width minus one minus x
+
+37
+00:03:20.487 --> 00:03:26.450
+under zero based indexing. Apply the same mapping to the image and mask.
+
+38
+00:03:26.450 --> 00:03:34.071
+For class masks use nearest neighbor interpolation. Verify a few transformed pairs visually.
+
+39
+00:03:35.460 --> 00:03:42.421
+A small lesion may occupy only one percent of pixels. Predicting background everywhere
+
+40
+00:03:42.421 --> 00:03:48.895
+can yield high pixel accuracy. Report per class Dice or intersection over union.
+
+41
+00:03:48.895 --> 00:03:56.180
+Consider weighted cross entropy or a combined overlap loss, and validate on representative
+
+42
+00:03:56.180 --> 00:03:56.665
+cases.
+
+43
+00:03:57.300 --> 00:04:02.229
+For a tile of side two hundred fifty six and overlap sixty four,
+
+44
+00:04:02.229 --> 00:04:09.314
+the stride is one hundred ninety two. Accumulate predictions in original coordinates. Weight
+
+45
+00:04:09.314 --> 00:04:15.398
+overlapping regions and divide by the sum of weights. Check border coverage and
+
+46
+00:04:15.398 --> 00:04:15.860
+seams.
+
+47
+00:04:17.220 --> 00:04:23.193
+Apply the same geometric transform to the image and its mask. Use nearest
+
+48
+00:04:23.193 --> 00:04:31.784
+neighbor interpolation for discrete class labels. Bilinear interpolation can invent invalid label values.
+
+49
+00:04:31.784 --> 00:04:38.084
+Inspect overlays after augmentation to verify that boundaries remain aligned.
+
+50
+00:04:38.740 --> 00:04:44.388
+A binary model can threshold a sigmoid score at point five. Raising the
+
+51
+00:04:44.388 --> 00:04:52.025
+threshold generally shrinks the predicted foreground. Evaluate the effect on false positives and
+
+52
+00:04:52.025 --> 00:04:59.105
+missed regions. For high impact use, document uncertainty and route questionable cases to
+
+53
+00:04:59.105 --> 00:05:00.457
+qualified review.
+
+54
+00:05:01.820 --> 00:05:08.909
+Large images may exceed device memory. Run overlapping tiles and combine predictions in
+
+55
+00:05:08.909 --> 00:05:15.754
+shared coordinates. Edges can have less context, so blending or cropping borders may
+
+56
+00:05:15.754 --> 00:05:21.865
+help. Test seams on complete images. Keep a human review path for uncertain
+
+57
+00:05:21.865 --> 00:05:23.495
+high impact outputs.
+
+58
+00:05:24.140 --> 00:05:30.012
+In a training loop, use logits with a compatible binary cross entropy loss
+
+59
+00:05:30.012 --> 00:05:36.519
+or multiclass cross entropy. Keep target shapes and types explicit. Test a perfect
+
+60
+00:05:36.519 --> 00:05:43.105
+synthetic mask and a disjoint mask. Their overlap scores should behave as expected.
+
+61
+00:05:44.460 --> 00:05:49.702
+Represent a binary mask as zeros and ones. Count the pixels that are
+
+62
+00:05:49.702 --> 00:05:55.560
+one in both masks for the intersection. For a differentiable soft Dice loss,
+
+63
+00:05:55.560 --> 00:06:02.652
+use probabilities instead of hard decisions during training. Define smoothing and empty mask
+
+64
+00:06:02.652 --> 00:06:04.193
+behavior explicitly.
+
+65
+00:06:04.860 --> 00:06:12.138
+For binary segmentation, a numerically stable binary cross entropy with logits combines the
+
+66
+00:06:12.138 --> 00:06:19.177
+sigmoid and loss computation. Feed raw logits to that loss. For multiclass segmentation,
+
+67
+00:06:19.177 --> 00:06:25.815
+use class logits and integer targets. Confirm that ignored pixels are excluded from
+
+68
+00:06:25.815 --> 00:06:27.495
+the loss and metrics.
+
+69
+00:06:28.860 --> 00:06:34.247
+A coarse feature map can identify a region while losing its exact border.
+
+70
+00:06:34.247 --> 00:06:40.963
+A skip connection supplies higher resolution encoder features to the decoder. Compare masks
+
+71
+00:06:40.963 --> 00:06:47.458
+with and without that connection under the same training recipe. Inspect boundary errors
+
+72
+00:06:47.458 --> 00:06:49.745
+separately from region overlap.
+
+73
+00:06:50.380 --> 00:06:56.484
+Adjacent frames from the same scan can be nearly identical. Split by patient
+
+74
+00:06:56.484 --> 00:07:02.990
+or source group where appropriate. Evaluate on unseen groups and report per class
+
+75
+00:07:02.990 --> 00:07:11.263
+scores. For sensitive applications, review privacy, uncertainty and failure cases with qualified domain
+
+76
+00:07:11.263 --> 00:07:11.905
+experts.

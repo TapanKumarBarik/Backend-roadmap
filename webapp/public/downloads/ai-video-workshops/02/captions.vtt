@@ -1,0 +1,313 @@
+WEBVTT
+
+1
+00:00:00.500 --> 00:00:05.109
+A camera needs to detect a crack in a metal part. A convolution
+
+2
+00:00:05.109 --> 00:00:10.816
+slides a small learned filter across the image. At each location it multiplies
+
+3
+00:00:10.816 --> 00:00:17.182
+corresponding numbers and adds them. The resulting feature map records where that local
+
+4
+00:00:17.182 --> 00:00:19.743
+pattern produced a strong response.
+
+5
+00:00:20.380 --> 00:00:25.112
+Take a three by three patch with rows one two three, four five
+
+6
+00:00:25.112 --> 00:00:29.614
+six and seven eight nine. A kernel with a one in the center
+
+7
+00:00:29.614 --> 00:00:37.093
+and zeros elsewhere returns five. Slide right and repeat. Convolution libraries commonly implement
+
+8
+00:00:37.093 --> 00:00:40.604
+cross correlation without flipping the kernel.
+
+9
+00:00:41.980 --> 00:00:46.641
+Take a three by three patch with a bright center and zeros around
+
+10
+00:00:46.641 --> 00:00:51.445
+it. A filter with one at the center and zeros elsewhere returns the
+
+11
+00:00:51.445 --> 00:00:57.038
+center value. Slide it one pixel right and calculate again. Real filters learn
+
+12
+00:00:57.038 --> 00:01:00.049
+all their weights through backpropagation.
+
+13
+00:01:00.700 --> 00:01:05.479
+A vertical edge filter can use minus one, zero and one in each
+
+14
+00:01:05.479 --> 00:01:11.107
+row. On a patch with dark left columns and bright right columns, positive
+
+15
+00:01:11.107 --> 00:01:17.043
+contributions add. Reverse the edge and the sign changes. ReLU may remove the
+
+16
+00:01:17.043 --> 00:01:22.439
+negative response, so another filter can learn the opposite direction.
+
+17
+00:01:23.820 --> 00:01:29.020
+An RGB filter has a kernel for each input channel. Multiply and sum
+
+18
+00:01:29.020 --> 00:01:34.219
+across space and channels, then add a bias. A three by three filter
+
+19
+00:01:34.219 --> 00:01:40.738
+with three input channels has twenty seven weights. Sixteen output filters need four
+
+20
+00:01:40.738 --> 00:01:44.385
+hundred thirty two weights plus sixteen biases.
+
+21
+00:01:45.020 --> 00:01:50.485
+A layer with three input channels, sixteen output channels and a three by
+
+22
+00:01:50.485 --> 00:01:56.250
+three kernel has sixteen times three times nine weights. That is four hundred
+
+23
+00:01:56.250 --> 00:02:02.614
+thirty two. Add sixteen biases for four hundred forty eight parameters. Spatial image
+
+24
+00:02:02.614 --> 00:02:05.009
+size does not change this count.
+
+25
+00:02:06.380 --> 00:02:11.885
+For input width thirty two, kernel three, padding one and stride one, the
+
+26
+00:02:11.885 --> 00:02:17.918
+output width remains thirty two. With stride two it becomes sixteen. The general
+
+27
+00:02:17.918 --> 00:02:23.574
+formula uses the floor of input plus twice padding minus kernel, divided by
+
+28
+00:02:23.574 --> 00:02:27.948
+stride, plus one. Apply it separately to height and width.
+
+29
+00:02:28.580 --> 00:02:34.519
+For width thirty two, padding one, kernel three and stride two, compute thirty
+
+30
+00:02:34.519 --> 00:02:39.620
+two plus two minus three, divided by two. The floor is fifteen. Add
+
+31
+00:02:39.620 --> 00:02:44.874
+one to get sixteen. Check odd sized inputs too, because the floor can
+
+32
+00:02:44.874 --> 00:02:46.777
+discard a final position.
+
+33
+00:02:48.140 --> 00:02:55.150
+ReLU replaces negative activations with zero. Max pooling selects a maximum over each
+
+34
+00:02:55.150 --> 00:03:03.149
+region, reducing spatial resolution. Pooling can discard precise locations. A detector may retain
+
+35
+00:03:03.149 --> 00:03:11.479
+high resolution features or use learned downsampling to preserve information needed for localization.
+
+36
+00:03:12.140 --> 00:03:17.562
+Start with a single pixel receptive field. A three by three stride one
+
+37
+00:03:17.562 --> 00:03:22.906
+layer expands it to three. A second expands it to five. With strides,
+
+38
+00:03:22.906 --> 00:03:29.567
+track the jump between neighboring features as well. This explains why deeper features
+
+39
+00:03:29.567 --> 00:03:32.897
+can combine local edges into larger shapes.
+
+40
+00:03:34.260 --> 00:03:41.806
+Stack convolutions and nonlinearities, then pool features into a classifier. Cross entropy compares
+
+41
+00:03:41.806 --> 00:03:49.504
+logits with class labels. Backpropagation computes gradients for shared filters across all locations.
+
+42
+00:03:49.504 --> 00:03:55.221
+Optimizer updates change the same filter wherever it is applied in the next
+
+43
+00:03:55.221 --> 00:03:56.212
+forward pass.
+
+44
+00:03:56.860 --> 00:04:02.647
+A feature tensor of sixteen channels by eight by eight contains one thousand
+
+45
+00:04:02.647 --> 00:04:08.967
+twenty four values per image. Global average pooling gives sixteen values. A linear
+
+46
+00:04:08.967 --> 00:04:15.744
+head maps those to class logits. Pooling reduces parameters but removes explicit location
+
+47
+00:04:15.744 --> 00:04:17.724
+information from the head.
+
+48
+00:04:19.100 --> 00:04:24.691
+A receptive field is the input region that can influence one output. Two
+
+49
+00:04:24.691 --> 00:04:30.437
+stride one three by three layers have a five by five theoretical receptive
+
+50
+00:04:30.437 --> 00:04:37.581
+field. Dilation and strides change that calculation. Effective influence can be smaller than
+
+51
+00:04:37.581 --> 00:04:39.367
+the theoretical region.
+
+52
+00:04:40.020 --> 00:04:46.777
+In PyTorch, create a convolution, activation and pooling block. Print the shape after
+
+53
+00:04:46.777 --> 00:04:53.375
+each operation. Use cross entropy on raw logits and integer labels. After backward,
+
+54
+00:04:53.375 --> 00:05:00.052
+inspect a filter gradient. Verify that an optimizer step changes the filter weights.
+
+55
+00:05:01.420 --> 00:05:07.803
+Check a model on new lighting conditions and unseen parts. Inspect false negatives
+
+56
+00:05:07.803 --> 00:05:15.587
+on small cracks. Measure preprocessing and inference latency together. Convolutions provide a useful
+
+57
+00:05:15.587 --> 00:05:23.294
+locality bias, while transformers offer flexible global interactions. Next we'll use image features
+
+58
+00:05:23.294 --> 00:05:24.695
+to locate objects.
+
+59
+00:05:25.340 --> 00:05:32.601
+For a convolution, approximate multiply accumulates by output height times width times output
+
+60
+00:05:32.601 --> 00:05:39.706
+channels times input channels times kernel area. This excludes some overhead. Benchmark the
+
+61
+00:05:39.706 --> 00:05:46.810
+actual implementation at the intended batch size and precision. Memory traffic can dominate
+
+62
+00:05:46.810 --> 00:05:47.825
+small layers.
+
+63
+00:05:49.180 --> 00:05:54.098
+Take a two by two input patch with values one, two, three and
+
+64
+00:05:54.098 --> 00:05:59.741
+four. A kernel with values one, zero, zero and minus one returns minus
+
+65
+00:05:59.741 --> 00:06:06.271
+three. Move one column right and repeat. This is cross correlation, the operation
+
+66
+00:06:06.271 --> 00:06:10.705
+commonly called convolution in deep learning libraries.
+
+67
+00:06:11.340 --> 00:06:17.626
+A dilated three point kernel with dilation two spans five input positions. Its
+
+68
+00:06:17.626 --> 00:06:23.992
+effective width is dilation times kernel width minus one, plus one. With stride
+
+69
+00:06:23.992 --> 00:06:30.277
+one, output size depends on this effective width and padding. Test the formula
+
+70
+00:06:30.277 --> 00:06:31.969
+on an odd input size.
+
+71
+00:06:33.340 --> 00:06:41.094
+A shared kernel contributes to many output locations. During backpropagation, each location contributes
+
+72
+00:06:41.094 --> 00:06:46.289
+to the gradient of the same parameter. A filter response can be large
+
+73
+00:06:46.289 --> 00:06:51.183
+and still have a small gradient if the loss is insensitive to it.
+
+74
+00:06:51.183 --> 00:06:54.119
+Inspect both activations and gradients.
+
+75
+00:06:54.780 --> 00:07:01.448
+For a defect classifier, split by manufacturing batch before training. Random crops must
+
+76
+00:07:01.448 --> 00:07:07.737
+retain the defect label. Train a small convolutional baseline and record recall for
+
+77
+00:07:07.737 --> 00:07:13.647
+rare defects. Evaluate on a later production batch to expose changes in camera
+
+78
+00:07:13.647 --> 00:07:14.556
+or lighting.
