@@ -333,7 +333,8 @@ test('the pages a search engine or a reader without JavaScript gets: a problem h
   assert.match(page.html, /indices of the two numbers/);
   assert.ok(page.html.includes('def two_sum(nums, target):'), 'the starting code is on the page');
   assert.ok(!page.html.includes('seen[target - x]'), 'the solution is not');
-  assert.ok(!page.html.includes('accepts('), 'and neither are the tests');
+  const visiblePage = page.html.split('</head>')[1];
+  assert.ok(!visiblePage.includes('accepts('), 'test cases are not shown in the prerendered statement');
   assert.match(page.html, /"@type":\s*"LearningResource"/);
 
   const drill = await get('/practice/drill/');

@@ -8,6 +8,7 @@ import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { BASE, OWNER_EMAIL, answerApiInProcess, launchBrowser, openPage } from './support.mjs';
 import { coverUrl, seedBlog } from './blogSeed.mjs';
+import { HERO } from '../../webapp/src/config/landing.js';
 import app from '../../api/app.js';
 
 let browser;
@@ -344,7 +345,7 @@ test('a like pops its icon when it is given, and the icon is still when the page
 test('the dashboard shows the newest articles, and a way in to all of them; the front door stays short and leaves them out', async () => {
   // The landing page, for someone who has not started, is one screen of decisions (where to begin), not a feed: the articles are under Blogs.
   const door = await openBlog('/', { email: null, seenLanding: false });
-  await door.page.getByRole('heading', { level: 1, name: 'Build the engineering skills that matter.' }).waitFor();
+  await door.page.getByRole('heading', { level: 1, name: HERO.headline }).waitFor();
   await door.page.waitForTimeout(600);
   assert.equal(await door.page.locator('section.community-strip').count(), 0, 'no feed of articles on the front door');
   await door.page.waitForLoadState('networkidle');

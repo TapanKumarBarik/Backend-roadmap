@@ -10,6 +10,7 @@ import { BASE, OWNER_EMAIL, answerApiInProcess, launchBrowser, openPage, publicV
 import { moduleUrl } from '../../webapp/src/lib/curriculum/moduleUrl.js';
 import practiceContent from '../../api/generated/practice-content.json' with { type: 'json' };
 import { HERO } from '../../webapp/src/config/landing.js';
+import { LISTING_COPY } from '../../webapp/src/config/paths.js';
 import { config } from '../../scripts/lib/config.mjs';
 
 let browser;
@@ -424,7 +425,7 @@ test('the paths and the videos are real pages: a crawler gets their content with
 
   const videos = await get('/videos/');
   assert.equal(videos.status, 200);
-  assert.match(videos.html, /<h1>Video lectures<\/h1>/);
+  assert.ok(videos.html.includes(`<h1>${LISTING_COPY.videosHeading}</h1>`));
   const [playlist] = publicVideos().playlists; // the first playlist with a video already public (a scheduled one is not listed yet)
   assert.ok(videos.html.includes(playlist.title.replace(/&/g, '&amp;')), `the page names the playlist ${playlist.title}`);
 
@@ -741,7 +742,7 @@ test('My Learning says where to practise, from the quizzes that were taken', asy
 test('the home page leads with the new promise, sends you to the learning paths, and lists what people read most only when there is enough to list', async () => {
   const quiet = await open('/', { email: null, seenLanding: false });
   await quiet.goto();
-  await quiet.page.getByRole('heading', { level: 1, name: 'Build the engineering skills that matter.' }).waitFor();
+  await quiet.page.getByRole('heading', { level: 1, name: HERO.headline }).waitFor();
   assert.equal(await quiet.page.getByRole('heading', { name: 'Popular this month' }).count(), 0, 'nothing is ranked on no readers');
   await quiet.page.getByRole('link', { name: new RegExp(`^${HERO.exploreLabel}`) }).click();
   await quiet.page.getByRole('heading', { level: 1, name: 'Roadmaps' }).waitFor();

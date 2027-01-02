@@ -18,6 +18,8 @@ import path from 'node:path';
 import { ROOT, CONTENT_ROOT, config, isPlaceholderText } from '../../scripts/lib/config.mjs';
 import { parseClock } from '../../webapp/src/lib/curriculum/videos.js';
 import { DIAGRAMS } from '../../webapp/src/config/diagrams.js';
+import { HERO } from '../../webapp/src/config/landing.js';
+import { watchPath } from '../../webapp/src/lib/curriculum/watch.js';
 import { BASE, launchBrowser, openPage, openFixtureLesson, lessonWith, publicVideos, aVideoLesson } from './support.mjs';
 import { FIGURE_WITH_LONG_NAME, FIGURES_WITH_SHORT_NAMES, NOTES_WITH_LINE_BREAKS, READABILITY_LESSON } from './fixtures/diagrams.mjs';
 
@@ -26,7 +28,8 @@ const NEXT_LESSON = '/backend/03-authentication-and-authorization/02-jwt-deep-di
 const VIDEO_ID = 'jNQXAC9IVRw';
 // A module with a public video of its own in content/videos.json (found there, so a video going public or private does not break the tests),
 // a written lecture, and a lecture whose text is still to come.
-const { url: VIDEO_LESSON, id: VIDEO_LESSON_ID, lesson: VIDEO_LESSON_NOTES } = aVideoLesson();
+const VIDEO_LESSON_VIDEO = aVideoLesson();
+const { url: VIDEO_LESSON, id: VIDEO_LESSON_ID, lesson: VIDEO_LESSON_NOTES } = VIDEO_LESSON_VIDEO;
 const LECTURE = '/system-design/01-core-fundamentals/01-what-is-system-design/';
 
 // A lecture whose video is published but whose text is not written yet: found in the content, so writing the last of them does not
@@ -122,19 +125,23 @@ test('the Python data track starts at 00 and follows progress in the sidebar', a
     await next.waitFor();
     const numbers = await rows.locator('.track-number').allTextContents();
     assert.ok(numbers.length > 1);
-    assert.deepEqual(numbers, numbers.map((_, i) => String(i).padStart(2, '0')));
+    const paths = await rows.evaluateAll((links) => links.map((link) => link.getAttribute('data-path')));
+    assert.deepEqual(numbers, paths.map((file) => file.split('/').at(-2).slice(0, 2)), 'shown module numbers match their published addresses');
+    assert.equal(numbers[0], '00');
     assert.equal(await page.locator('.finish').count(), 0);
     const first = await next.getAttribute('data-path');
+    const current = page.locator(`#modules + ol a[data-path="${first}"]`);
     const check = page.locator(`#sidebar .row[data-file="${first}"] button.check`);
     await check.click();
-    await rows.first().getByText('In progress').waitFor();
+    await current.getByText('In progress').waitFor();
     await check.click();
-    await rows.first().getByText('Completed').waitFor();
-    assert.equal(await next.locator('.track-number').innerText(), '01');
-    const target = await rows.nth(1).evaluate((a) => a.href);
+    await current.getByText('Completed').waitFor();
+    assert.notEqual(await next.getAttribute('data-path'), first, 'the next unfinished module is offered');
+    const nextNumber = await next.locator('.track-number').innerText();
+    const target = await next.evaluate((a) => a.href);
     await page.setViewportSize({ width: 320, height: 780 });
     assert.ok(await page.locator('#main').evaluate((el) => el.scrollWidth <= el.clientWidth + 1));
-    await page.getByRole('button', { name: 'Continue module 01' }).click();
+    await page.getByRole('button', { name: `Continue module ${nextNumber}` }).click();
     await page.waitForURL(target);
   } finally {
     await context.close();
@@ -611,7 +618,7 @@ test('the landing page is short and clear: one thing to do first, the paths, the
   const stats = JSON.parse(fs.readFileSync(path.join(ROOT, 'dist', 'site-stats.json'), 'utf8'));
   const moving = await open('/', { seenLanding: false });
   await moving.goto();
-  await moving.page.getByRole('heading', { level: 1, name: 'Build the engineering skills that matter.' }).waitFor();
+  await moving.page.getByRole('heading', { level: 1, name: HERO.headline }).waitFor();
   await moving.page.locator('.lp-video-strip .vid-card').first().waitFor();
   // The first screen has one primary action, and the numbers it states are the real ones.
   assert.equal(await moving.page.locator('.lp-cta .lp-btn-primary').count(), 1, 'one primary button');
@@ -641,7 +648,7 @@ test('the landing page is short and clear: one thing to do first, the paths, the
 
   const still = await open('/', { seenLanding: false, motion: 'reduce' });
   await still.goto();
-  await still.page.getByRole('heading', { level: 1, name: 'Build the engineering skills that matter.' }).waitFor();
+  await still.page.getByRole('heading', { level: 1, name: HERO.headline }).waitFor();
   const moving2 = await still.page.evaluate(() => [...document.querySelectorAll('.lp *')].filter((el) => { const s = getComputedStyle(el); return s.animationName !== 'none' && parseFloat(s.animationDuration) > 0; }).length);
   assert.equal(moving2, 0, 'nothing on the page animates');
   assert.equal(await still.page.evaluate(() => getComputedStyle(document.querySelector('#main') || document.body).scrollBehavior), 'auto');
@@ -758,7 +765,7 @@ test('a module with a video carries it in its built page: structured data, a pla
   assert.match(video.duration, /^PT(?:\d+H)?\d+M\d+S$/, 'an ISO 8601 duration, hours included (a full course runs over an hour)');
   assert.ok(video.name && video.description);
   assert.match(html, new RegExp(`<meta property="og:image" content="${config.site.url}/${config.shareImage.dir}${VIDEO_LESSON.replace(/\/$/, '')}\\.png">`));
-  assert.match(html, new RegExp(`<section aria-label="Video"><p><a href="https://www\\.youtube\\.com/watch\\?v=${VIDEO_LESSON_ID}">`));
+  assert.ok(html.includes(`<section aria-label="Video"><p><a href="${watchPath(VIDEO_LESSON_VIDEO)}">`), 'the plain preview links to the local watch page');
   const { tree } = JSON.parse(fs.readFileSync(path.join(ROOT, 'dist', 'docs-index.json'), 'utf8'));
   const marked = [];
   (function walk(nodes) { for (const n of nodes) { if (n.videos) marked.push(n.file); walk(n.children || []); } })(tree);

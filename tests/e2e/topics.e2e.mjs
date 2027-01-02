@@ -99,7 +99,7 @@ test('progress turns Start into Continue, and the lesson you are on is marked', 
   assert.equal(await page.getByRole('button', { name: 'Continue', exact: true }).count(), 1, 'now it says Continue');
   assert.match(await page.locator('.tp-progress').innerText(), /0 of 14 lessons done/);
   assert.equal(await page.locator(`.tp-lesson a[href="/${first.replace(/README\.md$/, '')}"]`).locator('xpath=..').locator('.path-dot').getAttribute('data-s'), 'wip', 'its dot says in progress');
-  assert.match(await page.locator('.pr-actions .pr-note').innerText(), /Up next: /);
+  assert.match(await page.locator('.pr-actions > .pr-note:not([role="status"])').innerText(), /Up next: /);
   await context.close();
 });
 
