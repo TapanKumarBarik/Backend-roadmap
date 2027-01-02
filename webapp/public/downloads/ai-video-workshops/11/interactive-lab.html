@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Flow Matching Laboratory</title>
+<link rel="stylesheet" href="lab.css">
+<script src="lab.js" defer></script>
+</head>
+<body>
+<main>
+<header><p class="eyebrow">BackendRoadmap · Interactive lab</p><h1>Flow Matching</h1>
+<p>Explore a training path and a numerical solver. Change one setting at a time and predict the result.</p></header>
+<section>
+<h2>1. Construct a training pair</h2>
+<p>The position is (1 − t)z + ty. The target velocity is y − z.</p>
+<div class="controls">
+<label>Noise z <output id="z-val"></output><input id="z" type="range" min="-5" max="5" step=".1" value="-1"></label>
+<label>Data y <output id="y-val"></output><input id="y" type="range" min="-5" max="5" step=".1" value="3"></label>
+<label>Time t <output id="t-val"></output><input id="t" type="range" min="0" max="1" step=".01" value=".25"></label>
+</div>
+<svg id="path-plot" viewBox="0 0 520 150" role="img" aria-label="Position along the training path"></svg>
+<p class="result" id="path-result" aria-live="polite"></p>
+</section>
+<section>
+<h2>2. Integrate a velocity field</h2>
+<p>For v(t) = 2t and x(0) = 0, the exact endpoint is 1. Euler uses the velocity at the beginning of each step.</p>
+<label>Euler steps <output id="n-val"></output><input id="n" type="range" min="1" max="32" value="4"></label>
+<svg id="solver-plot" viewBox="0 0 520 260" role="img" aria-label="Exact curve and Euler approximation"></svg>
+<p class="legend"><span>● Exact</span> · <span>● Euler</span></p>
+<p class="result" id="solver-result" aria-live="polite"></p>
+</section>
+<section><h2>Try these challenges</h2>
+<details><summary>When does the training velocity change sign?</summary><p>Swap the noise and data values. The difference y − z changes sign. If the values are equal, the velocity is zero.</p></details>
+<details><summary>How fast does Euler's error shrink?</summary><p>For this example, the endpoint is 1 − 1/n. Doubling n halves the endpoint error.</p></details>
+</section>
+</main>
+</body>
+</html>

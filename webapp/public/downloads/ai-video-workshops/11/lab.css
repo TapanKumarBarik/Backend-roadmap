@@ -1,0 +1,10 @@
+:root{color-scheme:dark;font:16px/1.55 system-ui,sans-serif;background:#0b182b;color:#f4f7fa}
+*{box-sizing:border-box}body{margin:0;padding:clamp(12px,3vw,32px)}main{max-width:780px;margin:auto}
+header,section{margin-bottom:20px}section{background:#142944;border:1px solid #31517a;border-radius:14px;padding:clamp(16px,3vw,28px)}
+h1,h2,p{margin:0 0 12px}h1{font-size:clamp(30px,6vw,48px);line-height:1.1}h2{font-size:23px}
+.eyebrow,.result{color:#58e3c2}.eyebrow{font-size:13px;font-weight:700;letter-spacing:.08em}
+.controls{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(150px,1fr))}
+label{display:block;font-weight:600}output{float:right;color:#58e3c2}input{display:block;width:100%;accent-color:#58e3c2}
+svg{display:block;width:100%;height:auto;margin:16px 0;background:#0b182b;border-radius:8px}
+.legend{font-size:14px;color:#58e3c2}.legend span+span{color:#ffca68}
+details{padding:10px 0;border-top:1px solid #31517a}summary{cursor:pointer;font-weight:600}

@@ -1,0 +1,22 @@
+0:00 From noise to a photograph
+0:27 The two phases
+0:54 Choose a path
+1:21 Calculate a position
+1:45 Differentiate the path
+2:11 Two coordinates
+2:37 Fit the velocity
+3:06 A training batch
+3:34 Why paths can cross
+4:02 Read the vector field
+4:29 Integrate at inference
+4:59 A worked Euler step
+5:24 When a step is too large
+5:54 What rectification changes
+6:23 Coupling matters
+6:53 Relation to diffusion
+7:23 The conditional path in the paper
+7:54 Condition on a prompt
+8:23 Measure the cost
+8:53 Separate sources of error
+9:20 Try it yourself
+9:48 From path to generation

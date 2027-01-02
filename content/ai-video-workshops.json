@@ -108,5 +108,16 @@
     "lab": "/downloads/ai-video-workshops/10/interactive-lab.html",
     "code": "/downloads/ai-video-workshops/10/mechanism.py",
     "source": "https://arxiv.org/abs/2212.09748"
+  },
+  {
+    "path": "genai/30-ai-video-workshops/10-flow-matching-and-rectified-flow/README.md",
+    "title": "Flow Matching and Rectified Flow From Scratch",
+    "video": "/downloads/ai-video-workshops/11/lesson.mp4",
+    "poster": "/downloads/ai-video-workshops/11/thumbnail.jpg",
+    "captions": "/downloads/ai-video-workshops/11/captions.vtt",
+    "pdf": "/notes/ai-video-workshops/11.pdf",
+    "lab": "/downloads/ai-video-workshops/11/interactive-lab.html",
+    "code": "/downloads/ai-video-workshops/11/mechanism.py",
+    "source": "https://arxiv.org/abs/2210.02747"
   }
 ]

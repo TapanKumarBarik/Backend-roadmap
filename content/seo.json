@@ -353,5 +353,9 @@
   "genai/30-ai-video-workshops/09-diffusion-transformers/README.md": {
     "title": "Diffusion Transformers Explained | Backend Roadmap",
     "description": "Study Diffusion Transformers Explained with a narrated video, worked examples, an interactive lab, Python code and a downloadable revision PDF."
+  },
+  "genai/30-ai-video-workshops/10-flow-matching-and-rectified-flow/README.md": {
+    "title": "Flow Matching and Rectified Flow From Scratch | Backend Roadmap",
+    "description": "Calculate flow matching velocity targets, train a Gaussian toy model and compare Euler solvers in an animated lesson with a PDF and interactive lab."
   }
 }
